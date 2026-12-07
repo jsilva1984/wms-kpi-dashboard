@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(npx supabase db push*)",
+      "Bash(supabase db reset*)",
+      "Bash(git push*)",
+      "Bash(vercel --prod*)"
+    ]
+  }
+}
