@@ -14,6 +14,8 @@ interface KpiCardProps {
   status?: KpiStatus;
   icon?: LucideIcon;
   targetProgress?: number; // 0 a 100
+  /** Dato secundario (p. ej. "1.234 pedidos"); se muestra en mono si no hay `delta`. */
+  detalle?: string;
 }
 
 const statusConfig: Record<
@@ -55,6 +57,7 @@ export function KpiCard({
   status = "neutral",
   icon: Icon,
   targetProgress,
+  detalle,
 }: KpiCardProps) {
   const styles = statusConfig[status];
 
@@ -107,6 +110,10 @@ export function KpiCard({
             </span>
             <span className="text-xs text-muted-foreground">{deltaLabel}</span>
           </div>
+        ) : detalle !== undefined ? (
+          <span className="font-mono text-xs font-medium tabular-nums tracking-tight text-muted-foreground">
+            {detalle}
+          </span>
         ) : (
           <span />
         )}
