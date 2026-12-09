@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   ClipboardList,
+  Database,
   Factory,
   FileUp,
   History,
@@ -136,6 +137,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         href: "/admin/marcas",
         label: "Marcas",
         icon: Tags,
+        accent: "rose",
+        soloAdmin: true,
+      },
+      {
+        href: "/admin/maestros",
+        label: "Maestros",
+        icon: Database,
         accent: "rose",
         soloAdmin: true,
       },

@@ -4,12 +4,22 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { fmtEntero } from "@/lib/format";
-import { MAPPER_DE_TABLA, FILTROS_ECOM } from "@/lib/ingesta/mappers";
+import {
+  FILTROS_ECOM,
+  aFilaGrupoPedido,
+  aFilaGrupoTienda,
+  aFilaPedidoEcom,
+  aFilaTiendaDestino,
+} from "@/lib/ingesta/mappers";
+import { cargarMaestros } from "@/lib/maestros/cargar";
+import { derivarGrupoTienda, derivarPedidos, type Maestros } from "@/lib/reglas/derivados";
+import { canalDeOoll } from "@/lib/reglas/ecom";
 import { abrirSesionWms, WmsError, type EndpointWms } from "@/lib/wms/cliente";
 import { fechaHaceDias, pedirTodo } from "@/lib/wms/paginar";
 import {
   DIAS_INGESTA,
   EjecucionSchema,
+  FILA_CARGA_SCHEMA_DE_TABLA,
   FILAS_POR_LOTE,
   TABLAS_DE_MODULO,
   type Ejecucion,
@@ -17,6 +27,7 @@ import {
   type ModuloIngesta,
   type TablaIngesta,
 } from "@/schemas/ingesta/ingesta";
+import type { WmsFilaCruda } from "@/schemas/wms/raw/pedidos";
 
 /**
  * Ingesta a demanda: lee del WMS las tablas del módulo y las reemplaza de forma
@@ -234,6 +245,96 @@ async function cargarTabla(
   );
 }
 
+/* ---------------- Derivados (F3) ---------------- */
+
+const PASO_DERIVADOS = "Calculando canal, cliente y grupo…";
+
+/** Tabla lista para cargar: filas crudas + derivados, ya validadas. */
+type TablaACargar = { tabla: TablaIngesta; filas: object[] };
+
+/** Valida una fila de carga contra el contrato; si no cumple → ERROR_INTERNO con el motivo. */
+function validarCarga(
+  tabla: TablaIngesta,
+  fila: { pedido: string } & Record<string, unknown>,
+  ejecucionId: string,
+): object {
+  const parsed = FILA_CARGA_SCHEMA_DE_TABLA[tabla].safeParse(fila);
+  if (!parsed.success) {
+    console.error(`[ingesta] Fila de carga inválida (${tabla}):`, z.prettifyError(parsed.error));
+    throw new IngestaFalla(500, {
+      error: "ERROR_INTERNO",
+      mensaje: `No se pudo calcular canal, cliente y grupo del pedido ${fila.pedido} (${tabla}): no se guardó nada.`,
+      ejecucionId,
+    });
+  }
+  return parsed.data;
+}
+
+/** Maestros para los derivados de No Ecom; si fallan, la ingesta falla (no se guardan vacíos). */
+async function maestrosParaIngesta(supabase: SupabaseClient, ejecucionId: string): Promise<Maestros> {
+  try {
+    return await cargarMaestros(supabase);
+  } catch (err) {
+    console.error("[ingesta] No se pudieron leer los maestros:", err);
+    throw new IngestaFalla(
+      500,
+      {
+        error: "ERROR_INTERNO",
+        mensaje:
+          "No se pudieron leer los maestros de clientes y grupos para calcular canal, cliente y grupo: no se guardó nada. Intentá de nuevo.",
+        ejecucionId,
+      },
+      { cause: err },
+    );
+  }
+}
+
+/** Mapea las filas crudas y les agrega los derivados del módulo. */
+async function prepararCarga(
+  modulo: ModuloIngesta,
+  supabase: SupabaseClient,
+  ejecucionId: string,
+  crudasDe: (tabla: TablaIngesta) => readonly WmsFilaCruda[],
+): Promise<TablaACargar[]> {
+  if (modulo === "ecom") {
+    // Mapeo + validación contra el contrato (una fila inválida aborta).
+    const pedidos = crudasDe("pedidos_ecom").map(aFilaPedidoEcom);
+    await progreso(supabase, ejecucionId, PASO_DERIVADOS);
+    return [
+      {
+        tabla: "pedidos_ecom",
+        filas: pedidos.map((f) =>
+          validarCarga("pedidos_ecom", { ...f, canal_ooll: canalDeOoll(f.ooll_asignado) }, ejecucionId),
+        ),
+      },
+    ];
+  }
+
+  const grupos = crudasDe("grupo_pedidos").map(aFilaGrupoPedido);
+  const tiendas = crudasDe("tiendas_destino").map(aFilaTiendaDestino);
+  const grupoTienda = crudasDe("grupo_tienda_pedidos").map(aFilaGrupoTienda);
+
+  await progreso(supabase, ejecucionId, PASO_DERIVADOS);
+  const m = await maestrosParaIngesta(supabase, ejecucionId);
+
+  const porPedido = derivarPedidos(grupos, tiendas, m);
+  const derivadosGt = derivarGrupoTienda(grupoTienda, m);
+
+  return [
+    {
+      tabla: "grupo_pedidos",
+      filas: grupos.map((f) => validarCarga("grupo_pedidos", { ...f, ...porPedido.get(f.pedido) }, ejecucionId)),
+    },
+    { tabla: "tiendas_destino", filas: tiendas.map((f) => validarCarga("tiendas_destino", f, ejecucionId)) },
+    {
+      tabla: "grupo_tienda_pedidos",
+      filas: grupoTienda.map((f, i) =>
+        validarCarga("grupo_tienda_pedidos", { ...f, ...derivadosGt[i] }, ejecucionId),
+      ),
+    },
+  ];
+}
+
 /* ---------------- Flujo principal ---------------- */
 
 /**
@@ -277,11 +378,17 @@ export async function ejecutarIngesta(
       }),
     );
 
-    // 4. Mapeo + validación contra el contrato (una fila inválida aborta).
-    const mapeadas = crudas.map(({ tabla, filas }) => ({
-      tabla,
-      filas: filas.map((f) => MAPPER_DE_TABLA[tabla](f)),
-    }));
+    // 4. Mapeo + validación contra el contrato (una fila inválida aborta) y derivados F3
+    //    (canal/cliente/grupo con los maestros; canal MELI/INTRALOG en Ecom).
+    const crudasPorTabla = new Map<TablaIngesta, readonly WmsFilaCruda[]>(
+      crudas.map((c) => [c.tabla, c.filas]),
+    );
+    const mapeadas = await prepararCarga(
+      modulo,
+      supabase,
+      id,
+      (tabla) => crudasPorTabla.get(tabla) ?? [],
+    );
 
     // 5. Carga en staging.
     const total = mapeadas.reduce((s, t) => s + t.filas.length, 0);

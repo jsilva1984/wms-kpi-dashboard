@@ -129,6 +129,52 @@ export const FILA_SCHEMA_DE_TABLA = {
   pedidos_ecom: FilaPedidoEcomSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
+/* ---------------- Derivados (F3): columnas calculadas en TS al ingerir / recalcular ---------------- */
+// Reglas en src/lib/reglas/* (spec §5 y §7.1). Se guardan como columnas para que
+// las pantallas lean agregados sin recalcular miles de filas en cada GET.
+
+export const TipoPedidoSchema = z.enum(["REMA", "STD"]);
+export type TipoPedido = z.infer<typeof TipoPedidoSchema>;
+
+export const CanalEcomSchema = z.enum(["MELI", "INTRALOG"]);
+export type CanalEcom = z.infer<typeof CanalEcomSchema>;
+
+/** Derivados a nivel pedido (grupo_pedidos): tienda/cliente/canal por §5.4, grupo de clientes por §5.5. */
+export const DerivadosPedidoSchema = z.object({
+  tipo_pedido: TipoPedidoSchema,
+  /** Primera tienda del pedido que existe en `clientes`; si ninguna, la primera; si no hay, "SIN TIENDA". */
+  codigo_tienda: z.string().min(1),
+  /** "SIN CLIENTE" si la tienda no está en `clientes`. */
+  cliente: z.string().min(1),
+  /** "SIN CANAL" si la tienda no está en `clientes` o no tiene canal. */
+  canal: z.string().min(1),
+  /** null = sin grupo determinado (la UI lo muestra como "Clientes"). */
+  grupo_cliente: z.string().nullable(),
+});
+export type DerivadosPedido = z.infer<typeof DerivadosPedidoSchema>;
+
+/** Derivados por (pedido, tienda) en grupo_tienda_pedidos: la resolución de grupo es POR TIENDA (§6.4). */
+export const DerivadosGrupoTiendaSchema = z.object({
+  tipo_pedido: TipoPedidoSchema,
+  cliente: z.string().min(1),
+  canal: z.string().min(1),
+  grupo_cliente: z.string().nullable(),
+  /** Tiendas distintas del pedido (> 1 = pedido repartido entre grupos). */
+  tiendas_pedido: z.number().int().nonnegative(),
+});
+export type DerivadosGrupoTienda = z.infer<typeof DerivadosGrupoTiendaSchema>;
+
+export const DerivadosEcomSchema = z.object({ canal_ooll: CanalEcomSchema });
+export type DerivadosEcom = z.infer<typeof DerivadosEcomSchema>;
+
+/** Lo que efectivamente se manda a `ingesta_cargar_lote`: fila cruda + derivados. */
+export const FILA_CARGA_SCHEMA_DE_TABLA = {
+  grupo_pedidos: FilaGrupoPedidoSchema.extend(DerivadosPedidoSchema.shape),
+  tiendas_destino: FilaTiendaDestinoSchema,
+  grupo_tienda_pedidos: FilaGrupoTiendaSchema.extend(DerivadosGrupoTiendaSchema.shape),
+  pedidos_ecom: FilaPedidoEcomSchema.extend(DerivadosEcomSchema.shape),
+} as const satisfies Record<TablaIngesta, z.ZodType>;
+
 /* ---------------- Ejecuciones ---------------- */
 
 export const EstadoEjecucionSchema = z.enum(["en_curso", "ok", "error"]);

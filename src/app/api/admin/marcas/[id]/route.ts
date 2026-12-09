@@ -1,10 +1,20 @@
 import { connection } from "next/server";
 
-import { errorInterno, esUuid, idInvalido, leerBody, responderValidado } from "@/lib/admin/http";
+import {
+  errorInterno,
+  errorMenciona,
+  esUuid,
+  idInvalido,
+  leerBody,
+  responderValidado,
+} from "@/lib/admin/http";
 import {
   COLUMNAS_MARCA_ADMIN,
+  ERROR_DB_MARCA_SISTEMA,
   MENSAJE_MARCA_DUPLICADA,
+  MENSAJE_MARCA_SISTEMA,
   PG_UNIQUE_VIOLATION,
+  camposProhibidosMarcaSistema,
   mapearMarcaAdmin,
   type MarcaAdminRow,
 } from "@/lib/admin/marcas";
@@ -13,13 +23,11 @@ import { ActualizarMarcaInputSchema, MarcaAdminSchema } from "@/schemas/admin/ad
 
 const MENSAJE_NO_ENCONTRADA = "No existe una marca con ese id.";
 
-/** Campos editables en marcas reservadas ('sin_marca' / 'sin_seller'). */
-const CAMPOS_RESERVADA = new Set(["nombre", "color"]);
-
 /**
  * PATCH /api/admin/marcas/[id] — `ActualizarMarcaInputSchema`.
  * Solo actualiza los campos presentes. Las marcas no se borran: se desactivan.
- * En marcas 'sin_marca' / 'sin_seller' solo se puede cambiar `nombre` y `color`.
+ * En marcas de sistema (tipo distinto de 'seller') solo se acepta `color`; cualquier otro
+ * campo en el body → 400 DATOS_INVALIDOS (también si lo rechaza el trigger 'MARCA_SISTEMA').
  */
 export const PATCH = conAdmin<{ id: string }>(async (req, { supabase }, { params }) => {
   await connection();
@@ -47,15 +55,9 @@ export const PATCH = conAdmin<{ id: string }>(async (req, { supabase }, { params
     if (input.color !== undefined) cambios.color = input.color;
     if (input.activa !== undefined) cambios.activa = input.activa;
 
-    if (actual.data.tipo !== "seller") {
-      const prohibidos = Object.keys(cambios).filter((campo) => !CAMPOS_RESERVADA.has(campo));
-      if (prohibidos.length > 0) {
-        return respuestaAdminError(
-          "DATOS_INVALIDOS",
-          "En las marcas reservadas solo se puede cambiar el nombre y el color.",
-          400,
-        );
-      }
+    // Marcas de sistema: solo color (se rechaza aunque el valor no cambie).
+    if (actual.data.tipo !== "seller" && camposProhibidosMarcaSistema(input).length > 0) {
+      return respuestaAdminError("DATOS_INVALIDOS", MENSAJE_MARCA_SISTEMA, 400);
     }
 
     // Nada que actualizar: devolver la marca tal cual.
@@ -73,6 +75,9 @@ export const PATCH = conAdmin<{ id: string }>(async (req, { supabase }, { params
     if (error) {
       if (error.code === PG_UNIQUE_VIOLATION) {
         return respuestaAdminError("YA_EXISTE", MENSAJE_MARCA_DUPLICADA, 409);
+      }
+      if (errorMenciona(error, ERROR_DB_MARCA_SISTEMA)) {
+        return respuestaAdminError("DATOS_INVALIDOS", MENSAJE_MARCA_SISTEMA, 400);
       }
       throw error;
     }
