@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { z } from "zod";
 
+import { conSesion } from "@/lib/auth/sesion";
 import { buildOverviewMock, DEFAULT_WAREHOUSE_ID } from "@/lib/wms/overview-mock";
 import { OverviewResponseSchema } from "@/schemas/wms/overview";
 
@@ -8,8 +9,9 @@ import { OverviewResponseSchema } from "@/schemas/wms/overview";
  * GET /api/wms-proxy/overview
  * Proxy server-side hacia el WMS (actualmente MOCK). Las credenciales nunca
  * salen del servidor: solo se usan variables de entorno SIN prefijo NEXT_PUBLIC_.
+ * Requiere sesión: sin sesión → 401 `{ error: "NO_AUTENTICADO" }`.
  */
-export async function GET(): Promise<Response> {
+export const GET = conSesion(async (): Promise<Response> => {
   // Con Cache Components, `connection()` marca la ruta como dinámica
   // (no se prerenderiza en build) antes de leer la hora actual.
   await connection();
@@ -42,4 +44,4 @@ export async function GET(): Promise<Response> {
   return Response.json(parsed.data, {
     headers: { "Cache-Control": "no-store" },
   });
-}
+});

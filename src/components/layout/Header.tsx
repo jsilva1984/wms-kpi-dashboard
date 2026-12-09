@@ -4,13 +4,18 @@ import { usePathname } from "next/navigation";
 import { ChevronRight, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
-import { ACCENT_STYLES, findNavItem } from "@/components/layout/nav-items";
+import { ACCENT_STYLES, NAV_GROUPS, findNavItem } from "@/components/layout/nav-items";
+import { MarcaSelector } from "@/components/layout/MarcaSelector";
+import { UserMenu } from "@/components/layout/UserMenu";
 import { useSidebar } from "@/components/layout/sidebar-context";
 
 export function Header() {
   const pathname = usePathname();
   const { mobileOpen, setMobileOpen } = useSidebar();
   const current = findNavItem(pathname);
+  const grupo = current
+    ? NAV_GROUPS.find((g) => g.items.some((i) => i.href === current.href))
+    : undefined;
   const title = current?.label ?? "Panel";
   const accent = ACCENT_STYLES[current?.accent ?? "blue"];
 
@@ -32,6 +37,14 @@ export function Header() {
           <nav aria-label="Ruta de navegación" className="hidden sm:block">
             <ol className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
               <li>WMS Pulse</li>
+              {grupo?.title && (
+                <>
+                  <li aria-hidden>
+                    <ChevronRight className="h-3 w-3" strokeWidth={1.75} />
+                  </li>
+                  <li className="truncate">{grupo.title}</li>
+                </>
+              )}
               <li aria-hidden>
                 <ChevronRight className="h-3 w-3" strokeWidth={1.75} />
               </li>
@@ -41,23 +54,15 @@ export function Header() {
             </ol>
           </nav>
           <h2 className="truncate text-base font-semibold tracking-tight text-foreground">
-            {title}
+            {grupo?.title && current?.label === "Resumen" ? grupo.title : title}
           </h2>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3">
-        <div
-          className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400"
-          role="status"
-          aria-live="polite"
-        >
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-emerald-500" />
-          </span>
-          En vivo
-        </div>
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <MarcaSelector />
         <ThemeToggle />
+        <UserMenu />
       </div>
     </header>
   );

@@ -14,6 +14,7 @@ import { OverviewSkeleton } from "@/components/dashboard/OverviewSkeleton";
 import { ThroughputChart } from "@/components/dashboard/ThroughputChart";
 import { useOverview } from "@/hooks/queries/useOverview";
 import type { OverviewKpi, OverviewKpiId } from "@/schemas/wms/overview";
+import { fmtDecimal, fmtEntero, fmtHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const KPI_ICONS: Record<OverviewKpiId, LucideIcon> = {
@@ -23,21 +24,10 @@ const KPI_ICONS: Record<OverviewKpiId, LucideIcon> = {
   dock_to_stock: Timer,
 };
 
-const fmtDecimal = new Intl.NumberFormat("es-CL", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const fmtInteger = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 });
-const fmtTime = new Intl.DateTimeFormat("es-CL", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
 function formatKpiValue(kpi: OverviewKpi): string {
   return kpi.unit === "%" || kpi.unit === "h"
     ? fmtDecimal.format(kpi.value)
-    : fmtInteger.format(kpi.value);
+    : fmtEntero.format(kpi.value);
 }
 
 function RefreshButton({ onClick, spinning }: { onClick: () => void; spinning: boolean }) {
@@ -104,7 +94,7 @@ export function ExecutiveOverview() {
               dateTime={data.generatedAt}
               className="font-mono font-semibold tabular-nums tracking-tight text-foreground"
             >
-              {fmtTime.format(new Date(data.generatedAt))}
+              {fmtHora.format(new Date(data.generatedAt))}
             </time>
           </p>
         </div>

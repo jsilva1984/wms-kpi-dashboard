@@ -9,9 +9,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { fmtEntero } from "@/lib/format";
 import type { HourlyThroughputPoint } from "@/schemas/wms/overview";
 
-const numberFmt = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 });
 const MONO_FONT = "var(--font-mono), ui-monospace, SFMono-Regular, monospace";
 const TICK_STYLE = { fill: "var(--muted-foreground)", fontSize: 11, fontFamily: MONO_FONT };
 
@@ -54,7 +54,7 @@ function ThroughputTooltip({ active, payload, label }: ThroughputTooltipProps) {
                 {s.label}
               </span>
               <span className="font-mono font-semibold tabular-nums tracking-tight text-foreground">
-                {numberFmt.format(value)}
+                {fmtEntero.format(value)}
               </span>
             </li>
           );
@@ -89,7 +89,7 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
               <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
               <span className="font-medium text-muted-foreground">{s.label}</span>
               <span className="font-mono font-semibold tabular-nums tracking-tight text-foreground">
-                {numberFmt.format(totals[s.key])}
+                {fmtEntero.format(totals[s.key])}
               </span>
             </li>
           ))}
@@ -112,7 +112,7 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
               tickLine={false}
               axisLine={false}
               width={48}
-              tickFormatter={(v: number) => numberFmt.format(v)}
+              tickFormatter={(v: number) => fmtEntero.format(v)}
             />
             <Tooltip
               cursor={{ fill: "var(--muted)", opacity: 0.4 }}

@@ -1,0 +1,99 @@
+import { z } from "zod";
+
+/**
+ * CONTRATO F0 — Tenancy por marca (seller del WMS) y permisos por submódulo.
+ *
+ * Fuente de verdad compartida entre:
+ *  - SQL: tablas `marcas`, `permisos`, `usuario_marca_permiso`, `perfiles`
+ *    (supabase/drafts/20261209_tenancy.sql). El catálogo `PERMISOS` debe
+ *    coincidir 1:1 con el seed de `public.permisos`.
+ *  - Server: `getSesion()` / `conPermiso()` en src/lib/auth/sesion.ts y GET /api/sesion.
+ *  - Client: `useSesion()`, sidebar, selector de marca y guardas de página.
+ *
+ * Un permiso se otorga SIEMPRE sobre una marca concreta. `admin` no es un
+ * permiso de catálogo: es `perfiles.es_admin` y da acceso total a todas las marcas.
+ */
+
+export const MODULOS = ["noecom", "ecom", "produccion"] as const;
+export const ModuloSchema = z.enum(MODULOS);
+export type Modulo = z.infer<typeof ModuloSchema>;
+
+export const PERMISOS = [
+  "noecom.resumen",
+  "noecom.por_fecha",
+  "noecom.por_pedidos",
+  "noecom.por_clientes",
+  "noecom.actualizar",
+  "noecom.exportar",
+  "ecom.resumen",
+  "ecom.por_fecha",
+  "ecom.por_pedidos",
+  "ecom.actualizar",
+  "ecom.exportar",
+  "produccion.resumen",
+  "produccion.importar",
+  "produccion.actualizar",
+] as const;
+export const PermisoSchema = z.enum(PERMISOS);
+export type Permiso = z.infer<typeof PermisoSchema>;
+
+/** Módulo al que pertenece un permiso ("noecom.por_pedidos" → "noecom"). */
+export function moduloDePermiso(permiso: Permiso): Modulo {
+  return ModuloSchema.parse(permiso.split(".")[0]);
+}
+
+/**
+ * Tipo de tenant:
+ *  - seller:     un seller del WMS (CHEEKY, CQQTQ, FLY…).
+ *  - sin_marca:  reservado para productividad sin SKU (Guardado, traslados, cerrar caja).
+ *  - sin_seller: cuarentena de filas con razon_social desconocida; solo admin.
+ */
+export const TipoMarcaSchema = z.enum(["seller", "sin_marca", "sin_seller"]);
+export type TipoMarca = z.infer<typeof TipoMarcaSchema>;
+
+export const MarcaSchema = z.object({
+  id: z.uuid(),
+  nombre: z.string().min(1),
+  /** razon_social exacta del WMS (sin trim ni cambio de mayúsculas). */
+  nombreWms: z.string().min(1),
+  wmsSellerId: z.number().int().nullable(),
+  /** Hex #RRGGBB o null (la UI asigna uno de la paleta). */
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable(),
+  tipo: TipoMarcaSchema,
+});
+export type Marca = z.infer<typeof MarcaSchema>;
+
+export const PermisoOtorgadoSchema = z.object({
+  marcaId: z.uuid(),
+  permiso: PermisoSchema,
+});
+export type PermisoOtorgado = z.infer<typeof PermisoOtorgadoSchema>;
+
+/** Respuesta de GET /api/sesion. */
+export const SesionSchema = z.object({
+  userId: z.uuid(),
+  email: z.string(),
+  nombre: z.string().nullable(),
+  esAdmin: z.boolean(),
+  /** Marcas visibles para el usuario (admin: todas las activas), ordenadas por nombre. */
+  marcas: z.array(MarcaSchema),
+  /** Vacío para admin: su acceso no depende de esta lista. */
+  permisos: z.array(PermisoOtorgadoSchema),
+});
+export type Sesion = z.infer<typeof SesionSchema>;
+
+export const SESION_ENDPOINT = "/api/sesion";
+export const sesionQueryKey = ["auth", "sesion"] as const;
+
+/** Cuerpo de error estándar de las rutas protegidas. */
+export const AuthErrorSchema = z.object({
+  error: z.enum(["NO_AUTENTICADO", "SIN_PERMISO", "MARCA_NO_PERMITIDA"]),
+  permiso: PermisoSchema.optional(),
+});
+export type AuthError = z.infer<typeof AuthErrorSchema>;
+
+/** Estado del formulario de login (useActionState). */
+export type LoginState = { error: string | null };
+
+/** Valor del selector global de marca. */
+export type MarcaSeleccionada = "todas" | string; // string = Marca.id
