@@ -1,0 +1,288 @@
+// Solo servidor: usa credenciales del WMS (WMS_BASE_URL, WMS_USER, WMS_PASSWORD).
+// No importar desde componentes cliente.
+
+/**
+ * Cliente HTTP de solo lectura contra el WMS (Spring + ExtJS, login por formulario,
+ * cookie de sesión, sin CSRF). Nunca loguear la contraseña ni las cookies.
+ */
+
+/** Endpoints permitidos (todos GET de lectura). Cualquier otro no compila. */
+export const ENDPOINTS_WMS = [
+  "pedido/find_resumen_grupo_by",
+  "pedido/find_resumen_tienda_by",
+  "pedido/find_resumen_grupo_tienda_by",
+  "pedido/find_by",
+] as const;
+export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
+
+export type CodigoWmsError = "FALTA_CONFIG_WMS" | "WMS_LOGIN" | "WMS_ERROR" | "SIN_DATOS";
+
+export class WmsError extends Error {
+  readonly codigo: CodigoWmsError;
+
+  constructor(codigo: CodigoWmsError, mensaje: string, opciones?: { cause?: unknown }) {
+    super(mensaje, opciones);
+    this.name = "WmsError";
+    this.codigo = codigo;
+  }
+}
+
+export interface SesionWms {
+  /** GET JSON de un endpoint permitido, con la cookie de sesión y reintentos. */
+  getJson(endpoint: EndpointWms, params: URLSearchParams): Promise<unknown>;
+}
+
+const TIMEOUT_LOGIN_MS = 30_000;
+const TIMEOUT_LECTURA_MS = 120_000;
+/** Intentos totales por request (igual que el original). */
+const REINTENTOS = 3;
+const MAX_REDIRECCIONES = 5;
+const ESTADOS_REDIRECCION = new Set([301, 302, 303, 307, 308]);
+
+const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/* ---------------- Configuración ---------------- */
+
+type ConfigWms = { base: string; usuario: string; password: string };
+
+function leerConfig(): ConfigWms {
+  const base = process.env.WMS_BASE_URL?.trim();
+  const usuario = process.env.WMS_USER?.trim();
+  const password = process.env.WMS_PASSWORD;
+  if (!base || !usuario || !password) {
+    throw new WmsError(
+      "FALTA_CONFIG_WMS",
+      "Falta configurar el acceso al WMS (WMS_BASE_URL, WMS_USER, WMS_PASSWORD).",
+    );
+  }
+  // Sin barra final: las URLs se arman como `${base}/${ruta}`.
+  return { base: base.replace(/\/+$/, ""), usuario, password };
+}
+
+/* ---------------- Cookies ---------------- */
+
+/** Cookie jar mínimo nombre → valor (un solo host). */
+class CookieJar {
+  private readonly cookies = new Map<string, string>();
+
+  guardar(res: Response): void {
+    for (const linea of res.headers.getSetCookie()) {
+      const par = linea.split(";", 1)[0] ?? "";
+      const igual = par.indexOf("=");
+      if (igual <= 0) continue;
+      const nombre = par.slice(0, igual).trim();
+      const valor = par.slice(igual + 1).trim();
+      // Valor vacío o Max-Age=0: el servidor la borra.
+      if (valor === "" || /;\s*max-age=0\b/i.test(linea)) this.cookies.delete(nombre);
+      else this.cookies.set(nombre, valor);
+    }
+  }
+
+  /** Headers + `Cookie` (solo si hay cookies). */
+  conCookie(headers: Record<string, string> = {}): Record<string, string> {
+    if (this.cookies.size === 0) return headers;
+    const cookie = Array.from(this.cookies, ([n, v]) => `${n}=${v}`).join("; ");
+    return { ...headers, Cookie: cookie };
+  }
+}
+
+/* ---------------- Helpers HTTP ---------------- */
+
+/** Libera el body sin leerlo (evita conexiones colgadas). */
+async function descartar(res: Response): Promise<void> {
+  try {
+    await res.body?.cancel();
+  } catch {
+    // sin importancia
+  }
+}
+
+/** ¿La URL es la pantalla de login o trae un error de login? */
+function esUrlDeLogin(url: URL): boolean {
+  const ruta = url.pathname.replace(/\/+$/, "").toLowerCase();
+  return ruta.endsWith("/login") || /error/i.test(url.search);
+}
+
+/**
+ * Hace un request con `redirect: "manual"` y sigue hasta MAX_REDIRECCIONES
+ * acumulando cookies. Las redirecciones se siguen siempre con GET.
+ * Devuelve la última respuesta (body sin consumir) y su URL.
+ */
+type PedidoInicial = {
+  method: "GET" | "POST";
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+async function seguirRedirecciones(
+  jar: CookieJar,
+  url: URL,
+  init: PedidoInicial,
+): Promise<{ res: Response; url: URL }> {
+  let actual = url;
+  let res = await fetch(actual, {
+    method: init.method,
+    body: init.body,
+    redirect: "manual",
+    cache: "no-store",
+    headers: jar.conCookie(init.headers),
+    signal: AbortSignal.timeout(TIMEOUT_LOGIN_MS),
+  });
+  jar.guardar(res);
+
+  for (let saltos = 0; ESTADOS_REDIRECCION.has(res.status); saltos++) {
+    const location = res.headers.get("location");
+    if (!location) break;
+    if (saltos >= MAX_REDIRECCIONES) {
+      await descartar(res);
+      throw new WmsError("WMS_LOGIN", "El WMS redirigió demasiadas veces durante el login.");
+    }
+    await descartar(res);
+    actual = new URL(location, actual);
+    res = await fetch(actual, {
+      method: "GET",
+      redirect: "manual",
+      cache: "no-store",
+      headers: jar.conCookie(),
+      signal: AbortSignal.timeout(TIMEOUT_LOGIN_MS),
+    });
+    jar.guardar(res);
+  }
+  return { res, url: actual };
+}
+
+/* ---------------- Login ---------------- */
+
+/** Abre una sesión nueva en el WMS (login por formulario). */
+export async function abrirSesionWms(): Promise<SesionWms> {
+  const { base, usuario, password } = leerConfig();
+  const jar = new CookieJar();
+
+  let urlBase: URL;
+  try {
+    urlBase = new URL(`${base}/`);
+  } catch (err) {
+    throw new WmsError("FALTA_CONFIG_WMS", "WMS_BASE_URL no es una URL válida.", { cause: err });
+  }
+
+  try {
+    // (a) Cookies iniciales.
+    const inicial = await seguirRedirecciones(jar, urlBase, { method: "GET" });
+    await descartar(inicial.res);
+
+    // (b) + (c) Login por formulario y redirecciones manuales.
+    const cuerpo = new URLSearchParams({ ssoId: usuario, password });
+    const login = await seguirRedirecciones(jar, new URL(`${base}/login`), {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: cuerpo.toString(),
+    });
+    await descartar(login.res);
+
+    // Solo se rechaza con señal explícita (?error o 4xx/5xx). Si el login responde 200
+    // sin redirigir (login AJAX), la sesión se verifica en la primera lectura: getJson
+    // devuelve WMS_LOGIN si el WMS manda HTML o redirige al login.
+    if (/error/i.test(login.url.search) || login.res.status >= 400) {
+      throw new WmsError(
+        "WMS_LOGIN",
+        "No se pudo entrar al WMS: revisá el usuario y la contraseña configurados.",
+      );
+    }
+  } catch (err) {
+    if (err instanceof WmsError) throw err;
+    // Red caída, DNS o timeout: sin detalles sensibles.
+    throw new WmsError("WMS_ERROR", "No se pudo conectar con el WMS para iniciar sesión.", {
+      cause: err,
+    });
+  }
+
+  return {
+    getJson: (endpoint, params) => getJson(base, jar, endpoint, params),
+  };
+}
+
+/* ---------------- Lectura ---------------- */
+
+/** Un intento de GET JSON. Lanza WmsError con el código que corresponda. */
+async function intentoGetJson(
+  base: string,
+  jar: CookieJar,
+  endpoint: EndpointWms,
+  params: URLSearchParams,
+): Promise<unknown> {
+  const url = new URL(`${base}/${endpoint}?${params.toString()}`);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "GET",
+      redirect: "manual",
+      cache: "no-store",
+      headers: jar.conCookie({
+        "X-Requested-With": "XMLHttpRequest",
+        Accept: "application/json",
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_LECTURA_MS),
+    });
+  } catch (err) {
+    const timeout = err instanceof Error && err.name === "TimeoutError";
+    throw new WmsError(
+      "WMS_ERROR",
+      timeout
+        ? `${endpoint}: el WMS no respondió en ${TIMEOUT_LECTURA_MS / 1000} s.`
+        : `${endpoint}: no se pudo conectar con el WMS.`,
+      { cause: err },
+    );
+  }
+  jar.guardar(res);
+
+  if (ESTADOS_REDIRECCION.has(res.status)) {
+    const location = res.headers.get("location");
+    await descartar(res);
+    if (location && esUrlDeLogin(new URL(location, url))) {
+      throw new WmsError("WMS_LOGIN", "La sesión del WMS no es válida (redirigió al login).");
+    }
+    throw new WmsError("WMS_ERROR", `${endpoint}: el WMS respondió una redirección inesperada (${res.status}).`);
+  }
+  if (res.status === 401 || res.status === 403) {
+    await descartar(res);
+    throw new WmsError("WMS_LOGIN", `La sesión del WMS no es válida (${endpoint} respondió ${res.status}).`);
+  }
+  if (!res.ok) {
+    await descartar(res);
+    throw new WmsError("WMS_ERROR", `${endpoint} respondió ${res.status}.`);
+  }
+
+  const tipo = res.headers.get("content-type") ?? "";
+  if (tipo.toLowerCase().includes("text/html")) {
+    await descartar(res);
+    throw new WmsError("WMS_LOGIN", "La sesión del WMS no es válida (devolvió una página HTML).");
+  }
+
+  try {
+    return (await res.json()) as unknown;
+  } catch (err) {
+    throw new WmsError("WMS_ERROR", `${endpoint}: la respuesta del WMS no es JSON válido.`, {
+      cause: err,
+    });
+  }
+}
+
+/** GET JSON con reintentos (1 s × intento). La sesión inválida no se reintenta. */
+async function getJson(
+  base: string,
+  jar: CookieJar,
+  endpoint: EndpointWms,
+  params: URLSearchParams,
+): Promise<unknown> {
+  let ultimo: unknown;
+  for (let intento = 1; intento <= REINTENTOS; intento++) {
+    try {
+      return await intentoGetJson(base, jar, endpoint, params);
+    } catch (err) {
+      if (err instanceof WmsError && err.codigo === "WMS_LOGIN") throw err;
+      ultimo = err;
+      if (intento < REINTENTOS) await esperar(1000 * intento);
+    }
+  }
+  throw ultimo;
+}

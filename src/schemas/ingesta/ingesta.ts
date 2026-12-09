@@ -1,0 +1,208 @@
+import { z } from "zod";
+
+/**
+ * CONTRATO F2 — Ingesta a demanda desde el WMS (Status Prep No Ecom y Ecom).
+ *
+ * Flujo (un POST, una ejecución):
+ *   1. RPC `ingesta_iniciar(modulo)`     → id de ejecución (bloqueo por módulo, mínimo 2 min entre lecturas).
+ *   2. Login al WMS y lectura paginada completa (aborta si llegan menos filas que `totalElements`).
+ *   3. RPC `ingesta_cargar_lote(id, tabla, filas)` en lotes de 2.000 → tablas staging.
+ *   4. RPC `ingesta_confirmar(id, esperadas)` → swap atómico staging → tabla vigente,
+ *      resolviendo `marca_id` por `marcas.nombre_wms` (desconocidos → "SIN SELLER").
+ *   Ante cualquier error: RPC `ingesta_fallar(id, mensaje)`; la tabla vigente no se toca.
+ *
+ * Fuentes: supabase/migrations/*_ingesta.sql, src/lib/wms/*, src/lib/ingesta/*,
+ * src/app/api/ingesta/{noecom,ecom}/*, src/hooks/queries/useIngesta.ts.
+ */
+
+/* ---------------- Módulos y tablas ---------------- */
+
+export const MODULOS_INGESTA = ["noecom", "ecom"] as const;
+export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
+export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
+
+export const TABLAS_INGESTA = [
+  "grupo_pedidos",
+  "tiendas_destino",
+  "grupo_tienda_pedidos",
+  "pedidos_ecom",
+] as const;
+export const TablaIngestaSchema = z.enum(TABLAS_INGESTA);
+export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
+
+/** Tablas que reemplaza cada módulo (todas juntas, en una sola transacción). */
+export const TABLAS_DE_MODULO = {
+  noecom: ["grupo_pedidos", "tiendas_destino", "grupo_tienda_pedidos"],
+  ecom: ["pedidos_ecom"],
+} as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
+
+/** Días hacia atrás que lee cada actualización (fecha_creacion_dd = hoy AR − N). */
+export const DIAS_INGESTA = 30;
+/** Filas por llamada a `ingesta_cargar_lote` (la RPC acepta hasta 5.000). */
+export const FILAS_POR_LOTE = 2000;
+/** Mínimo entre dos ejecuciones OK del mismo módulo. */
+export const MINUTOS_ENTRE_LECTURAS = 2;
+
+/* ---------------- Filas (snake_case = columnas de staging y de la tabla vigente) ---------------- */
+// `seller` es la razon_social cruda del WMS; la marca se resuelve en SQL al confirmar.
+// Fechas: 'YYYY-MM-DD' (columna date). Unidades: enteros, null del WMS → 0.
+
+const texto = z.string().nullable();
+/** Entero (el mapper redondea); se admite negativo para no abortar por un ajuste del WMS. */
+const unidades = z.number().int();
+const fecha = z.iso.date().nullable();
+
+const CantidadesYEstado = {
+  sector: texto,
+  uni: unidades,
+  uni_plan: unidades,
+  uni_pick: unidades,
+  uni_sep: unidades,
+  uni_pend: unidades,
+  seller: texto,
+  estado_pedido: texto,
+  fecha_creacion: fecha,
+  ooll_asignado: texto,
+};
+
+/** pedido/find_resumen_grupo_by → grupo_pedidos (1 fila = pedido + grupo de mercadería). */
+export const FilaGrupoPedidoSchema = z.object({
+  tipo: texto,
+  pedido: z.string().min(1),
+  nombre_pedido: texto,
+  grupo: texto,
+  ...CantidadesYEstado,
+  es_retira: texto,
+});
+export type FilaGrupoPedido = z.infer<typeof FilaGrupoPedidoSchema>;
+
+/** pedido/find_resumen_tienda_by → tiendas_destino (1 fila = pedido + tienda). */
+export const FilaTiendaDestinoSchema = z.object({
+  tipo: texto,
+  tracking_pedido: texto,
+  pedido: z.string().min(1),
+  nombre_pedido: texto,
+  tiendas_destino: texto,
+  ...CantidadesYEstado,
+});
+export type FilaTiendaDestino = z.infer<typeof FilaTiendaDestinoSchema>;
+
+/** pedido/find_resumen_grupo_tienda_by → grupo_tienda_pedidos (pedido + grupo + tienda). */
+export const FilaGrupoTiendaSchema = FilaGrupoPedidoSchema.extend({ tienda: texto });
+export type FilaGrupoTienda = z.infer<typeof FilaGrupoTiendaSchema>;
+
+/** pedido/find_by (tipo_orden=ECOM) → pedidos_ecom (1 fila = pedido). */
+export const FilaPedidoEcomSchema = z.object({
+  tipo: texto,
+  canal: texto,
+  tracking_pedido: texto,
+  pedido: z.string().min(1),
+  nombre_pedido: texto,
+  piso: texto,
+  sector: texto,
+  sectores: texto,
+  uni: unidades,
+  uni_plan: unidades,
+  uni_pick: unidades,
+  uni_sep: unidades,
+  uni_pend: unidades,
+  uni_nc: unidades,
+  seller: texto,
+  estado_pedido: texto,
+  /** 'true' / 'false' como texto, tal cual el WMS. */
+  cancelado: texto,
+  sd: texto,
+  tienda_destino: texto,
+  fecha_creacion: fecha,
+  tracking_paquete: texto,
+  estado_paquete: texto,
+  ooll_asignado: texto,
+  patente_dist: texto,
+  sucursal: texto,
+});
+export type FilaPedidoEcom = z.infer<typeof FilaPedidoEcomSchema>;
+
+export const FILA_SCHEMA_DE_TABLA = {
+  grupo_pedidos: FilaGrupoPedidoSchema,
+  tiendas_destino: FilaTiendaDestinoSchema,
+  grupo_tienda_pedidos: FilaGrupoTiendaSchema,
+  pedidos_ecom: FilaPedidoEcomSchema,
+} as const satisfies Record<TablaIngesta, z.ZodType>;
+
+/* ---------------- Ejecuciones ---------------- */
+
+export const EstadoEjecucionSchema = z.enum(["en_curso", "ok", "error"]);
+export type EstadoEjecucion = z.infer<typeof EstadoEjecucionSchema>;
+
+/** Fila de `ingesta_ejecuciones` (camelCase). */
+export const EjecucionSchema = z.object({
+  id: z.uuid(),
+  modulo: ModuloIngestaSchema,
+  estado: EstadoEjecucionSchema,
+  /** Texto de avance mientras está en curso ("Leyendo pedidos por grupo…"). */
+  paso: z.string().nullable(),
+  iniciadaEn: z.iso.datetime({ offset: true }),
+  finalizadaEn: z.iso.datetime({ offset: true }).nullable(),
+  iniciadoPorEmail: z.string().nullable(),
+  /** Filas confirmadas por tabla (vacío hasta terminar OK). */
+  filas: z.record(z.string(), z.number().int().nonnegative()),
+  /** razon_social sin marca dada de alta (sus filas quedan en "SIN SELLER"). */
+  sellersDesconocidos: z.array(z.string()),
+  error: z.string().nullable(),
+});
+export type Ejecucion = z.infer<typeof EjecucionSchema>;
+
+/** GET /api/ingesta/{modulo}/estado */
+export const EstadoIngestaResponseSchema = z.object({
+  modulo: ModuloIngestaSchema,
+  /** Última ejecución OK: define "Actualizado hace X min". */
+  ultimaOk: EjecucionSchema.nullable(),
+  /** Ejecución en curso, si hay (de cualquier usuario). */
+  enCurso: EjecucionSchema.nullable(),
+  /** Última ejecución con error posterior a la última OK, si hay. */
+  ultimoError: EjecucionSchema.nullable(),
+  /** El usuario tiene `{modulo}.actualizar` en alguna marca (o es admin). */
+  puedeActualizar: z.boolean(),
+});
+export type EstadoIngestaResponse = z.infer<typeof EstadoIngestaResponseSchema>;
+
+/* ---------------- Errores ---------------- */
+
+export const IngestaErrorSchema = z.object({
+  error: z.enum([
+    "NO_AUTENTICADO",
+    "SIN_PERMISO",
+    /** Ya hay una lectura de este módulo en curso. */
+    "EN_CURSO",
+    /** Pasaron menos de MINUTOS_ENTRE_LECTURAS desde la última OK. */
+    "MUY_PRONTO",
+    /** Faltan WMS_BASE_URL / WMS_USER / WMS_PASSWORD. */
+    "FALTA_CONFIG_WMS",
+    /** Login rechazado o sesión del WMS inválida. */
+    "WMS_LOGIN",
+    /** El WMS respondió con error, timeout, formato inesperado o lectura incompleta. */
+    "WMS_ERROR",
+    /** El WMS devolvió 0 filas: no se reemplaza nada. */
+    "SIN_DATOS",
+    "ERROR_INTERNO",
+  ]),
+  mensaje: z.string(),
+  /** EN_CURSO / errores durante la ejecución: id de la ejecución. */
+  ejecucionId: z.uuid().optional(),
+  /** MUY_PRONTO: segundos hasta poder reintentar. */
+  reintentarEnSeg: z.number().int().nonnegative().optional(),
+});
+export type IngestaError = z.infer<typeof IngestaErrorSchema>;
+
+/* ---------------- Endpoints y query keys ---------------- */
+
+export const INGESTA_API = {
+  /** POST: ejecuta la lectura completa y responde la `Ejecucion` final (200) o `IngestaError`. */
+  actualizar: (m: ModuloIngesta) => `/api/ingesta/${m}`,
+  /** GET: `EstadoIngestaResponse`. */
+  estado: (m: ModuloIngesta) => `/api/ingesta/${m}/estado`,
+} as const;
+
+export const ingestaKeys = {
+  estado: (m: ModuloIngesta) => ["ingesta", m, "estado"] as const,
+};
