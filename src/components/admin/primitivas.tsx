@@ -101,6 +101,7 @@ export function Dialogo({
   titulo,
   descripcion,
   acento = "blue",
+  ancho = "md",
   children,
 }: {
   abierto: boolean;
@@ -108,6 +109,8 @@ export function Dialogo({
   titulo: string;
   descripcion?: React.ReactNode;
   acento?: "blue" | "rose" | "amber" | "violet";
+  /** Ancho máximo de la caja ("md" por defecto; "3xl" para vistas previas de tablas). */
+  ancho?: "md" | "3xl";
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -139,7 +142,8 @@ export function Dialogo({
         if (e.target === e.currentTarget) onCerrar();
       }}
       className={cn(
-        "m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-border/70 border-t-2 bg-card p-0 text-card-foreground shadow-xl backdrop:bg-background/80",
+        "m-auto w-[calc(100%-2rem)] rounded-2xl border border-border/70 border-t-2 bg-card p-0 text-card-foreground shadow-xl backdrop:bg-background/80",
+        ancho === "3xl" ? "max-w-3xl" : "max-w-md",
         borde
       )}
     >

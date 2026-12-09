@@ -49,7 +49,8 @@ export function MarcaFormDialog({ abierto, onCerrar, marca, onGuardada }: MarcaF
   const actualizar = useActualizarMarca();
   const mutacion = marca ? actualizar : crear;
 
-  const soloNombreYColor = marca !== null && marca.tipo !== "seller";
+  /** Marcas de sistema (sin_marca / sin_seller): solo se edita el color. */
+  const soloColor = marca !== null && marca.tipo !== "seller";
   const [nombre, setNombre] = useState(marca?.nombre ?? "");
   const [nombreWms, setNombreWms] = useState(marca?.nombreWms ?? "");
   const [sellerId, setSellerId] = useState(marca?.wmsSellerId?.toString() ?? "");
@@ -82,8 +83,8 @@ export function MarcaFormDialog({ abierto, onCerrar, marca, onGuardada }: MarcaF
 
     if (marca) {
       const parsed = ActualizarMarcaInputSchema.safeParse(
-        soloNombreYColor
-          ? { nombre, color: colorFinal }
+        soloColor
+          ? { color: colorFinal }
           : { nombre, nombreWms, wmsSellerId: sellerFinal, color: colorFinal }
       );
       if (!parsed.success) {
@@ -118,8 +119,8 @@ export function MarcaFormDialog({ abierto, onCerrar, marca, onGuardada }: MarcaF
       onCerrar={cerrar}
       titulo={marca ? `Editar ${marca.nombre}` : "Nueva marca"}
       descripcion={
-        soloNombreYColor
-          ? "Marca de sistema: solo se pueden editar el nombre y el color."
+        soloColor
+          ? "Marca de sistema: solo se puede cambiar el color."
           : "El nombre WMS tiene que coincidir exactamente con la razón social del WMS."
       }
     >
@@ -133,14 +134,22 @@ export function MarcaFormDialog({ abierto, onCerrar, marca, onGuardada }: MarcaF
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
             maxLength={60}
-            required
-            autoFocus
+            required={!soloColor}
+            readOnly={soloColor}
+            aria-readonly={soloColor}
+            aria-describedby={soloColor ? "marca-nombre-nota" : undefined}
+            autoFocus={!soloColor}
             disabled={mutacion.isPending}
-            className={INPUT_CLASS}
+            className={cn(INPUT_CLASS, soloColor && "cursor-not-allowed bg-muted/50 text-muted-foreground")}
           />
+          {soloColor && (
+            <p id="marca-nombre-nota" className="text-xs text-amber-700 dark:text-amber-300">
+              Marca de sistema: solo se puede cambiar el color.
+            </p>
+          )}
         </div>
 
-        {!soloNombreYColor && (
+        {!soloColor && (
           <>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="marca-wms" className="text-sm font-medium text-foreground">
