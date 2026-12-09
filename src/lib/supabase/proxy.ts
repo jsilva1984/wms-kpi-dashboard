@@ -7,11 +7,14 @@ const RUTA_LOGIN = "/login";
 
 /**
  * Rutas que no exigen sesión en el proxy. Las API responden 401 ellas mismas.
+ * `/registro` crea cuentas nuevas (sin permisos hasta que un admin los otorgue).
  * `/auth/*` (p. ej. /auth/confirmar) verifica enlaces de email y crea la sesión.
  */
 function esRutaPublica(pathname: string): boolean {
   return (
-    pathname === RUTA_LOGIN || pathname.startsWith("/api/") || pathname.startsWith("/auth/")
+    pathname === RUTA_LOGIN ||
+    pathname === "/registro" ||
+    pathname.startsWith("/api/") || pathname.startsWith("/auth/")
   );
 }
 

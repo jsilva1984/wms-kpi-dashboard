@@ -45,7 +45,7 @@ export async function definirContrasena(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { error: "Tu enlace venció. Pedí una nueva invitación.", ok: false };
+    return { error: "Tu sesión venció. Ingresá de nuevo para cambiar la contraseña.", ok: false };
   }
 
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
@@ -57,7 +57,7 @@ export async function definirContrasena(
       return { error: "La contraseña es demasiado débil. Probá con una más larga.", ok: false };
     }
     if (error.code === "session_not_found" || error.status === 401) {
-      return { error: "Tu enlace venció. Pedí una nueva invitación.", ok: false };
+      return { error: "Tu sesión venció. Ingresá de nuevo para cambiar la contraseña.", ok: false };
     }
     return { error: "No se pudo guardar la contraseña. Intentá de nuevo.", ok: false };
   }

@@ -10,10 +10,10 @@ import {
  * CONTRATO F1 — Administración (usuarios, marcas, permisos, auditoría).
  *
  * Todas las rutas /api/admin/* exigen `perfiles.es_admin` (wrapper `conAdmin`)
- * y usan el JWT del usuario (RLS). Solo la invitación por email usa la
- * secret key (SUPABASE_SECRET_KEY), porque requiere la Admin API de Auth.
+ * y usan el JWT del usuario (RLS). No hay invitaciones: los usuarios se
+ * registran solos en /registro y el admin les otorga permisos.
  *
- * SQL asociado: supabase/drafts/20261209_admin.sql
+ * SQL asociado: supabase/migrations/20261209124854_admin.sql
  *  - perfiles.email (sincronizado desde auth.users)
  *  - auditoria + vista auditoria_detalle (security_invoker)
  *  - rpc aplicar_permisos(p_user, p_otorgar, p_revocar) (security invoker, atómica)
@@ -41,13 +41,6 @@ export const UsuarioDetalleResponseSchema = z.object({
   permisos: z.array(PermisoOtorgadoSchema),
 });
 export type UsuarioDetalleResponse = z.infer<typeof UsuarioDetalleResponseSchema>;
-
-/** POST /api/admin/usuarios — invitar por email. */
-export const InvitarUsuarioInputSchema = z.object({
-  email: z.email({ error: "El email no es válido." }).trim().toLowerCase(),
-  nombre: z.string().trim().min(1, { error: "Ingresá el nombre." }).max(120),
-});
-export type InvitarUsuarioInput = z.infer<typeof InvitarUsuarioInputSchema>;
 
 /** PATCH /api/admin/usuarios/[id] */
 export const ActualizarUsuarioInputSchema = z
@@ -137,7 +130,6 @@ export const AdminErrorSchema = z.object({
     "NO_ENCONTRADO",
     "YA_EXISTE",
     "AUTO_DEGRADACION", // un admin no puede quitarse a sí mismo el rol
-    "FALTA_SECRET_KEY", // invitación sin SUPABASE_SECRET_KEY configurada
     "ERROR_INTERNO",
   ]),
   mensaje: z.string(),

@@ -14,7 +14,6 @@ import {
   AuditoriaResponseSchema,
   MarcaAdminSchema,
   MarcasAdminResponseSchema,
-  UsuarioAdminSchema,
   UsuarioDetalleResponseSchema,
   UsuariosAdminResponseSchema,
   adminKeys,
@@ -24,7 +23,6 @@ import {
   type AplicarPermisosInput,
   type AuditoriaResponse,
   type CrearMarcaInput,
-  type InvitarUsuarioInput,
 } from "@/schemas/admin/admin";
 import { sesionQueryKey, type Sesion } from "@/schemas/auth/permisos";
 
@@ -135,18 +133,6 @@ export function useAuditoria() {
 }
 
 /* ---------------- Mutaciones ---------------- */
-
-export function useInvitarUsuario() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: InvitarUsuarioInput) =>
-      adminFetch(ADMIN_API.usuarios, UsuarioAdminSchema, { method: "POST", body: input }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: adminKeys.usuarios });
-      void qc.invalidateQueries({ queryKey: adminKeys.auditoria });
-    },
-  });
-}
 
 export function useActualizarUsuario(id: string) {
   const qc = useQueryClient();

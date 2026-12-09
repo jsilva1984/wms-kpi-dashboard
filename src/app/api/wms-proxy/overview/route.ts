@@ -9,9 +9,17 @@ import { OverviewResponseSchema } from "@/schemas/wms/overview";
  * GET /api/wms-proxy/overview
  * Proxy server-side hacia el WMS (actualmente MOCK). Las credenciales nunca
  * salen del servidor: solo se usan variables de entorno SIN prefijo NEXT_PUBLIC_.
- * Requiere sesión: sin sesión → 401 `{ error: "NO_AUTENTICADO" }`.
+ * Requiere sesión: sin sesión → 401 `{ error: "NO_AUTENTICADO" }`; sin ningún
+ * permiso (cuenta recién registrada) → 403 `{ error: "SIN_PERMISO" }`.
  */
-export const GET = conSesion(async (): Promise<Response> => {
+export const GET = conSesion(async (_req, { sesion }): Promise<Response> => {
+  // Cuentas nuevas (registro abierto) no ven datos hasta tener algún permiso.
+  if (!sesion.esAdmin && sesion.permisos.length === 0) {
+    return Response.json(
+      { error: "SIN_PERMISO" },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   // Con Cache Components, `connection()` marca la ruta como dinámica
   // (no se prerenderiza en build) antes de leer la hora actual.
   await connection();

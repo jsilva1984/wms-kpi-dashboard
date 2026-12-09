@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Loader2, Lock, LogIn, Mail } from "lucide-react";
 import { iniciarSesion } from "@/app/login/actions";
@@ -40,8 +41,8 @@ export function LoginForm() {
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
           <span>
-            El enlace de invitación venció o ya se usó. Pedile a un administrador que te invite de
-            nuevo.
+            El enlace venció o ya se usó. Si te estabas registrando, probá ingresar o creá la cuenta
+            de nuevo.
           </span>
         </div>
       )}
@@ -126,6 +127,13 @@ export function LoginForm() {
           </>
         )}
       </button>
+
+      <p className="text-center text-sm text-muted-foreground">
+        ¿No tenés cuenta?{" "}
+        <Link href="/registro" className="font-semibold text-blue-600 hover:underline dark:text-blue-400">
+          Registrate
+        </Link>
+      </p>
     </form>
   );
 }

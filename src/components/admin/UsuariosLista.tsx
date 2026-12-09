@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { KeyRound, RotateCw, Search, ShieldCheck, UserPlus, UserRound, Users } from "lucide-react";
+import { KeyRound, RotateCw, Search, ShieldCheck, UserRound, Users } from "lucide-react";
 import { colorDeMarca } from "@/components/auth/marca-color";
-import { InvitarUsuarioDialog } from "@/components/admin/InvitarUsuarioDialog";
-import { Aviso, BOTON_PRIMARIO, BOTON_SECUNDARIO, INPUT_CLASS, NUM_CLASS } from "@/components/admin/primitivas";
+import { Aviso, BOTON_SECUNDARIO, INPUT_CLASS, NUM_CLASS } from "@/components/admin/primitivas";
 import { TablaSkeleton } from "@/components/admin/AdminSkeletons";
 import { useMarcasAdmin, useUsuariosAdmin } from "@/hooks/queries/useAdmin";
 import { fmtEntero } from "@/lib/format";
@@ -70,15 +69,6 @@ export function UsuariosLista() {
   const usuarios = useUsuariosAdmin();
   const marcas = useMarcasAdmin();
   const [busqueda, setBusqueda] = useState("");
-  const [invitarAbierto, setInvitarAbierto] = useState(false);
-  const [invitado, setInvitado] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!invitado) return;
-    const t = window.setTimeout(() => setInvitado(null), 8000);
-    return () => window.clearTimeout(t);
-  }, [invitado]);
-
   const marcasPorId = useMemo(
     () => new Map((marcas.data ?? []).map((m) => [m.id, m])),
     [marcas.data]
@@ -115,17 +105,10 @@ export function UsuariosLista() {
             className={`${INPUT_CLASS} pl-9`}
           />
         </div>
-        <button type="button" onClick={() => setInvitarAbierto(true)} className={BOTON_PRIMARIO}>
-          <UserPlus className="h-4 w-4" strokeWidth={1.75} />
-          Invitar usuario
-        </button>
+        <p className="text-xs text-muted-foreground">
+          Los usuarios se registran desde la pantalla de ingreso. Acá les otorgás permisos.
+        </p>
       </div>
-
-      {invitado && (
-        <Aviso tono="emerald" role="status" onCerrar={() => setInvitado(null)}>
-          Invitación enviada a <span className="font-semibold">{invitado}</span>.
-        </Aviso>
-      )}
 
       {marcas.isError && (
         <Aviso tono="amber" role="alert">
@@ -177,7 +160,7 @@ export function UsuariosLista() {
               </p>
               <p className="text-xs text-muted-foreground">
                 {usuarios.data.length === 0
-                  ? "Invitá al primero con el botón “Invitar usuario”."
+                  ? "Cuando alguien se registre desde /registro, va a aparecer acá."
                   : "Probá con otro email o nombre."}
               </p>
             </div>
@@ -242,6 +225,11 @@ export function UsuariosLista() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
+                        {u.cantidadPermisos === 0 && !u.esAdmin ? (
+                          <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                            Pendiente
+                          </span>
+                        ) : (
                         <span
                           className={cn(
                             NUM_CLASS,
@@ -253,6 +241,7 @@ export function UsuariosLista() {
                         >
                           {fmtEntero.format(u.cantidadPermisos)}
                         </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <Link
@@ -273,11 +262,6 @@ export function UsuariosLista() {
         </section>
       )}
 
-      <InvitarUsuarioDialog
-        abierto={invitarAbierto}
-        onCerrar={() => setInvitarAbierto(false)}
-        onInvitado={setInvitado}
-      />
     </div>
   );
 }
