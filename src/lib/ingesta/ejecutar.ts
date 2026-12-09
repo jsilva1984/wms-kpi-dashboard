@@ -10,6 +10,7 @@ import {
   aFilaGrupoTienda,
   aFilaPedidoEcom,
   aFilaTiendaDestino,
+  type TablaPedidos,
 } from "@/lib/ingesta/mappers";
 import { cargarMaestros } from "@/lib/maestros/cargar";
 import { derivarGrupoTienda, derivarPedidos, type Maestros } from "@/lib/reglas/derivados";
@@ -37,9 +38,15 @@ import type { WmsFilaCruda } from "@/schemas/wms/raw/pedidos";
 
 const LOTES_EN_PARALELO = 3;
 
+/**
+ * Módulos que se leen de las grillas de pedidos con `ingesta_iniciar(modulo)`.
+ * Producción (F6) tiene su propio flujo por rango: src/lib/produccion/ingesta.ts.
+ */
+export type ModuloPedidos = Exclude<ModuloIngesta, "produccion">;
+
 /** Endpoint y filtros de cada tabla. */
 const FUENTE_DE_TABLA: Record<
-  TablaIngesta,
+  TablaPedidos,
   { endpoint: EndpointWms; filtros?: Readonly<Record<string, string>>; etiqueta: string }
 > = {
   grupo_pedidos: { endpoint: "pedido/find_resumen_grupo_by", etiqueta: "pedidos por grupo" },
@@ -51,7 +58,7 @@ const FUENTE_DE_TABLA: Record<
   pedidos_ecom: { endpoint: "pedido/find_by", filtros: FILTROS_ECOM, etiqueta: "pedidos Ecom" },
 };
 
-const PASO_LECTURA: Record<ModuloIngesta, string> = {
+const PASO_LECTURA: Record<ModuloPedidos, string> = {
   noecom: "Leyendo pedidos por grupo, por tienda y por grupo y tienda…",
   ecom: "Leyendo pedidos Ecom…",
 };
@@ -211,7 +218,7 @@ async function rpc(
 }
 
 /** Avance visible en la UI (best effort: no aborta la lectura). */
-async function progreso(supabase: SupabaseClient, id: string, paso: string): Promise<void> {
+export async function progreso(supabase: SupabaseClient, id: string, paso: string): Promise<void> {
   try {
     await rpc(supabase, "ingesta_progreso", { p_id: id, p_paso: paso });
   } catch (err) {
@@ -225,8 +232,8 @@ function enLotes<T>(lista: readonly T[], tamano: number): T[][] {
   return salida;
 }
 
-/** Carga una tabla en staging: hasta LOTES_EN_PARALELO lotes a la vez. */
-async function cargarTabla(
+/** Carga una tabla en staging de a FILAS_POR_LOTE: hasta LOTES_EN_PARALELO lotes a la vez. */
+export async function cargarTabla(
   supabase: SupabaseClient,
   id: string,
   tabla: TablaIngesta,
@@ -250,11 +257,11 @@ async function cargarTabla(
 const PASO_DERIVADOS = "Calculando canal, cliente y grupo…";
 
 /** Tabla lista para cargar: filas crudas + derivados, ya validadas. */
-type TablaACargar = { tabla: TablaIngesta; filas: object[] };
+type TablaACargar = { tabla: TablaPedidos; filas: object[] };
 
 /** Valida una fila de carga contra el contrato; si no cumple → ERROR_INTERNO con el motivo. */
 function validarCarga(
-  tabla: TablaIngesta,
+  tabla: TablaPedidos,
   fila: { pedido: string } & Record<string, unknown>,
   ejecucionId: string,
 ): object {
@@ -291,10 +298,10 @@ async function maestrosParaIngesta(supabase: SupabaseClient, ejecucionId: string
 
 /** Mapea las filas crudas y les agrega los derivados del módulo. */
 async function prepararCarga(
-  modulo: ModuloIngesta,
+  modulo: ModuloPedidos,
   supabase: SupabaseClient,
   ejecucionId: string,
-  crudasDe: (tabla: TablaIngesta) => readonly WmsFilaCruda[],
+  crudasDe: (tabla: TablaPedidos) => readonly WmsFilaCruda[],
 ): Promise<TablaACargar[]> {
   if (modulo === "ecom") {
     // Mapeo + validación contra el contrato (una fila inválida aborta).
@@ -335,20 +342,37 @@ async function prepararCarga(
   ];
 }
 
-/* ---------------- Flujo principal ---------------- */
+/* ---------------- Ciclo de vida de una ejecución (compartido con Producción) ---------------- */
+
+/** Lee la fila final de `ingesta_ejecuciones` y la mapea a `Ejecucion`. */
+async function leerEjecucion(supabase: SupabaseClient, id: string): Promise<Ejecucion> {
+  const { data, error } = await supabase
+    .from("ingesta_ejecuciones")
+    .select(COLUMNAS_EJECUCION)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new ErrorRpc("leer ingesta_ejecuciones", error);
+  if (!data) throw new Error(`No se encontró la ejecución ${id} después de confirmar.`);
+  return mapearEjecucion(data);
+}
 
 /**
- * Ejecuta la ingesta completa de `modulo` con el cliente Supabase del usuario
- * (las RPCs validan permiso). Devuelve la `Ejecucion` final o lanza `IngestaFalla`.
+ * Corre una ejecución completa:
+ *  1. RPC `iniciar.rpc(iniciar.args)` → id (errores SIN_PERMISO / EN_CURSO / MUY_PRONTO mapeados).
+ *  2. `trabajo(id)`: lectura del WMS + carga en staging; devuelve las filas esperadas por tabla.
+ *  3. RPC `ingesta_confirmar(id, esperadas)` y lectura de la `Ejecucion` final.
+ * Ante cualquier error antes de confirmar: RPC `ingesta_fallar` y lanza `IngestaFalla`.
  */
-export async function ejecutarIngesta(
-  modulo: ModuloIngesta,
+export async function correrEjecucion(
   supabase: SupabaseClient,
+  iniciar: { rpc: string; args: Record<string, unknown> },
+  /** Devuelve las filas esperadas por tabla (`{ [tabla]: n }`) para `ingesta_confirmar`. */
+  trabajo: (id: string) => Promise<Record<string, number>>,
 ): Promise<Ejecucion> {
-  // 1. Iniciar (bloqueo por módulo y mínimo entre lecturas).
+  // 1. Iniciar (bloqueo por módulo y, si corresponde, mínimo entre lecturas).
   let id: string;
   try {
-    const crudo = await rpc(supabase, "ingesta_iniciar", { p_modulo: modulo });
+    const crudo = await rpc(supabase, iniciar.rpc, iniciar.args);
     id = z.uuid().parse(crudo);
   } catch (err) {
     throw err instanceof ErrorRpc ? falloAlIniciar(err) : errorInterno(err);
@@ -356,59 +380,15 @@ export async function ejecutarIngesta(
 
   let confirmado = false;
   try {
-    // 2. Login al WMS.
-    await progreso(supabase, id, "Entrando al WMS…");
-    const sesionWms = await abrirSesionWms();
+    // 2. Lectura + staging.
+    const esperadas = await trabajo(id);
 
-    // 3. Lectura de todas las tablas del módulo en paralelo.
-    await progreso(supabase, id, PASO_LECTURA[modulo]);
-    const desde = fechaHaceDias(DIAS_INGESTA);
-    const tablas: readonly TablaIngesta[] = TABLAS_DE_MODULO[modulo];
-    const crudas = await Promise.all(
-      tablas.map(async (tabla) => {
-        const fuente = FUENTE_DE_TABLA[tabla];
-        const filas = await pedirTodo(sesionWms, fuente.endpoint, desde, { ...fuente.filtros });
-        if (filas.length === 0) {
-          throw new WmsError(
-            "SIN_DATOS",
-            `El WMS no devolvió ${fuente.etiqueta} desde ${desde}: no se reemplazó nada.`,
-          );
-        }
-        return { tabla, filas };
-      }),
-    );
-
-    // 4. Mapeo + validación contra el contrato (una fila inválida aborta) y derivados F3
-    //    (canal/cliente/grupo con los maestros; canal MELI/INTRALOG en Ecom).
-    const crudasPorTabla = new Map<TablaIngesta, readonly WmsFilaCruda[]>(
-      crudas.map((c) => [c.tabla, c.filas]),
-    );
-    const mapeadas = await prepararCarga(
-      modulo,
-      supabase,
-      id,
-      (tabla) => crudasPorTabla.get(tabla) ?? [],
-    );
-
-    // 5. Carga en staging.
-    const total = mapeadas.reduce((s, t) => s + t.filas.length, 0);
-    await progreso(supabase, id, `Guardando ${fmtEntero.format(total)} filas…`);
-    await Promise.all(mapeadas.map((t) => cargarTabla(supabase, id, t.tabla, t.filas)));
-
-    // 6. Confirmar: swap atómico staging → tabla vigente.
-    const esperadas = Object.fromEntries(mapeadas.map((t) => [t.tabla, t.filas.length]));
+    // 3. Confirmar: swap atómico staging → tabla vigente.
     await rpc(supabase, "ingesta_confirmar", { p_id: id, p_esperadas: esperadas });
     confirmado = true;
 
-    // 7. Ejecución final.
-    const { data, error } = await supabase
-      .from("ingesta_ejecuciones")
-      .select(COLUMNAS_EJECUCION)
-      .eq("id", id)
-      .maybeSingle();
-    if (error) throw new ErrorRpc("leer ingesta_ejecuciones", error);
-    if (!data) throw new Error(`No se encontró la ejecución ${id} después de confirmar.`);
-    return mapearEjecucion(data);
+    // 4. Ejecución final.
+    return await leerEjecucion(supabase, id);
   } catch (err) {
     const falla = aIngestaFalla(err, id);
     // Ya confirmada: los datos quedaron OK; no se marca como fallida.
@@ -421,4 +401,70 @@ export async function ejecutarIngesta(
     }
     throw falla;
   }
+}
+
+/* ---------------- Flujo principal (No Ecom / Ecom) ---------------- */
+
+/**
+ * Ejecuta la ingesta completa de `modulo` con el cliente Supabase del usuario
+ * (las RPCs validan permiso). Devuelve la `Ejecucion` final o lanza `IngestaFalla`.
+ */
+export async function ejecutarIngesta(
+  modulo: ModuloPedidos,
+  supabase: SupabaseClient,
+): Promise<Ejecucion> {
+  return correrEjecucion(
+    supabase,
+    { rpc: "ingesta_iniciar", args: { p_modulo: modulo } },
+    (id) => leerYCargarPedidos(modulo, supabase, id),
+  );
+}
+
+/** Pasos 2–5 de No Ecom / Ecom: login, lectura, derivados y staging. Devuelve las esperadas. */
+async function leerYCargarPedidos(
+  modulo: ModuloPedidos,
+  supabase: SupabaseClient,
+  id: string,
+): Promise<Record<string, number>> {
+  // 2. Login al WMS.
+  await progreso(supabase, id, "Entrando al WMS…");
+  const sesionWms = await abrirSesionWms();
+
+  // 3. Lectura de todas las tablas del módulo en paralelo.
+  await progreso(supabase, id, PASO_LECTURA[modulo]);
+  const desde = fechaHaceDias(DIAS_INGESTA);
+  const tablas: readonly TablaPedidos[] = TABLAS_DE_MODULO[modulo];
+  const crudas = await Promise.all(
+    tablas.map(async (tabla) => {
+      const fuente = FUENTE_DE_TABLA[tabla];
+      const filas = await pedirTodo(sesionWms, fuente.endpoint, desde, { ...fuente.filtros });
+      if (filas.length === 0) {
+        throw new WmsError(
+          "SIN_DATOS",
+          `El WMS no devolvió ${fuente.etiqueta} desde ${desde}: no se reemplazó nada.`,
+        );
+      }
+      return { tabla, filas };
+    }),
+  );
+
+  // 4. Mapeo + validación contra el contrato (una fila inválida aborta) y derivados F3
+  //    (canal/cliente/grupo con los maestros; canal MELI/INTRALOG en Ecom).
+  const crudasPorTabla = new Map<TablaPedidos, readonly WmsFilaCruda[]>(
+    crudas.map((c) => [c.tabla, c.filas]),
+  );
+  const mapeadas = await prepararCarga(
+    modulo,
+    supabase,
+    id,
+    (tabla) => crudasPorTabla.get(tabla) ?? [],
+  );
+
+  // 5. Carga en staging.
+  const total = mapeadas.reduce((s, t) => s + t.filas.length, 0);
+  await progreso(supabase, id, `Guardando ${fmtEntero.format(total)} filas…`);
+  await Promise.all(mapeadas.map((t) => cargarTabla(supabase, id, t.tabla, t.filas)));
+
+  // Filas esperadas por tabla (las valida `ingesta_confirmar`).
+  return Object.fromEntries(mapeadas.map((t) => [t.tabla, t.filas.length]));
 }

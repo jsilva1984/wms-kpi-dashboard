@@ -186,6 +186,12 @@ export function aFilaPedidoEcom(f: WmsFilaCruda): FilaPedidoEcom {
   });
 }
 
+/**
+ * Tablas que se leen de las grillas de pedidos (No Ecom / Ecom). `productividad` (F6) tiene
+ * su propia lectura y mapeo en src/lib/produccion/wms.ts.
+ */
+export type TablaPedidos = Exclude<TablaIngesta, "productividad">;
+
 /** Tipo de fila de cada tabla. */
 export type FilaDeTabla = {
   grupo_pedidos: FilaGrupoPedido;
@@ -195,7 +201,7 @@ export type FilaDeTabla = {
 };
 
 /** Mapper de cada tabla. */
-export const MAPPER_DE_TABLA: { [T in TablaIngesta]: (f: WmsFilaCruda) => FilaDeTabla[T] } = {
+export const MAPPER_DE_TABLA: { [T in TablaPedidos]: (f: WmsFilaCruda) => FilaDeTabla[T] } = {
   grupo_pedidos: aFilaGrupoPedido,
   tiendas_destino: aFilaTiendaDestino,
   grupo_tienda_pedidos: aFilaGrupoTienda,

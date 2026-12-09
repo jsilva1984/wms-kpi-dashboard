@@ -12,6 +12,9 @@ export const ENDPOINTS_WMS = [
   "pedido/find_resumen_tienda_by",
   "pedido/find_resumen_grupo_tienda_by",
   "pedido/find_by",
+  // F6 Producción: Indicadores > Productividad y lista de marcas del WMS.
+  "indicadores/find_by_productividad",
+  "producto/distinct_marca",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 

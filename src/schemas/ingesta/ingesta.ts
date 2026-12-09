@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
+
 /**
  * CONTRATO F2 — Ingesta a demanda desde el WMS (Status Prep No Ecom y Ecom).
  *
@@ -17,7 +19,7 @@ import { z } from "zod";
 
 /* ---------------- Módulos y tablas ---------------- */
 
-export const MODULOS_INGESTA = ["noecom", "ecom"] as const;
+export const MODULOS_INGESTA = ["noecom", "ecom", "produccion"] as const;
 export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
 export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
 
@@ -26,6 +28,7 @@ export const TABLAS_INGESTA = [
   "tiendas_destino",
   "grupo_tienda_pedidos",
   "pedidos_ecom",
+  "productividad",
 ] as const;
 export const TablaIngestaSchema = z.enum(TABLAS_INGESTA);
 export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
@@ -34,6 +37,8 @@ export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
 export const TABLAS_DE_MODULO = {
   noecom: ["grupo_pedidos", "tiendas_destino", "grupo_tienda_pedidos"],
   ecom: ["pedidos_ecom"],
+  /** F6: ingesta propia por rango de fechas (src/lib/produccion/ingesta.ts). */
+  produccion: ["productividad"],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
 /** Días hacia atrás que lee cada actualización (fecha_creacion_dd = hoy AR − N). */
@@ -127,6 +132,7 @@ export const FILA_SCHEMA_DE_TABLA = {
   tiendas_destino: FilaTiendaDestinoSchema,
   grupo_tienda_pedidos: FilaGrupoTiendaSchema,
   pedidos_ecom: FilaPedidoEcomSchema,
+  productividad: FilaProductividadSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Derivados (F3): columnas calculadas en TS al ingerir / recalcular ---------------- */
@@ -173,6 +179,7 @@ export const FILA_CARGA_SCHEMA_DE_TABLA = {
   tiendas_destino: FilaTiendaDestinoSchema,
   grupo_tienda_pedidos: FilaGrupoTiendaSchema.extend(DerivadosGrupoTiendaSchema.shape),
   pedidos_ecom: FilaPedidoEcomSchema.extend(DerivadosEcomSchema.shape),
+  productividad: FilaProductividadSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Ejecuciones ---------------- */

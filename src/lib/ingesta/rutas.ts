@@ -11,6 +11,7 @@ import {
   ejecutarIngesta,
   IngestaFalla,
   mapearEjecucion,
+  type ModuloPedidos,
 } from "@/lib/ingesta/ejecutar";
 import type { Permiso } from "@/schemas/auth/permisos";
 import {
@@ -39,6 +40,10 @@ function permisoActualizar(modulo: ModuloIngesta): Permiso {
 }
 
 /** Responde un `IngestaError` validado. */
+export function responderIngestaError(cuerpo: IngestaError, status: number): Response {
+  return responderError(cuerpo, status);
+}
+
 function responderError(cuerpo: IngestaError, status: number): Response {
   const parsed = IngestaErrorSchema.safeParse(cuerpo);
   if (!parsed.success) {
@@ -63,18 +68,29 @@ function responderValidado<S extends z.ZodType>(schema: S, datos: unknown): Resp
 
 /* ---------------- POST: actualizar ---------------- */
 
+/**
+ * Corre una ingesta y responde la `Ejecucion` validada (200) o el `IngestaError`
+ * de la `IngestaFalla` (cualquier otro error → 500 ERROR_INTERNO).
+ */
+export async function responderEjecucion(
+  modulo: ModuloIngesta,
+  correr: () => Promise<Ejecucion>,
+): Promise<Response> {
+  try {
+    const ejecucion = await correr();
+    return responderValidado(EjecucionSchema, ejecucion);
+  } catch (err) {
+    if (err instanceof IngestaFalla) return responderError(err.cuerpo, err.status);
+    console.error(`[ingesta] POST ${modulo}:`, err);
+    return responderError({ error: "ERROR_INTERNO", mensaje: MENSAJE_INTERNO }, 500);
+  }
+}
+
 /** POST que ejecuta la ingesta completa de `modulo` (requiere `{modulo}.actualizar`). */
-export function crearPostActualizar(modulo: ModuloIngesta) {
+export function crearPostActualizar(modulo: ModuloPedidos) {
   return conPermiso(permisoActualizar(modulo), async (_req, { supabase }) => {
     await connection();
-    try {
-      const ejecucion = await ejecutarIngesta(modulo, supabase);
-      return responderValidado(EjecucionSchema, ejecucion);
-    } catch (err) {
-      if (err instanceof IngestaFalla) return responderError(err.cuerpo, err.status);
-      console.error(`[ingesta] POST ${modulo}:`, err);
-      return responderError({ error: "ERROR_INTERNO", mensaje: MENSAJE_INTERNO }, 500);
-    }
+    return responderEjecucion(modulo, () => ejecutarIngesta(modulo, supabase));
   });
 }
 
