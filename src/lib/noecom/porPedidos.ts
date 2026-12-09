@@ -1,3 +1,4 @@
+import { armarCsv, celdaDecimal, celdaTexto } from "@/lib/datos/csv";
 import { metricas } from "@/lib/reglas/noecom";
 import type { FilaPorPedido, Sumas } from "@/schemas/noecom/noecom";
 
@@ -58,10 +59,6 @@ export function filtro100<T extends Sumas>(filas: readonly T[]): T[] {
 
 /* ---------------- Exportación CSV ---------------- */
 
-const BOM = "﻿";
-const SEPARADOR = ";";
-const FIN_LINEA = "\r\n";
-
 const COLUMNAS_CSV = [
   "Código Tienda",
   "Cliente",
@@ -79,17 +76,6 @@ const COLUMNAS_CSV = [
   "Efic Sep %",
 ] as const;
 
-/** Celda de texto: neutraliza fórmulas (=, +, -, @) y pone comillas si hace falta. */
-function celdaTexto(valor: string): string {
-  const seguro = /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor;
-  return /[";\r\n]/.test(seguro) ? `"${seguro.replace(/"/g, '""')}"` : seguro;
-}
-
-/** Decimal con coma y `decimales` fijos (formato es-AR para Excel). */
-function celdaDecimal(n: number, decimales: number): string {
-  return n.toFixed(decimales).replace(".", ",");
-}
-
 /**
  * CSV de Por Pedidos para Excel: BOM UTF-8, separador `;`, decimales con coma
  * (eficiencias con 1 decimal), "Clientes" si el grupo de clientes es null,
@@ -99,11 +85,11 @@ export function aCsvPedidos(
   filas: readonly PedidoConsolidado[],
   marcas: ReadonlyMap<string, string>,
 ): string {
-  const lineas: string[] = [COLUMNAS_CSV.map(celdaTexto).join(SEPARADOR)];
-  for (const f of filas) {
-    const m = metricas(f);
-    lineas.push(
-      [
+  return armarCsv(
+    COLUMNAS_CSV,
+    filas.map((f) => {
+      const m = metricas(f);
+      return [
         celdaTexto(f.codigoTienda),
         celdaTexto(f.cliente),
         celdaTexto(f.grupoCliente ?? "Clientes"),
@@ -118,8 +104,7 @@ export function aCsvPedidos(
         String(m.pendSep),
         celdaDecimal(m.eficPick, 1),
         celdaDecimal(m.eficSep, 1),
-      ].join(SEPARADOR),
-    );
-  }
-  return BOM + lineas.join(FIN_LINEA) + FIN_LINEA;
+      ];
+    }),
+  );
 }
