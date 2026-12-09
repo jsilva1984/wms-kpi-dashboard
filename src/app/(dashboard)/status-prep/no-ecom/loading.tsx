@@ -1,5 +1,12 @@
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import {
+  PaginaNoEcomSkeleton,
+  ResumenNoEcomSkeleton,
+} from "@/components/noecom/NoEcomSkeletons";
 
 export default function Loading() {
-  return <ModuloSkeleton />;
+  return (
+    <PaginaNoEcomSkeleton>
+      <ResumenNoEcomSkeleton />
+    </PaginaNoEcomSkeleton>
+  );
 }

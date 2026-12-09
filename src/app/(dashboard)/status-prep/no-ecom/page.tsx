@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RequierePermiso } from "@/components/auth/RequierePermiso";
-import { ModuloEnConstruccion } from "@/components/modulos/ModuloEnConstruccion";
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import { ResumenNoEcomSkeleton } from "@/components/noecom/NoEcomSkeletons";
+import { ResumenNoEcom } from "@/components/noecom/ResumenNoEcom";
 
 export const metadata: Metadata = {
   title: "Status No Ecom · Resumen | WMS Pulse",
@@ -17,14 +17,9 @@ export default function StatusNoEcomResumenPage() {
           Resumen del estado de preparación de pedidos mayoristas y retail.
         </p>
       </div>
-      <Suspense fallback={<ModuloSkeleton />}>
+      <Suspense fallback={<ResumenNoEcomSkeleton />}>
         <RequierePermiso permiso="noecom.resumen" titulo="Status No Ecom · Resumen">
-          <ModuloEnConstruccion
-            titulo="Resumen No Ecom"
-            fase="F4"
-            permiso="noecom.resumen"
-            descripcion="Totales de pedidos, unidades y avance de preparación por estado, con alertas de atraso por marca."
-          />
+          <ResumenNoEcom />
         </RequierePermiso>
       </Suspense>
     </div>
