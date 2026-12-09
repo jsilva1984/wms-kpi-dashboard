@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, Loader2, Lock, LogIn, Mail } from "lucide-react";
 import { iniciarSesion } from "@/app/login/actions";
@@ -16,6 +17,7 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "/";
   const faltaConfig = searchParams.get("config") === "1";
+  const enlaceInvalido = searchParams.get("error") === "enlace";
   const [state, formAction, pending] = useActionState(iniciarSesion, ESTADO_INICIAL);
 
   return (
@@ -29,6 +31,19 @@ export function LoginForm() {
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
           <span>Falta configurar Supabase en este entorno.</span>
+        </div>
+      )}
+
+      {enlaceInvalido && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm font-medium text-amber-800 dark:text-amber-300"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>
+            El enlace venció o ya se usó. Si te estabas registrando, probá ingresar o creá la cuenta
+            de nuevo.
+          </span>
         </div>
       )}
 
@@ -112,6 +127,13 @@ export function LoginForm() {
           </>
         )}
       </button>
+
+      <p className="text-center text-sm text-muted-foreground">
+        ¿No tenés cuenta?{" "}
+        <Link href="/registro" className="font-semibold text-blue-600 hover:underline dark:text-blue-400">
+          Registrate
+        </Link>
+      </p>
     </form>
   );
 }

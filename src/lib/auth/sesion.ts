@@ -5,6 +5,7 @@ import { cache } from "react";
 import { marcasConPermiso } from "@/lib/auth/permisos";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { crearClienteServidor } from "@/lib/supabase/server";
+import type { AdminError } from "@/schemas/admin/admin";
 import {
   SesionSchema,
   type AuthError,
@@ -165,5 +166,59 @@ export function conPermiso(
 
     const supabase = await crearClienteServidor();
     return handler(req, { sesion, supabase, marcaIds });
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Administración (/api/admin/*)                                       */
+/* ------------------------------------------------------------------ */
+
+/** Respuesta de error de administración (contrato `AdminError`), sin caché. */
+export function respuestaAdminError(
+  error: AdminError["error"],
+  mensaje: string,
+  status: number,
+): NextResponse<AdminError> {
+  return NextResponse.json<AdminError>(
+    { error, mensaje },
+    { status, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
+/** Contexto de las rutas de administración. */
+export type AdminCtx = { sesion: Sesion; supabase: SupabaseClient };
+
+/**
+ * Exige sesión + `perfiles.es_admin`.
+ *  - Sin sesión → 401 NO_AUTENTICADO.
+ *  - Sin rol admin → 403 SOLO_ADMIN.
+ *
+ * El handler devuelto tiene la firma que Next 16 espera para GET/POST/PUT/PATCH:
+ * `(req, { params: Promise<P> })`. Rutas estáticas reciben `Promise<{}>`, que es
+ * asignable al default `Record<string, never>`; rutas dinámicas indican `P`
+ * explícitamente, p. ej. `conAdmin<{ id: string }>(...)`.
+ * El cliente Supabase usa el JWT del usuario (RLS sigue aplicando).
+ */
+export function conAdmin<P extends Record<string, string> = Record<string, never>>(
+  handler: (
+    req: NextRequest,
+    ctx: AdminCtx,
+    route: { params: Promise<P> },
+  ) => Promise<Response>,
+): (req: NextRequest, route: { params: Promise<P> }) => Promise<Response> {
+  return async (req, route) => {
+    const sesion = await getSesion();
+    if (!sesion) {
+      return respuestaAdminError("NO_AUTENTICADO", "Tenés que iniciar sesión.", 401);
+    }
+    if (!sesion.esAdmin) {
+      return respuestaAdminError(
+        "SOLO_ADMIN",
+        "Solo los administradores pueden acceder a esta sección.",
+        403,
+      );
+    }
+    const supabase = await crearClienteServidor();
+    return handler(req, { sesion, supabase }, route);
   };
 }

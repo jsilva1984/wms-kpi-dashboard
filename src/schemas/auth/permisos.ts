@@ -97,3 +97,10 @@ export type LoginState = { error: string | null };
 
 /** Valor del selector global de marca. */
 export type MarcaSeleccionada = "todas" | string; // string = Marca.id
+
+/** Estado del formulario de registro (`useActionState`). */
+export type RegistroState = {
+  error: string | null;
+  /** Cuenta creada pero falta confirmar el email: mostrar "revisá tu correo". */
+  confirmarEmail: boolean;
+};

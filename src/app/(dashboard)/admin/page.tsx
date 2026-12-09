@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RequierePermiso } from "@/components/auth/RequierePermiso";
-import { ModuloEnConstruccion } from "@/components/modulos/ModuloEnConstruccion";
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import { EncabezadoAdmin, TablaSkeleton } from "@/components/admin/AdminSkeletons";
+import { UsuariosLista } from "@/components/admin/UsuariosLista";
 
 export const metadata: Metadata = {
   title: "Usuarios y permisos | WMS Pulse",
@@ -11,19 +11,13 @@ export const metadata: Metadata = {
 export default function AdminPage() {
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Usuarios y permisos</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Administración de usuarios, marcas y permisos por submódulo.
-        </p>
-      </div>
-      <Suspense fallback={<ModuloSkeleton />}>
+      <EncabezadoAdmin
+        titulo="Usuarios y permisos"
+        descripcion="Invitá usuarios y asigná permisos por submódulo y marca."
+      />
+      <Suspense fallback={<TablaSkeleton tono="rose" etiqueta="Cargando usuarios" />}>
         <RequierePermiso soloAdmin titulo="Usuarios y permisos">
-          <ModuloEnConstruccion
-            titulo="Usuarios y permisos"
-            fase="F1"
-            descripcion="Alta de usuarios, asignación de marcas y otorgamiento de permisos por submódulo."
-          />
+          <UsuariosLista />
         </RequierePermiso>
       </Suspense>
     </div>

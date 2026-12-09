@@ -1,5 +1,10 @@
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import { EncabezadoSkeleton, TablaSkeleton } from "@/components/admin/AdminSkeletons";
 
 export default function Loading() {
-  return <ModuloSkeleton />;
+  return (
+    <div className="flex flex-col gap-6">
+      <EncabezadoSkeleton />
+      <TablaSkeleton tono="rose" etiqueta="Cargando usuarios" />
+    </div>
+  );
 }
