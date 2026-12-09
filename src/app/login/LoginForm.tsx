@@ -16,6 +16,7 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get("next") ?? "/";
   const faltaConfig = searchParams.get("config") === "1";
+  const enlaceInvalido = searchParams.get("error") === "enlace";
   const [state, formAction, pending] = useActionState(iniciarSesion, ESTADO_INICIAL);
 
   return (
@@ -29,6 +30,19 @@ export function LoginForm() {
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
           <span>Falta configurar Supabase en este entorno.</span>
+        </div>
+      )}
+
+      {enlaceInvalido && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm font-medium text-amber-800 dark:text-amber-300"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>
+            El enlace de invitación venció o ya se usó. Pedile a un administrador que te invite de
+            nuevo.
+          </span>
         </div>
       )}
 

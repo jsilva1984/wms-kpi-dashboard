@@ -3,10 +3,11 @@ import {
   ClipboardList,
   Factory,
   FileUp,
+  History,
   LayoutDashboard,
   PackageSearch,
-  ShieldCheck,
   ShoppingCart,
+  Tags,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -124,9 +125,24 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     title: "Administración",
     items: [
       {
+        // También cubre /admin/usuarios/[id] (prefijo de segmento más largo).
         href: "/admin",
         label: "Usuarios y permisos",
-        icon: ShieldCheck,
+        icon: Users,
+        accent: "rose",
+        soloAdmin: true,
+      },
+      {
+        href: "/admin/marcas",
+        label: "Marcas",
+        icon: Tags,
+        accent: "rose",
+        soloAdmin: true,
+      },
+      {
+        href: "/admin/auditoria",
+        label: "Auditoría",
+        icon: History,
         accent: "rose",
         soloAdmin: true,
       },

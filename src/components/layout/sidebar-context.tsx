@@ -24,7 +24,6 @@ interface SidebarContextValue {
 const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -36,11 +35,6 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       // localStorage no disponible (modo privado, etc.)
     }
   }, []);
-
-  // Cerrar el drawer móvil al navegar.
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   // Cerrar el drawer con Escape.
   useEffect(() => {
@@ -70,6 +64,23 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;
+}
+
+/**
+ * Cierra el drawer móvil al navegar. Lee la URL (usePathname), así que con
+ * cacheComponents va dentro de `<Suspense fallback={null}>` en el layout: de lo
+ * contrario las rutas con params dinámicos no pueden prerenderizar el shell.
+ */
+export function CerrarDrawerAlNavegar() {
+  const pathname = usePathname();
+  const { setMobileOpen } = useSidebar();
+  const [ultimo, setUltimo] = useState(pathname);
+  if (ultimo !== pathname) {
+    // Ajuste de estado durante el render al cambiar la ruta (sin efecto).
+    setUltimo(pathname);
+    setMobileOpen(false);
+  }
+  return null;
 }
 
 export function useSidebar(): SidebarContextValue {

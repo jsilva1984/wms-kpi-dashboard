@@ -1,0 +1,44 @@
+import type { Modulo, Permiso } from "@/schemas/auth/permisos";
+
+/** Nombre visible de cada módulo. */
+export const ETIQUETA_MODULO: Record<Modulo, string> = {
+  noecom: "Status No Ecom",
+  ecom: "Status Ecom",
+  produccion: "Producción",
+};
+
+/** Nombre corto del submódulo/acción (sin el módulo). */
+export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
+  "noecom.resumen": "Resumen",
+  "noecom.por_fecha": "Por fecha",
+  "noecom.por_pedidos": "Por pedidos",
+  "noecom.por_clientes": "Por clientes",
+  "noecom.actualizar": "Actualizar desde WMS",
+  "noecom.exportar": "Exportar",
+  "ecom.resumen": "Resumen",
+  "ecom.por_fecha": "Por fecha",
+  "ecom.por_pedidos": "Por pedidos",
+  "ecom.actualizar": "Actualizar desde WMS",
+  "ecom.exportar": "Exportar",
+  "produccion.resumen": "Resumen",
+  "produccion.importar": "Importar Excel",
+  "produccion.actualizar": "Actualizar desde WMS",
+};
+
+/** Descripción legible completa: "Status No Ecom · Por pedidos". */
+export const ETIQUETA_PERMISO: Record<Permiso, string> = {
+  "noecom.resumen": "Status No Ecom · Resumen",
+  "noecom.por_fecha": "Status No Ecom · Por fecha",
+  "noecom.por_pedidos": "Status No Ecom · Por pedidos",
+  "noecom.por_clientes": "Status No Ecom · Por clientes",
+  "noecom.actualizar": "Status No Ecom · Actualizar desde WMS",
+  "noecom.exportar": "Status No Ecom · Exportar",
+  "ecom.resumen": "Status Ecom · Resumen",
+  "ecom.por_fecha": "Status Ecom · Por fecha",
+  "ecom.por_pedidos": "Status Ecom · Por pedidos",
+  "ecom.actualizar": "Status Ecom · Actualizar desde WMS",
+  "ecom.exportar": "Status Ecom · Exportar",
+  "produccion.resumen": "Producción · Resumen",
+  "produccion.importar": "Producción · Importar Excel",
+  "produccion.actualizar": "Producción · Actualizar desde WMS",
+};
