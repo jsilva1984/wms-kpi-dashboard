@@ -2,10 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { Activity, AlertTriangle, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ACCENT_STYLES, NAV_ITEMS, isNavActive } from "@/components/layout/nav-items";
+import {
+  ACCENT_STYLES,
+  NAV_GROUPS,
+  findNavItem,
+  itemPermitido,
+  type NavItem,
+} from "@/components/layout/nav-items";
 import { useSidebar } from "@/components/layout/sidebar-context";
+import { useSesion } from "@/hooks/queries/useSesion";
 
 function Brand({ collapsed }: { collapsed: boolean }) {
   return (
@@ -31,46 +38,144 @@ function Brand({ collapsed }: { collapsed: boolean }) {
   );
 }
 
+const SKELETON_ACCENTS = [
+  "bg-blue-500/15",
+  "bg-emerald-500/15",
+  "bg-emerald-500/15",
+  "bg-violet-500/15",
+  "bg-violet-500/15",
+  "bg-amber-500/15",
+] as const;
+
+function NavSkeleton({ collapsed }: { collapsed: boolean }) {
+  return (
+    <div
+      className="flex-1 overflow-hidden px-3 py-4"
+      aria-busy="true"
+      aria-label="Cargando menú"
+    >
+      <ul className="flex flex-col gap-1">
+        {SKELETON_ACCENTS.map((accent, i) => (
+          <li
+            key={i}
+            className={cn("flex h-10 items-center gap-3 px-3", collapsed && "justify-center px-0")}
+          >
+            <span className={cn("h-[18px] w-[18px] shrink-0 animate-pulse rounded-md", accent)} />
+            {!collapsed && <span className="h-3.5 w-28 animate-pulse rounded bg-muted" />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function NavLink({
+  item,
+  active,
+  collapsed,
+}: {
+  item: NavItem;
+  active: boolean;
+  collapsed: boolean;
+}) {
+  const styles = ACCENT_STYLES[item.accent];
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      title={collapsed ? item.label : undefined}
+      aria-label={collapsed ? item.label : undefined}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-transform duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        collapsed && "justify-center px-0",
+        active
+          ? cn(styles.activeBg, styles.activeText)
+          : cn("text-muted-foreground hover:text-foreground", styles.hoverBg)
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-1.5 left-0 w-1 rounded-r-full transition-opacity duration-150 ease-out",
+          styles.activeBar,
+          active ? "opacity-100" : "opacity-0"
+        )}
+      />
+      <Icon className={cn("h-[18px] w-[18px] shrink-0", styles.icon)} strokeWidth={1.75} />
+      {!collapsed && <span className="truncate">{item.label}</span>}
+    </Link>
+  );
+}
+
 function NavList({ collapsed }: { collapsed: boolean }) {
   const pathname = usePathname();
+  const { data: sesion, isPending, isError } = useSesion();
+
+  if (isPending) return <NavSkeleton collapsed={collapsed} />;
+
+  if (isError) {
+    return (
+      <div className="flex-1 px-3 py-4">
+        <p
+          role="alert"
+          title="No se pudo cargar el menú"
+          className={cn(
+            "flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-400",
+            collapsed && "justify-center px-0"
+          )}
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          {!collapsed && <span>No se pudo cargar el menú</span>}
+        </p>
+      </div>
+    );
+  }
+
+  const activeHref = findNavItem(pathname)?.href;
+  const grupos = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((item) => itemPermitido(sesion, item)),
+  })).filter((g) => g.items.length > 0);
 
   return (
     <nav aria-label="Navegación principal" className="flex-1 overflow-y-auto px-3 py-4">
-      <ul className="flex flex-col gap-1">
-        {NAV_ITEMS.map((item) => {
-          const active = isNavActive(pathname, item.href);
-          const styles = ACCENT_STYLES[item.accent];
-          const Icon = item.icon;
+      <div className="flex flex-col gap-4">
+        {grupos.map((grupo) => {
+          const headingId = `nav-grupo-${grupo.id}`;
           return (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                title={collapsed ? item.label : undefined}
-                aria-label={collapsed ? item.label : undefined}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-transform duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  collapsed && "justify-center px-0",
-                  active
-                    ? cn(styles.activeBg, styles.activeText)
-                    : cn("text-muted-foreground hover:text-foreground", styles.hoverBg)
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute inset-y-1.5 left-0 w-1 rounded-r-full transition-opacity duration-150 ease-out",
-                    styles.activeBar,
-                    active ? "opacity-100" : "opacity-0"
-                  )}
-                />
-                <Icon className={cn("h-[18px] w-[18px] shrink-0", styles.icon)} strokeWidth={1.75} />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            </li>
+            <section key={grupo.id} aria-labelledby={grupo.title ? headingId : undefined}>
+              {grupo.title &&
+                (collapsed ? (
+                  <div aria-hidden className="mx-3 mb-2 h-px bg-border" />
+                ) : (
+                  <h3
+                    id={headingId}
+                    className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80"
+                  >
+                    {grupo.title}
+                  </h3>
+                ))}
+              {grupo.title && collapsed && (
+                <span id={headingId} className="sr-only">
+                  {grupo.title}
+                </span>
+              )}
+              <ul className="flex flex-col gap-1">
+                {grupo.items.map((item) => (
+                  <li key={item.href}>
+                    <NavLink
+                      item={item}
+                      active={item.href === activeHref}
+                      collapsed={collapsed}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
           );
         })}
-      </ul>
+      </div>
     </nav>
   );
 }

@@ -1,12 +1,17 @@
 import {
-  Boxes,
+  CalendarDays,
+  ClipboardList,
+  Factory,
+  FileUp,
   LayoutDashboard,
-  PackageOpen,
-  ScanLine,
-  Settings,
-  Truck,
+  PackageSearch,
+  ShieldCheck,
+  ShoppingCart,
+  Users,
   type LucideIcon,
 } from "lucide-react";
+import { puede } from "@/lib/auth/permisos";
+import type { Permiso, Sesion } from "@/schemas/auth/permisos";
 
 export type NavAccent = "blue" | "emerald" | "violet" | "amber" | "rose";
 
@@ -15,16 +20,122 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   accent: NavAccent;
+  /** Permiso requerido en al menos una marca. Sin permiso: cualquier usuario logueado. */
+  permiso?: Permiso;
+  /** Solo visible para `sesion.esAdmin`. */
+  soloAdmin?: boolean;
 }
 
-export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/", label: "Resumen", icon: LayoutDashboard, accent: "blue" },
-  { href: "/inventario", label: "Inventario", icon: Boxes, accent: "emerald" },
-  { href: "/picking", label: "Picking", icon: ScanLine, accent: "violet" },
-  { href: "/despachos", label: "Despachos", icon: Truck, accent: "amber" },
-  { href: "/recepcion", label: "Recepción", icon: PackageOpen, accent: "rose" },
-  { href: "/configuracion", label: "Configuración", icon: Settings, accent: "blue" },
-] as const;
+export interface NavGroup {
+  id: string;
+  /** Sin título: el grupo se muestra sin encabezado. */
+  title?: string;
+  items: readonly NavItem[];
+}
+
+export const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: "general",
+    items: [{ href: "/", label: "Resumen", icon: LayoutDashboard, accent: "blue" }],
+  },
+  {
+    id: "noecom",
+    title: "Status No Ecom",
+    items: [
+      {
+        href: "/status-prep/no-ecom",
+        label: "Resumen",
+        icon: ClipboardList,
+        accent: "emerald",
+        permiso: "noecom.resumen",
+      },
+      {
+        href: "/status-prep/no-ecom/por-fecha",
+        label: "Por Fecha",
+        icon: CalendarDays,
+        accent: "emerald",
+        permiso: "noecom.por_fecha",
+      },
+      {
+        href: "/status-prep/no-ecom/por-pedidos",
+        label: "Por Pedidos",
+        icon: PackageSearch,
+        accent: "emerald",
+        permiso: "noecom.por_pedidos",
+      },
+      {
+        href: "/status-prep/no-ecom/por-clientes",
+        label: "Por Clientes",
+        icon: Users,
+        accent: "emerald",
+        permiso: "noecom.por_clientes",
+      },
+    ],
+  },
+  {
+    id: "ecom",
+    title: "Status Ecom",
+    items: [
+      {
+        href: "/status-prep/ecom",
+        label: "Resumen",
+        icon: ShoppingCart,
+        accent: "violet",
+        permiso: "ecom.resumen",
+      },
+      {
+        href: "/status-prep/ecom/por-fecha",
+        label: "Por Fecha",
+        icon: CalendarDays,
+        accent: "violet",
+        permiso: "ecom.por_fecha",
+      },
+      {
+        href: "/status-prep/ecom/por-pedidos",
+        label: "Por Pedidos",
+        icon: PackageSearch,
+        accent: "violet",
+        permiso: "ecom.por_pedidos",
+      },
+    ],
+  },
+  {
+    id: "produccion",
+    title: "Producción",
+    items: [
+      {
+        href: "/produccion",
+        label: "Resumen",
+        icon: Factory,
+        accent: "amber",
+        permiso: "produccion.resumen",
+      },
+      {
+        href: "/produccion/importar",
+        label: "Importar",
+        icon: FileUp,
+        accent: "amber",
+        permiso: "produccion.importar",
+      },
+    ],
+  },
+  {
+    id: "admin",
+    title: "Administración",
+    items: [
+      {
+        href: "/admin",
+        label: "Usuarios y permisos",
+        icon: ShieldCheck,
+        accent: "rose",
+        soloAdmin: true,
+      },
+    ],
+  },
+];
+
+/** Lista plana de todos los items (en orden de menú). */
+export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 /** Clases literales (Tailwind v4 necesita strings completos para detectarlas). */
 export const ACCENT_STYLES: Record<
@@ -68,11 +179,34 @@ export const ACCENT_STYLES: Record<
   },
 };
 
-export function isNavActive(pathname: string, href: string): boolean {
+/** ¿El usuario puede ver `item` en el menú? */
+export function itemPermitido(sesion: Sesion, item: NavItem): boolean {
+  if (item.soloAdmin) return sesion.esAdmin;
+  if (item.permiso) return puede(sesion, item.permiso);
+  return true;
+}
+
+/** ¿`href` cubre `pathname` (igual o prefijo de segmento)? */
+function matchesPrefix(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/**
+ * Item más específico (href más largo) que cubre `pathname`.
+ * En `/status-prep/no-ecom/por-fecha` devuelve "Por Fecha", no el Resumen de No Ecom.
+ */
 export function findNavItem(pathname: string): NavItem | undefined {
-  return NAV_ITEMS.find((item) => isNavActive(pathname, item.href));
+  let best: NavItem | undefined;
+  for (const item of NAV_ITEMS) {
+    if (matchesPrefix(pathname, item.href) && (!best || item.href.length > best.href.length)) {
+      best = item;
+    }
+  }
+  return best;
+}
+
+/** Activo solo si es el item más específico para `pathname`. */
+export function isNavActive(pathname: string, href: string): boolean {
+  return findNavItem(pathname)?.href === href;
 }
