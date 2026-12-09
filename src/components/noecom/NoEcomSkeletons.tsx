@@ -179,7 +179,7 @@ export function PorClientesNoEcomSkeleton() {
 }
 
 /** Tarjetas KPI sueltas (el grid lo pone el contenedor). */
-function KpisSkeletonFila({ cantidad }: { cantidad: number }) {
+export function KpisSkeletonFila({ cantidad }: { cantidad: number }) {
   return (
     <>
       {Array.from({ length: cantidad }, (_, i) => (

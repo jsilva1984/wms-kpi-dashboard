@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RequierePermiso } from "@/components/auth/RequierePermiso";
-import { ModuloEnConstruccion } from "@/components/modulos/ModuloEnConstruccion";
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import { PorPedidosEcomSkeleton } from "@/components/ecom/EcomSkeletons";
+import { PorPedidosEcom } from "@/components/ecom/PorPedidosEcom";
 
 export const metadata: Metadata = {
   title: "Status Ecom · Por Pedidos | WMS Pulse",
@@ -19,14 +19,9 @@ export default function StatusEcomPorPedidosPage() {
           Detalle pedido por pedido de la preparación ecom.
         </p>
       </div>
-      <Suspense fallback={<ModuloSkeleton />}>
+      <Suspense fallback={<PorPedidosEcomSkeleton />}>
         <RequierePermiso permiso="ecom.por_pedidos" titulo="Status Ecom · Por Pedidos">
-          <ModuloEnConstruccion
-            titulo="Ecom por pedidos"
-            fase="F5"
-            permiso="ecom.por_pedidos"
-            descripcion="Listado de pedidos ecom con estado, unidades y tiempo desde la compra, para detectar atrasos."
-          />
+          <PorPedidosEcom />
         </RequierePermiso>
       </Suspense>
     </div>
