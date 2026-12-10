@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RequierePermiso } from "@/components/auth/RequierePermiso";
-import { ModuloEnConstruccion } from "@/components/modulos/ModuloEnConstruccion";
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import { ImportarProduccion } from "@/components/produccion/ImportarProduccion";
+import { ImportarProduccionSkeleton } from "@/components/produccion/ProduccionSkeletons";
 
 export const metadata: Metadata = {
   title: "Producción · Importar | WMS Pulse",
@@ -16,17 +16,12 @@ export default function ProduccionImportarPage() {
           Producción · Importar
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Carga de planillas de productividad exportadas del WMS.
+          Lectura de la productividad por marca desde el WMS para un rango de fechas.
         </p>
       </div>
-      <Suspense fallback={<ModuloSkeleton />}>
+      <Suspense fallback={<ImportarProduccionSkeleton />}>
         <RequierePermiso permiso="produccion.importar" titulo="Producción · Importar">
-          <ModuloEnConstruccion
-            titulo="Importar producción"
-            fase="F6"
-            permiso="produccion.importar"
-            descripcion="Subí el archivo del WMS, revisá la vista previa validada y confirmá la importación por marca."
-          />
+          <ImportarProduccion />
         </RequierePermiso>
       </Suspense>
     </div>

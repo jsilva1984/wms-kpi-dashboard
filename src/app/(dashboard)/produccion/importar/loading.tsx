@@ -1,5 +1,12 @@
-import { ModuloSkeleton } from "@/components/modulos/ModuloSkeleton";
+import {
+  ImportarProduccionSkeleton,
+  PaginaProduccionSkeleton,
+} from "@/components/produccion/ProduccionSkeletons";
 
 export default function Loading() {
-  return <ModuloSkeleton />;
+  return (
+    <PaginaProduccionSkeleton>
+      <ImportarProduccionSkeleton />
+    </PaginaProduccionSkeleton>
+  );
 }

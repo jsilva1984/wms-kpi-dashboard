@@ -54,7 +54,27 @@ const ETIQUETA_TABLA: Record<TablaIngesta, string> = {
   tiendas_destino: "tiendas",
   grupo_tienda_pedidos: "grupo-tienda",
   pedidos_ecom: "pedidos",
+  productividad: "filas de productividad",
 };
+
+/** Texto del diálogo de confirmación según el módulo. */
+function TextoConfirmacion({ modulo }: { modulo: ModuloIngesta }) {
+  if (modulo === "produccion") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Se va a leer la productividad del día hábil anterior y de hoy, por marca, y reemplazar
+        esos días. Tarda hasta 1 o 2 minutos.
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      Se van a leer los pedidos de los últimos{" "}
+      <span className={NUM_CLASS}>{DIAS_INGESTA}</span> días del WMS y reemplazar los datos de
+      este módulo para todas las marcas. Tarda hasta 1 o 2 minutos.
+    </p>
+  );
+}
 
 const MIN = 60_000;
 const HORA = 60 * MIN;
@@ -307,7 +327,10 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
 
       {esAdmin && sellers.length > 0 && (
         <Aviso tono="amber" role="status">
-          Hay pedidos de sellers sin marca dada de alta ({sellers.join(", ")}). Quedaron en
+          {modulo === "produccion"
+            ? "Hay productividad de marcas del WMS sin marca dada de alta"
+            : "Hay pedidos de sellers sin marca dada de alta"}{" "}
+          ({sellers.join(", ")}). Quedaron en
           &apos;Sin seller&apos;. Dalos de alta en{" "}
           <Link
             href="/admin/marcas"
@@ -325,11 +348,7 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
         titulo="Actualizar desde WMS"
         acento="blue"
       >
-        <p className="text-sm text-muted-foreground">
-          Se van a leer los pedidos de los últimos{" "}
-          <span className={NUM_CLASS}>{DIAS_INGESTA}</span> días del WMS y reemplazar los datos de
-          este módulo para todas las marcas. Tarda hasta 1 o 2 minutos.
-        </p>
+        <TextoConfirmacion modulo={modulo} />
         <div className="flex justify-end gap-2">
           <button
             type="button"
