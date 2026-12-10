@@ -44,7 +44,7 @@ export const ClienteImportSchema = z.object({
 });
 export type ClienteImport = z.infer<typeof ClienteImportSchema>;
 
-/** POST /api/admin/maestros/clientes — reemplazo total del maestro. */
+/** POST /api/admin/maestros/clientes — agrega solo los clientes nuevos (no borra ni modifica). */
 export const ImportarClientesInputSchema = z.object({
   filas: z.array(ClienteImportSchema).min(1, { error: "El archivo no tiene filas." }).max(20000),
 });
@@ -58,9 +58,8 @@ export const MiembroGrupoImportSchema = z.object({
 export type MiembroGrupoImport = z.infer<typeof MiembroGrupoImportSchema>;
 
 /**
- * POST /api/admin/maestros/grupos — reemplazo total de membresías. Los grupos se conservan por
- * nombre (no cambian de id); los que no vienen en el archivo se borran junto con sus asignaciones
- * manuales de pedidos (la respuesta informa cuántas).
+ * POST /api/admin/maestros/grupos — agrega sin borrar: crea los grupos nuevos (por nombre) e
+ * inserta solo las membresías (código, grupo) que no existen. Nada se borra ni se modifica.
  */
 export const ImportarGruposInputSchema = z.object({
   filas: z.array(MiembroGrupoImportSchema).min(1, { error: "El archivo no tiene filas." }).max(50000),

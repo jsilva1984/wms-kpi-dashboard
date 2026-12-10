@@ -14,7 +14,8 @@ const CONTEXTO = "POST /api/admin/maestros/clientes";
 
 /**
  * POST /api/admin/maestros/clientes — `ImportarClientesInput`.
- * Reemplazo total del maestro (RPC `maestros_reemplazar_clientes`) y recálculo de derivados.
+ * Agrega sin borrar (RPC `maestros_reemplazar_clientes`, nombre histórico): inserta solo los
+ * códigos nuevos; los existentes quedan sin cambios. Después recalcula derivados.
  */
 export const POST = conAdmin(async (req, { supabase }) => {
   await connection();
@@ -31,9 +32,10 @@ export const POST = conAdmin(async (req, { supabase }) => {
     return respuestaErrorMaestros(CONTEXTO, err);
   }
 
-  return responderEscritura(
-    supabase,
-    CONTEXTO,
-    `${fmtEntero.format(cargados)} ${cargados === 1 ? "cliente cargado" : "clientes cargados"}.`,
-  );
+  const existentes = Math.max(0, body.data.filas.length - cargados);
+  let mensaje = `${fmtEntero.format(cargados)} ${cargados === 1 ? "cliente nuevo agregado" : "clientes nuevos agregados"}.`;
+  if (existentes > 0) {
+    mensaje += ` ${fmtEntero.format(existentes)} ya ${existentes === 1 ? "existía" : "existían"} y no se tocaron.`;
+  }
+  return responderEscritura(supabase, CONTEXTO, mensaje);
 });
