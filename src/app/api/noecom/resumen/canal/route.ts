@@ -1,6 +1,7 @@
 import {
   argsFiltros,
   leerFiltrosResumen,
+  leerMercaderia,
   responderError,
   responderValidado,
   rutaNoecom,
@@ -10,7 +11,7 @@ import { leerRpcPaginada } from "@/lib/noecom/rpc";
 import { ResumenCanalResponseSchema, type ResumenCanalResponse } from "@/schemas/noecom/noecom";
 
 /**
- * GET /api/noecom/resumen/canal?marca=<uuid>&desde&hasta&tipoPedido&canal*&incluirTerminados=1
+ * GET /api/noecom/resumen/canal?marca=<uuid>&desde&hasta&tipoPedido&canal*&incluirTerminados=1[&mercaderia=producto|insumos]
  * Desglose por canal de una marca con los mismos filtros del Resumen (uni desc).
  * `conPermiso` ya validó que la marca esté permitida (`marcaIds = [marca]`).
  */
@@ -29,11 +30,13 @@ export const GET = rutaNoecom(
 
     const leidos = leerFiltrosResumen(req.nextUrl.searchParams);
     if (!leidos.ok) return leidos.respuesta;
+    const merc = leerMercaderia(req.nextUrl.searchParams);
+    if (!merc.ok) return merc.respuesta;
 
     const canales = await leerRpcPaginada(
       supabase,
       "noecom_resumen_canal",
-      { p_marca: marca, ...argsFiltros(leidos.filtros) },
+      { p_marca: marca, ...argsFiltros(leidos.filtros), p_mercaderia: merc.mercaderia },
       ResumenCanalRowSchema,
     );
 

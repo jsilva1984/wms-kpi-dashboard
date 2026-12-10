@@ -1,22 +1,31 @@
 import { llamarRpc } from "@/lib/maestros/supabase";
-import { argsFiltros, leerFiltrosResumen, responderValidado, rutaNoecom } from "@/lib/noecom/http";
+import {
+  argsFiltros,
+  leerFiltrosResumen,
+  leerMercaderia,
+  responderValidado,
+  rutaNoecom,
+} from "@/lib/noecom/http";
 import { OpcionesRpcSchema, ResumenRowSchema } from "@/lib/noecom/mapear";
 import { leerRpcPaginada } from "@/lib/noecom/rpc";
 import { ResumenResponseSchema, type ResumenResponse } from "@/schemas/noecom/noecom";
 
 /**
- * GET /api/noecom/resumen?desde&hasta&tipoPedido&canal*&incluirTerminados=1[&marca]
+ * GET /api/noecom/resumen?desde&hasta&tipoPedido&canal*&incluirTerminados=1[&marca][&mercaderia=producto|insumos]
  * Totales y detalle por marca (uni desc) + opciones de filtro (sin filtros).
+ * `mercaderia` solo afecta a `noecom_resumen`; las opciones son las mismas para ambas.
  */
 export const GET = rutaNoecom("noecom.resumen", "GET resumen", async (req, { supabase, marcaIds }) => {
   const leidos = leerFiltrosResumen(req.nextUrl.searchParams);
   if (!leidos.ok) return leidos.respuesta;
+  const merc = leerMercaderia(req.nextUrl.searchParams);
+  if (!merc.ok) return merc.respuesta;
 
   const [marcas, opcionesCrudas] = await Promise.all([
     leerRpcPaginada(
       supabase,
       "noecom_resumen",
-      { p_marcas: marcaIds, ...argsFiltros(leidos.filtros) },
+      { p_marcas: marcaIds, ...argsFiltros(leidos.filtros), p_mercaderia: merc.mercaderia },
       ResumenRowSchema,
     ),
     llamarRpc(supabase, "noecom_opciones", { p_marcas: marcaIds }),

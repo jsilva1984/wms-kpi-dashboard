@@ -1,4 +1,4 @@
-import { responderValidado, rutaNoecom } from "@/lib/noecom/http";
+import { leerMercaderia, responderValidado, rutaNoecom } from "@/lib/noecom/http";
 import { SemanalRowSchema } from "@/lib/noecom/mapear";
 import { leerRpcPaginada } from "@/lib/noecom/rpc";
 import {
@@ -7,14 +7,17 @@ import {
 } from "@/schemas/noecom/noecom";
 
 /**
- * GET /api/noecom/semanal[?marca] — demanda total por fecha y marca, sin filtros
- * (incluye terminados, excluye los 4 grupos). El cliente agrupa en semanas.
+ * GET /api/noecom/semanal[?marca][&mercaderia=producto|insumos] — demanda total por fecha
+ * y marca, sin filtros (incluye terminados, excluye los 4 grupos). El cliente agrupa en semanas.
  */
-export const GET = rutaNoecom("noecom.resumen", "GET semanal", async (_req, { supabase, marcaIds }) => {
+export const GET = rutaNoecom("noecom.resumen", "GET semanal", async (req, { supabase, marcaIds }) => {
+  const merc = leerMercaderia(req.nextUrl.searchParams);
+  if (!merc.ok) return merc.respuesta;
+
   const filas = await leerRpcPaginada(
     supabase,
     "noecom_semanal",
-    { p_marcas: marcaIds },
+    { p_marcas: marcaIds, p_mercaderia: merc.mercaderia },
     SemanalRowSchema,
   );
 
