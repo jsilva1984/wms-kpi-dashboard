@@ -1,10 +1,19 @@
 import { ActualizarWmsBarra } from "@/components/ingesta/ActualizarWmsBarra";
+import { MercaderiaProvider } from "@/components/noecom/MercaderiaContext";
+import { SelectorMercaderia } from "@/components/noecom/SelectorMercaderia";
 
 export default function StatusNoEcomLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-4">
-      <ActualizarWmsBarra modulo="noecom" />
-      {children}
-    </div>
+    <MercaderiaProvider>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+          <SelectorMercaderia className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <ActualizarWmsBarra modulo="noecom" />
+          </div>
+        </div>
+        {children}
+      </div>
+    </MercaderiaProvider>
   );
 }

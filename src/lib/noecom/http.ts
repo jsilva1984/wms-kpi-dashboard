@@ -12,7 +12,14 @@ import {
   type ErrorDatos,
 } from "@/lib/datos/http";
 import type { Permiso } from "@/schemas/auth/permisos";
-import { FiltrosResumenSchema, type FiltrosResumen } from "@/schemas/noecom/noecom";
+import {
+  FiltrosResumenSchema,
+  MERCADERIA_DEFAULT,
+  MercaderiaSchema,
+  PARAM_MERCADERIA,
+  type FiltrosResumen,
+  type Mercaderia,
+} from "@/schemas/noecom/noecom";
 
 /**
  * Helpers HTTP de /api/noecom/*. Lo genérico vive en `@/lib/datos/http`;
@@ -70,6 +77,27 @@ export function leerFiltrosResumen(sp: URLSearchParams): FiltrosLeidos {
   const rangoInvalido = validarRangoFechas(f.desde, f.hasta);
   if (rangoInvalido) return { ok: false, respuesta: rangoInvalido };
   return { ok: true, filtros: f };
+}
+
+/* ---------------- Mercadería (Producto / Insumos) ---------------- */
+
+export type MercaderiaLeida = { ok: true; mercaderia: Mercaderia } | { ok: false; respuesta: Response };
+
+/**
+ * Query `mercaderia=producto|insumos` → `Mercaderia`. Ausente o vacío → `producto`;
+ * cualquier otro valor → 400 DATOS_INVALIDOS. Se pasa a la SQL como `p_mercaderia`.
+ */
+export function leerMercaderia(sp: URLSearchParams): MercaderiaLeida {
+  const crudo = sp.get(PARAM_MERCADERIA);
+  if (crudo === null || crudo === "") return { ok: true, mercaderia: MERCADERIA_DEFAULT };
+  const parsed = MercaderiaSchema.safeParse(crudo);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      respuesta: responderError("DATOS_INVALIDOS", z.prettifyError(parsed.error), 400),
+    };
+  }
+  return { ok: true, mercaderia: parsed.data };
 }
 
 /** Argumentos SQL comunes de `noecom_resumen` / `noecom_resumen_canal`. */

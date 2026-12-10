@@ -157,6 +157,23 @@ export type FilaPorCliente = z.infer<typeof FilaPorClienteSchema>;
 export const PorClientesResponseSchema = z.object({ filas: z.array(FilaPorClienteSchema) });
 export type PorClientesResponse = z.infer<typeof PorClientesResponseSchema>;
 
+/* ---------------- Mercadería: Producto / Insumos ---------------- */
+// Insumos = grupos de mercadería VIDRIERA, MATERIALES EMPAQUE, PACKAGING y PROMOCION
+// (`GRUPOS_EXCLUIDOS` de src/lib/reglas/noecom.ts). Producto = todo lo demás (comportamiento
+// histórico). Query param `?mercaderia=insumos` en resumen, resumen/canal, semanal, por-fecha,
+// por-pedidos y por-clientes; ausente = "producto". Valor inválido → 400 DATOS_INVALIDOS.
+// SQL: parámetro `p_mercaderia text default 'producto'` (migración 20261210154826_noecom_insumos).
+
+export const MERCADERIAS = ["producto", "insumos"] as const;
+export const MercaderiaSchema = z.enum(MERCADERIAS);
+export type Mercaderia = z.infer<typeof MercaderiaSchema>;
+export const MERCADERIA_DEFAULT: Mercaderia = "producto";
+export const PARAM_MERCADERIA = "mercaderia";
+export const ETIQUETA_MERCADERIA: Record<Mercaderia, string> = {
+  producto: "Producto",
+  insumos: "Insumos",
+};
+
 /* ---------------- Endpoints y keys ---------------- */
 // Errores: `AuthErrorSchema` (401/403) de src/schemas/auth/permisos.ts; 500 → { error: "ERROR_INTERNO", mensaje }.
 // Todas aceptan `?marca=<uuid>` (lo valida conPermiso). `marca` = valor del selector de marca o "todas".
@@ -174,12 +191,13 @@ export const NOECOM_API = {
 /** Prefijo ["datos","noecom"] = el que invalida la barra de ingesta y Maestros. */
 export const noecomKeys = {
   todo: ["datos", "noecom"] as const,
-  resumen: (marca: string, f: FiltrosResumen) => ["datos", "noecom", "resumen", marca, f] as const,
-  resumenCanal: (marca: string, marcaId: string, f: FiltrosResumen) =>
-    ["datos", "noecom", "resumen-canal", marca, marcaId, f] as const,
-  semanal: (marca: string) => ["datos", "noecom", "semanal", marca] as const,
-  porFecha: (marca: string) => ["datos", "noecom", "por-fecha", marca] as const,
-  porPedidos: (marca: string) => ["datos", "noecom", "por-pedidos", marca] as const,
+  resumen: (marca: string, m: Mercaderia, f: FiltrosResumen) =>
+    ["datos", "noecom", "resumen", marca, m, f] as const,
+  resumenCanal: (marca: string, m: Mercaderia, marcaId: string, f: FiltrosResumen) =>
+    ["datos", "noecom", "resumen-canal", marca, m, marcaId, f] as const,
+  semanal: (marca: string, m: Mercaderia) => ["datos", "noecom", "semanal", marca, m] as const,
+  porFecha: (marca: string, m: Mercaderia) => ["datos", "noecom", "por-fecha", marca, m] as const,
+  porPedidos: (marca: string, m: Mercaderia) => ["datos", "noecom", "por-pedidos", marca, m] as const,
   pedidoGrupos: (pedido: string) => ["datos", "noecom", "pedido-grupos", pedido] as const,
-  porClientes: (marca: string) => ["datos", "noecom", "por-clientes", marca] as const,
+  porClientes: (marca: string, m: Mercaderia) => ["datos", "noecom", "por-clientes", marca, m] as const,
 };

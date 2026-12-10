@@ -2,24 +2,33 @@
 
 import { FilterX, Lock, RefreshCw, SearchX } from "lucide-react";
 import { Aviso, BOTON_SECUNDARIO } from "@/components/admin/primitivas";
+import { useMercaderia } from "@/components/noecom/MercaderiaContext";
 import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { cn } from "@/lib/utils";
 
 /** Estado vacío dentro de una tabla o tarjeta. */
 export function EstadoVacio({
-  mensaje = "No hay datos que coincidan con los filtros aplicados.",
+  mensaje,
   onLimpiar,
 }: {
   mensaje?: string;
   /** Si se pasa, muestra "Limpiar filtros". */
   onLimpiar?: () => void;
 }) {
+  const { mercaderia } = useMercaderia();
+  const texto =
+    mensaje ??
+    (mercaderia === "insumos"
+      ? onLimpiar
+        ? "No hay insumos que coincidan con los filtros aplicados."
+        : "Sin insumos en este rango."
+      : "No hay datos que coincidan con los filtros aplicados.");
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
       <div className="rounded-xl bg-violet-500/10 p-3 text-violet-600 dark:text-violet-400">
         <SearchX className="h-6 w-6" strokeWidth={1.75} aria-hidden />
       </div>
-      <p className="max-w-md text-sm text-muted-foreground">{mensaje}</p>
+      <p className="max-w-md text-sm text-muted-foreground">{texto}</p>
       {onLimpiar && (
         <button type="button" onClick={onLimpiar} className={BOTON_SECUNDARIO}>
           <FilterX className="h-4 w-4" strokeWidth={1.75} aria-hidden />

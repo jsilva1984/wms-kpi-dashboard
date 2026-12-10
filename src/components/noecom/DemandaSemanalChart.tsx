@@ -14,6 +14,7 @@ import {
 import { useDemandaSemanal } from "@/hooks/queries/useNoEcom";
 import { semanasConDatosDe } from "@/lib/reglas/semanas";
 import { ErrorCarga, EstadoVacio } from "@/components/noecom/Estados";
+import { useMercaderia } from "@/components/noecom/MercaderiaContext";
 import { GraficoSkeleton } from "@/components/noecom/NoEcomSkeletons";
 import { MarcaDot, useMarcasInfo, type MarcaInfo } from "@/components/noecom/MarcaDot";
 import { entero, NUM } from "@/components/noecom/util";
@@ -87,6 +88,7 @@ function DemandaTooltip({
 export function DemandaSemanalChart() {
   const { data, isPending, isError, error, refetch, isFetching } = useDemandaSemanal();
   const { info } = useMarcasInfo();
+  const { mercaderia } = useMercaderia();
 
   const modelo = useMemo(() => {
     if (!data) return null;
@@ -161,7 +163,13 @@ export function DemandaSemanalChart() {
       </div>
 
       {puntos.length === 0 ? (
-        <EstadoVacio mensaje="Todavía no hay datos con fecha para armar la demanda semanal." />
+        <EstadoVacio
+          mensaje={
+            mercaderia === "insumos"
+              ? "Todavía no hay insumos con fecha para armar la demanda semanal."
+              : "Todavía no hay datos con fecha para armar la demanda semanal."
+          }
+        />
       ) : (
         <div className="mt-5 h-[320px] w-full">
           <ResponsiveContainer width="100%" height="100%">

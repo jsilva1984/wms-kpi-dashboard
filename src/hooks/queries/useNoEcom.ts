@@ -3,10 +3,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { useMarca } from "@/components/auth/MarcaProvider";
+import { useMercaderia } from "@/components/noecom/MercaderiaContext";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import {
   DemandaSemanalResponseSchema,
+  MERCADERIA_DEFAULT,
   NOECOM_API,
+  PARAM_MERCADERIA,
   PedidoGruposResponseSchema,
   PorClientesResponseSchema,
   PorFechaResponseSchema,
@@ -15,6 +18,7 @@ import {
   ResumenResponseSchema,
   noecomKeys,
   type FiltrosResumen,
+  type Mercaderia,
   type ResumenCanalResponse,
 } from "@/schemas/noecom/noecom";
 
@@ -114,6 +118,12 @@ function paramsMarca(marca: string): URLSearchParams {
   return p;
 }
 
+/** `?mercaderia=insumos` solo en Insumos; ausente = "producto". */
+function conMercaderia(p: URLSearchParams, m: Mercaderia): URLSearchParams {
+  if (m !== MERCADERIA_DEFAULT) p.set(PARAM_MERCADERIA, m);
+  return p;
+}
+
 function agregarFiltrosResumen(p: URLSearchParams, f: FiltrosResumen): URLSearchParams {
   if (f.desde) p.set("desde", f.desde);
   if (f.hasta) p.set("hasta", f.hasta);
@@ -128,11 +138,15 @@ function agregarFiltrosResumen(p: URLSearchParams, f: FiltrosResumen): URLSearch
 /** GET /api/noecom/resumen con los filtros de la pantalla (mantiene los datos previos al cambiar filtros). */
 export function useResumenNoEcom(filtros: FiltrosResumen) {
   const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
   return useQuery({
-    queryKey: noecomKeys.resumen(marca, filtros),
+    queryKey: noecomKeys.resumen(marca, mercaderia, filtros),
     queryFn: ({ signal }) =>
       noecomFetch(
-        conQuery(NOECOM_API.resumen, agregarFiltrosResumen(paramsMarca(marca), filtros)),
+        conQuery(
+          NOECOM_API.resumen,
+          agregarFiltrosResumen(conMercaderia(paramsMarca(marca), mercaderia), filtros)
+        ),
         ResumenResponseSchema,
         signal
       ),
@@ -145,12 +159,14 @@ export function useResumenNoEcom(filtros: FiltrosResumen) {
 /** Desglose por canal de una marca, con los mismos filtros del Resumen. Solo corre con `marcaId`. */
 export function useResumenCanal(marcaId: string | null, filtros: FiltrosResumen) {
   const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
   return useQuery<ResumenCanalResponse>({
-    queryKey: noecomKeys.resumenCanal(marca, marcaId ?? "", filtros),
+    queryKey: noecomKeys.resumenCanal(marca, mercaderia, marcaId ?? "", filtros),
     queryFn: ({ signal }) => {
       // `marca` acá es la marca a desglosar (si el selector tiene una, coincide con ella).
       const p = new URLSearchParams();
       p.set("marca", marcaId ?? "");
+      conMercaderia(p, mercaderia);
       return noecomFetch(
         conQuery(NOECOM_API.resumenCanal, agregarFiltrosResumen(p, filtros)),
         ResumenCanalResponseSchema,
@@ -169,11 +185,12 @@ export function useResumenCanal(marcaId: string | null, filtros: FiltrosResumen)
 /** Demanda total por fecha y marca (sin filtros) para el gráfico semanal. */
 export function useDemandaSemanal() {
   const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
   return useQuery({
-    queryKey: noecomKeys.semanal(marca),
+    queryKey: noecomKeys.semanal(marca, mercaderia),
     queryFn: ({ signal }) =>
       noecomFetch(
-        conQuery(NOECOM_API.semanal, paramsMarca(marca)),
+        conQuery(NOECOM_API.semanal, conMercaderia(paramsMarca(marca), mercaderia)),
         DemandaSemanalResponseSchema,
         signal
       ),
@@ -185,10 +202,15 @@ export function useDemandaSemanal() {
 /** Filas agregadas por (fecha, marca, canal, grupo, tipo); el filtrado es en el navegador. */
 export function usePorFecha() {
   const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
   return useQuery({
-    queryKey: noecomKeys.porFecha(marca),
+    queryKey: noecomKeys.porFecha(marca, mercaderia),
     queryFn: ({ signal }) =>
-      noecomFetch(conQuery(NOECOM_API.porFecha, paramsMarca(marca)), PorFechaResponseSchema, signal),
+      noecomFetch(
+        conQuery(NOECOM_API.porFecha, conMercaderia(paramsMarca(marca), mercaderia)),
+        PorFechaResponseSchema,
+        signal
+      ),
     staleTime: STALE_TIME,
     retry: reintentar,
   });
@@ -197,11 +219,12 @@ export function usePorFecha() {
 /** Filas por (pedido, grupo de mercadería) + `puedeExportar`. */
 export function usePorPedidos() {
   const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
   return useQuery({
-    queryKey: noecomKeys.porPedidos(marca),
+    queryKey: noecomKeys.porPedidos(marca, mercaderia),
     queryFn: ({ signal }) =>
       noecomFetch(
-        conQuery(NOECOM_API.porPedidos, paramsMarca(marca)),
+        conQuery(NOECOM_API.porPedidos, conMercaderia(paramsMarca(marca), mercaderia)),
         PorPedidosResponseSchema,
         signal
       ),
@@ -233,11 +256,12 @@ export function usePedidoGrupos(pedido: string | null) {
 /** Filas por (pedido, tienda, grupo de mercadería) de grupo_tienda_pedidos. */
 export function usePorClientes() {
   const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
   return useQuery({
-    queryKey: noecomKeys.porClientes(marca),
+    queryKey: noecomKeys.porClientes(marca, mercaderia),
     queryFn: ({ signal }) =>
       noecomFetch(
-        conQuery(NOECOM_API.porClientes, paramsMarca(marca)),
+        conQuery(NOECOM_API.porClientes, conMercaderia(paramsMarca(marca), mercaderia)),
         PorClientesResponseSchema,
         signal
       ),

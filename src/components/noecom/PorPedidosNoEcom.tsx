@@ -22,6 +22,7 @@ import {
   type OpcionFiltro,
 } from "@/components/noecom/controles";
 import { ErrorCarga, EstadoVacio } from "@/components/noecom/Estados";
+import { useMercaderia } from "@/components/noecom/MercaderiaContext";
 import {
   diasDelFiltro,
   FiltroRango,
@@ -404,6 +405,7 @@ function DetallePedido({
   nombreMarca: (id: string) => MarcaInfo;
 }) {
   const { data, isPending, isError, error, refetch, isFetching } = usePedidoGrupos(pedido);
+  const { mercaderia } = useMercaderia();
   const nombrePedido = data?.lineas.find((l) => l.nombrePedido)?.nombrePedido ?? null;
 
   return (
@@ -448,9 +450,15 @@ function DetallePedido({
                     <th scope="row" className="px-3 py-2 text-left font-medium text-foreground">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
                         {l.grupo || "SIN GRUPO"}
-                        {!esGrupoContable(l.grupo) && (
+                        {/* Marca las líneas que NO cuentan en la vista activa. */}
+                        {mercaderia === "producto" && !esGrupoContable(l.grupo) && (
                           <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                             no contable
+                          </span>
+                        )}
+                        {mercaderia === "insumos" && esGrupoContable(l.grupo) && (
+                          <span className="rounded-md bg-blue-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                            producto
                           </span>
                         )}
                       </span>
