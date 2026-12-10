@@ -7,6 +7,7 @@ import { z } from "zod";
 import { puede } from "@/lib/auth/permisos";
 import { conPermiso, conSesion } from "@/lib/auth/sesion";
 import { responderError as responderErrorDatos } from "@/lib/datos/http";
+import { separarVencida } from "@/lib/ingesta/vencida";
 import {
   COLUMNAS_EJECUCION,
   ejecutarIngesta,
@@ -170,11 +171,15 @@ export function crearGetEstado(modulo: ModuloIngesta) {
     }
 
     try {
-      const [ultimaOk, enCurso, ultimoErrorCualquiera] = await Promise.all([
+      const [ultimaOk, enCursoCrudo, ultimoErrorDb] = await Promise.all([
         ultimaEjecucion(supabase, modulo, "ok"),
         ultimaEjecucion(supabase, modulo, "en_curso"),
         ultimaEjecucion(supabase, modulo, "error"),
       ]);
+
+      // Una 'en_curso' vencida (la función cortó y no llegó a marcarla) se muestra como error.
+      const { enCurso, vencida } = separarVencida(enCursoCrudo, Date.now());
+      const ultimoErrorCualquiera = vencida ?? ultimoErrorDb;
 
       // Solo cuenta el error si es posterior a la última OK (o si nunca hubo OK).
       const ultimoError =

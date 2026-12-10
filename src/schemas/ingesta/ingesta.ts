@@ -57,10 +57,18 @@ export type ActualizarIngestaBody = z.infer<typeof ActualizarIngestaBodySchema>;
 
 /** Días hacia atrás que lee cada actualización (fecha_creacion_dd = hoy AR − N). */
 export const DIAS_INGESTA = 30;
-/** Filas por llamada a `ingesta_cargar_lote` (la RPC acepta hasta 5.000). */
-export const FILAS_POR_LOTE = 2000;
+/**
+ * Filas por llamada a `ingesta_cargar_lote` (la RPC acepta hasta 5.000). Con 2.000 los lotes
+ * llegaban a ~7,9 s contra el statement_timeout de 8 s del rol authenticated.
+ */
+export const FILAS_POR_LOTE = 1000;
 /** Mínimo entre dos ejecuciones OK del mismo módulo. */
 export const MINUTOS_ENTRE_LECTURAS = 2;
+/**
+ * Una ejecución 'en_curso' con más de estos minutos se considera vencida (las rutas cortan a los
+ * 5 min). Mismo valor que usan `ingesta_iniciar*` en SQL para pasarla a 'error' al reintentar.
+ */
+export const MINUTOS_VENCIMIENTO = 10;
 
 /* ---------------- Filas (snake_case = columnas de staging y de la tabla vigente) ---------------- */
 // `seller` es la razon_social cruda del WMS; la marca se resuelve en SQL al confirmar.
