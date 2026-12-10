@@ -12,17 +12,18 @@ import {
   aFilaTiendaDestino,
   type TablaPedidos,
 } from "@/lib/ingesta/mappers";
+import { desdeParaDias, etiquetaRango } from "@/lib/ingesta/rango";
 import { cargarMaestros } from "@/lib/maestros/cargar";
 import { derivarGrupoTienda, derivarPedidos, type Maestros } from "@/lib/reglas/derivados";
-import { canalDeOoll } from "@/lib/reglas/ecom";
+import { canalDeOoll, hoyArgentina } from "@/lib/reglas/ecom";
 import { abrirSesionWms, WmsError, type EndpointWms } from "@/lib/wms/cliente";
-import { fechaHaceDias, pedirTodo } from "@/lib/wms/paginar";
+import { pedirTodo } from "@/lib/wms/paginar";
 import {
-  DIAS_INGESTA,
   EjecucionSchema,
   FILA_CARGA_SCHEMA_DE_TABLA,
   FILAS_POR_LOTE,
   TABLAS_DE_MODULO,
+  type DiasActualizacion,
   type Ejecucion,
   type IngestaError,
   type ModuloIngesta,
@@ -58,10 +59,13 @@ const FUENTE_DE_TABLA: Record<
   pedidos_ecom: { endpoint: "pedido/find_by", filtros: FILTROS_ECOM, etiqueta: "pedidos Ecom" },
 };
 
-const PASO_LECTURA: Record<ModuloPedidos, string> = {
-  noecom: "Leyendo pedidos por grupo, por tienda y por grupo y tienda…",
-  ecom: "Leyendo pedidos Ecom…",
-};
+/** Texto de avance de la lectura, con el rango ("Leyendo pedidos Ecom de la última semana…"). */
+function pasoLectura(modulo: ModuloPedidos, dias: DiasActualizacion): string {
+  const rango = etiquetaRango(dias);
+  return modulo === "noecom"
+    ? `Leyendo pedidos ${rango} por grupo, por tienda y por grupo y tienda…`
+    : `Leyendo pedidos Ecom ${rango}…`;
+}
 
 /* ---------------- Errores ---------------- */
 
@@ -406,17 +410,20 @@ export async function correrEjecucion(
 /* ---------------- Flujo principal (No Ecom / Ecom) ---------------- */
 
 /**
- * Ejecuta la ingesta completa de `modulo` con el cliente Supabase del usuario
- * (las RPCs validan permiso). Devuelve la `Ejecucion` final o lanza `IngestaFalla`.
+ * Ejecuta la ingesta de `modulo` con el cliente Supabase del usuario (las RPCs validan
+ * permiso). `dias` = 30 → lectura de DIAS_INGESTA días y reemplazo total; 7 / 14 → lectura
+ * desde hoy AR − (dias − 1) y `ingesta_confirmar` reemplaza solo desde ese día.
+ * Devuelve la `Ejecucion` final o lanza `IngestaFalla`.
  */
 export async function ejecutarIngesta(
   modulo: ModuloPedidos,
   supabase: SupabaseClient,
+  dias: DiasActualizacion = 30,
 ): Promise<Ejecucion> {
   return correrEjecucion(
     supabase,
-    { rpc: "ingesta_iniciar", args: { p_modulo: modulo } },
-    (id) => leerYCargarPedidos(modulo, supabase, id),
+    { rpc: "ingesta_iniciar_dias", args: { p_modulo: modulo, p_dias: dias } },
+    (id) => leerYCargarPedidos(modulo, supabase, id, dias),
   );
 }
 
@@ -425,14 +432,15 @@ async function leerYCargarPedidos(
   modulo: ModuloPedidos,
   supabase: SupabaseClient,
   id: string,
+  dias: DiasActualizacion,
 ): Promise<Record<string, number>> {
   // 2. Login al WMS.
   await progreso(supabase, id, "Entrando al WMS…");
   const sesionWms = await abrirSesionWms();
 
-  // 3. Lectura de todas las tablas del módulo en paralelo.
-  await progreso(supabase, id, PASO_LECTURA[modulo]);
-  const desde = fechaHaceDias(DIAS_INGESTA);
+  // 3. Lectura de todas las tablas del módulo en paralelo (desde = `rango_desde` de la RPC).
+  await progreso(supabase, id, pasoLectura(modulo, dias));
+  const desde = desdeParaDias(dias, hoyArgentina());
   const tablas: readonly TablaPedidos[] = TABLAS_DE_MODULO[modulo];
   const crudas = await Promise.all(
     tablas.map(async (tabla) => {

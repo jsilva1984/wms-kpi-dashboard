@@ -7,8 +7,8 @@ import { responderError } from "@/lib/datos/http";
 import { responderEjecucion, responderIngestaError } from "@/lib/ingesta/rutas";
 import { diasDelRango, rangoActualizar } from "@/lib/produccion/calcular";
 import { ejecutarIngestaProduccion } from "@/lib/produccion/ingesta";
+import { permisosProduccion } from "@/lib/produccion/permisos";
 import { hoyArgentina } from "@/lib/reglas/ecom";
-import type { Permiso } from "@/schemas/auth/permisos";
 import {
   DIAS_MAX_POR_IMPORTACION,
   RangoProduccionSchema,
@@ -51,8 +51,10 @@ async function leerCuerpo(req: NextRequest): Promise<CuerpoLeido> {
 /**
  * POST /api/ingesta/produccion
  *  - Sin body (Actualizar, permiso `produccion.actualizar`): día hábil anterior .. hoy (AR).
- *  - Con body `{ desde, hasta }` (Importar, permiso `produccion.importar`): máx
- *    DIAS_MAX_POR_IMPORTACION días por llamada (la UI parte rangos más largos).
+ *  - Con body `{ desde, hasta }` dentro de los últimos 30 días AR (Actualizar 7/14/30 días):
+ *    alcanza con `produccion.actualizar` o `produccion.importar`.
+ *  - Con body fuera de esa ventana (Importar): `produccion.importar`.
+ *  Con body: máx DIAS_MAX_POR_IMPORTACION días por llamada (la UI parte rangos más largos).
  * Responde `Ejecucion` (200) o `IngestaError`; body inválido → 400 `{ error: "DATOS_INVALIDOS", mensaje }`.
  */
 export const POST = conSesion(async (req, { sesion, supabase }) => {
@@ -61,21 +63,21 @@ export const POST = conSesion(async (req, { sesion, supabase }) => {
   const leido = await leerCuerpo(req);
   if (!leido.ok) return leido.respuesta;
 
-  const importar = leido.rango !== null;
-  const permiso: Permiso = importar ? "produccion.importar" : "produccion.actualizar";
-  if (!puede(sesion, permiso)) {
+  const hoy = hoyArgentina();
+  const permisos = permisosProduccion(leido.rango, hoy);
+  if (!permisos.some((p) => puede(sesion, p))) {
     return responderIngestaError(
       {
         error: "SIN_PERMISO",
-        mensaje: importar
-          ? "No tenés permiso para importar Producción."
-          : "No tenés permiso para actualizar Producción.",
+        mensaje: permisos.includes("produccion.actualizar")
+          ? "No tenés permiso para actualizar Producción."
+          : "No tenés permiso para importar Producción.",
       },
       403,
     );
   }
 
-  const rango = leido.rango ?? rangoActualizar(hoyArgentina());
+  const rango = leido.rango ?? rangoActualizar(hoy);
   if (diasDelRango(rango.desde, rango.hasta) > DIAS_MAX_POR_IMPORTACION) {
     return responderError(
       "DATOS_INVALIDOS",
