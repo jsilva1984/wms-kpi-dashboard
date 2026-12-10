@@ -37,7 +37,8 @@ import type { WmsFilaCruda } from "@/schemas/wms/raw/pedidos";
  * ejecución queda en 'error' y la tabla vigente no se toca.
  */
 
-const LOTES_EN_PARALELO = 3;
+/** Lotes simultáneos por carga: más paralelismo satura la base y empuja los lotes al timeout. */
+const LOTES_EN_PARALELO = 2;
 
 /**
  * Módulos que se leen de las grillas de pedidos con `ingesta_iniciar(modulo)`.
@@ -245,10 +246,18 @@ export async function cargarTabla(
 ): Promise<void> {
   const lotes = enLotes(filas, FILAS_POR_LOTE);
   let siguiente = 0;
+  // Al primer lote fallido los demás trabajadores dejan de tomar lotes: así `ingesta_fallar`
+  // no compite con inserts que ya no sirven.
+  let fallo = false;
   const trabajador = async () => {
-    while (siguiente < lotes.length) {
+    while (!fallo && siguiente < lotes.length) {
       const lote = lotes[siguiente++];
-      await rpc(supabase, "ingesta_cargar_lote", { p_id: id, p_tabla: tabla, p_filas: lote });
+      try {
+        await rpc(supabase, "ingesta_cargar_lote", { p_id: id, p_tabla: tabla, p_filas: lote });
+      } catch (err) {
+        fallo = true;
+        throw err;
+      }
     }
   };
   await Promise.all(
@@ -471,7 +480,9 @@ async function leerYCargarPedidos(
   // 5. Carga en staging.
   const total = mapeadas.reduce((s, t) => s + t.filas.length, 0);
   await progreso(supabase, id, `Guardando ${fmtEntero.format(total)} filas…`);
-  await Promise.all(mapeadas.map((t) => cargarTabla(supabase, id, t.tabla, t.filas)));
+  // Una tabla por vez: en paralelo eran hasta 3 × LOTES_EN_PARALELO inserts simultáneos y la
+  // base cortaba lotes por statement_timeout.
+  for (const t of mapeadas) await cargarTabla(supabase, id, t.tabla, t.filas);
 
   // Filas esperadas por tabla (las valida `ingesta_confirmar`).
   return Object.fromEntries(mapeadas.map((t) => [t.tabla, t.filas.length]));
