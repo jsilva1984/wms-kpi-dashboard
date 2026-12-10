@@ -11,6 +11,7 @@ import {
   NUM_CLASS,
 } from "@/components/admin/primitivas";
 import { fmtEntero } from "@/lib/format";
+import { esXlsx, xlsxATexto, XlsxError } from "@/lib/maestros/leerXlsx";
 import { mapearAlias, parsearTabla, tieneColumna } from "@/lib/maestros/parsearTabla";
 import { cn } from "@/lib/utils";
 
@@ -143,6 +144,20 @@ export function ImportarTablaDialog<K extends string, T>({
   function leerArchivo(file: File | undefined) {
     setErrorLectura(null);
     if (!file) return;
+    if (esXlsx(file)) {
+      // Excel (.xlsx): primera hoja → TSV, así pasa por el mismo análisis que el CSV.
+      file
+        .arrayBuffer()
+        .then(xlsxATexto)
+        .then((t) => {
+          setArchivo(file.name);
+          setTexto(t);
+        })
+        .catch((err: unknown) =>
+          setErrorLectura(err instanceof XlsxError ? err.message : "No se pudo leer el Excel."),
+        );
+      return;
+    }
     const lector = new FileReader();
     lector.onload = () => {
       setArchivo(file.name);
@@ -217,14 +232,14 @@ export function ImportarTablaDialog<K extends string, T>({
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border px-4 py-6 text-center transition-colors duration-150 ease-out hover:border-blue-500/50 hover:bg-blue-500/5">
             <Upload className="h-5 w-5 text-blue-600 dark:text-blue-400" strokeWidth={1.75} />
             <span className="text-sm font-medium text-foreground">
-              {archivo ?? "Elegí un archivo .csv o .txt (UTF-8)"}
+              {archivo ?? "Elegí un archivo .xlsx, .csv o .txt (UTF-8)"}
             </span>
             <span className="text-xs text-muted-foreground">
               Separado por coma, punto y coma o tabulación. Primera fila: encabezados.
             </span>
             <input
               type="file"
-              accept=".csv,.txt,text/csv,text/plain"
+              accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="sr-only"
               disabled={pendiente}
               onChange={(e) => leerArchivo(e.target.files?.[0])}
