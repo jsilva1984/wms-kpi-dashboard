@@ -407,7 +407,9 @@ function SeccionClientes({
         titulo="Importar clientes"
         descripcion="Columnas: codigo (o código tienda / tienda), nombre (o cliente / razón social) y canal. Las demás del maestro del WMS son opcionales."
         acento="blue"
-        advertencia={<strong>Reemplaza TODO el maestro de clientes.</strong>}
+        advertencia={
+          <strong>Agrega solo los clientes nuevos. Los que ya existen no se modifican ni se borran.</strong>
+        }
         alias={ALIAS_CLIENTES}
         requeridas={REQUERIDAS_CLIENTES}
         columnasVista={VISTA_CLIENTES}
@@ -528,8 +530,8 @@ function SeccionGrupos({
         acento="violet"
         advertencia={
           <strong>
-            Reemplaza todas las membresías. Los grupos que no estén en el archivo se borran junto
-            con sus asignaciones manuales.
+            Agrega solo las membresías nuevas (y los grupos nuevos). Lo que ya existe no se modifica
+            ni se borra.
           </strong>
         }
         alias={ALIAS_GRUPOS}

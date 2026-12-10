@@ -32,7 +32,7 @@ export interface ImportarTablaDialogProps<K extends string, T> {
   titulo: string;
   descripcion: React.ReactNode;
   acento: "blue" | "violet";
-  /** Advertencia destacada (qué reemplaza la importación). */
+  /** Advertencia destacada (qué hace la importación con los datos existentes). */
   advertencia: React.ReactNode;
   /** Clave canónica → encabezados normalizados aceptados. */
   alias: Record<K, readonly string[]>;
