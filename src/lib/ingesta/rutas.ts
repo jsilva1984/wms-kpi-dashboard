@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { puede } from "@/lib/auth/permisos";
 import { conPermiso, conSesion } from "@/lib/auth/sesion";
+import { responderError as responderErrorDatos } from "@/lib/datos/http";
 import {
   COLUMNAS_EJECUCION,
   ejecutarIngesta,
@@ -15,9 +16,11 @@ import {
 } from "@/lib/ingesta/ejecutar";
 import type { Permiso } from "@/schemas/auth/permisos";
 import {
+  ActualizarIngestaBodySchema,
   EjecucionSchema,
   EstadoIngestaResponseSchema,
   IngestaErrorSchema,
+  type DiasActualizacion,
   type Ejecucion,
   type EstadoEjecucion,
   type IngestaError,
@@ -86,11 +89,49 @@ export async function responderEjecucion(
   }
 }
 
-/** POST que ejecuta la ingesta completa de `modulo` (requiere `{modulo}.actualizar`). */
+type DiasLeidos = { ok: true; dias: DiasActualizacion } | { ok: false; respuesta: Response };
+
+/**
+ * Body de POST /api/ingesta/{noecom|ecom}: vacío → 30 días; con contenido →
+ * `ActualizarIngestaBody` validado. Inválido → 400 `{ error: "DATOS_INVALIDOS", mensaje }`.
+ */
+async function leerDias(req: Request): Promise<DiasLeidos> {
+  let texto: string;
+  try {
+    texto = await req.text();
+  } catch {
+    return { ok: false, respuesta: responderDatosInvalidos("No se pudo leer el cuerpo.") };
+  }
+  if (texto.trim() === "") return { ok: true, dias: 30 };
+
+  let json: unknown;
+  try {
+    json = JSON.parse(texto) as unknown;
+  } catch {
+    return { ok: false, respuesta: responderDatosInvalidos("El cuerpo no es JSON válido.") };
+  }
+  const parsed = ActualizarIngestaBodySchema.safeParse(json);
+  if (!parsed.success) {
+    return { ok: false, respuesta: responderDatosInvalidos(z.prettifyError(parsed.error)) };
+  }
+  return { ok: true, dias: parsed.data.dias };
+}
+
+function responderDatosInvalidos(mensaje: string): Response {
+  return responderErrorDatos("DATOS_INVALIDOS", mensaje, 400);
+}
+
+/**
+ * POST que ejecuta la ingesta de `modulo` (requiere `{modulo}.actualizar`).
+ * Body opcional `{ dias: 7 | 14 | 30 }`; sin body = 30 días.
+ */
 export function crearPostActualizar(modulo: ModuloPedidos) {
-  return conPermiso(permisoActualizar(modulo), async (_req, { supabase }) => {
+  return conPermiso(permisoActualizar(modulo), async (req, { supabase }) => {
     await connection();
-    return responderEjecucion(modulo, () => ejecutarIngesta(modulo, supabase));
+    const leido = await leerDias(req);
+    if (!leido.ok) return leido.respuesta;
+    const { dias } = leido;
+    return responderEjecucion(modulo, () => ejecutarIngesta(modulo, supabase, dias));
   });
 }
 

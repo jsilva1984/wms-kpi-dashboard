@@ -7,6 +7,7 @@ import {
   INGESTA_API,
   IngestaErrorSchema,
   ingestaKeys,
+  type ActualizarIngestaBody,
   type Ejecucion,
   type EstadoIngestaResponse,
   type IngestaError,
@@ -89,8 +90,15 @@ async function fetchEstado(
   return parsed.data;
 }
 
-async function postActualizar(modulo: ModuloIngesta): Promise<Ejecucion> {
-  const res = await pedir(INGESTA_API.actualizar(modulo), { method: "POST" });
+async function postActualizar(
+  modulo: ModuloIngesta,
+  body: ActualizarIngestaBody
+): Promise<Ejecucion> {
+  const res = await pedir(INGESTA_API.actualizar(modulo), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) throw await errorDeRespuesta(res);
 
   const json: unknown = await res.json().catch(() => null);
@@ -111,7 +119,9 @@ async function postActualizar(modulo: ModuloIngesta): Promise<Ejecucion> {
  * (de cualquier usuario) o mientras este cliente tiene un POST pendiente.
  */
 export function useEstadoIngesta(modulo: ModuloIngesta) {
-  const mutando = useIsMutating({ mutationKey: actualizarMutationKey(modulo) }) > 0;
+  // Prefijo ["ingesta", modulo]: cubre "actualizar" (noecom/ecom) e "importar" (produccion,
+  // por tramos), para que el polling siga activo entre tramos.
+  const mutando = useIsMutating({ mutationKey: ["ingesta", modulo] }) > 0;
   return useQuery({
     queryKey: ingestaKeys.estado(modulo),
     queryFn: ({ signal }) => fetchEstado(modulo, signal),
@@ -124,12 +134,16 @@ export function useEstadoIngesta(modulo: ModuloIngesta) {
   });
 }
 
-/** Lectura completa a demanda desde el WMS (POST largo: hasta 1–2 min). */
+/**
+ * Lectura a demanda desde el WMS (POST largo: hasta 1–2 min) para noecom/ecom.
+ * `{ dias: 30 }` reemplaza todo el módulo; 7/14 solo los pedidos desde hoy AR − (N − 1).
+ * Para "produccion" usar `useImportarProduccion` (rango por tramos).
+ */
 export function useActualizarWms(modulo: ModuloIngesta) {
   const qc = useQueryClient();
-  return useMutation<Ejecucion, IngestaApiError>({
+  return useMutation<Ejecucion, IngestaApiError, ActualizarIngestaBody>({
     mutationKey: actualizarMutationKey(modulo),
-    mutationFn: () => postActualizar(modulo),
+    mutationFn: (body) => postActualizar(modulo, body),
     onMutate: () => {
       // Refresca el estado enseguida para que aparezca `enCurso`; a partir de ahí
       // `useEstadoIngesta` hace polling cada 2 s (ve la mutación pendiente).

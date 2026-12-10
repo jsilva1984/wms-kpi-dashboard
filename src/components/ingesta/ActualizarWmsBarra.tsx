@@ -1,30 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Database, RefreshCw } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  Database,
+  RefreshCw,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtEntero, fmtFechaHora } from "@/lib/format";
-import {
-  Aviso,
-  BOTON_PRIMARIO,
-  BOTON_SECUNDARIO,
-  Dialogo,
-  NUM_CLASS,
-} from "@/components/admin/primitivas";
+import { hoyArgentina } from "@/lib/reglas/ecom";
+import { Aviso, BOTON_PRIMARIO, BOTON_SECUNDARIO, Dialogo, NUM_CLASS } from "@/components/admin/primitivas";
 import {
   IngestaApiError,
   useActualizarWms,
   useEstadoIngesta,
 } from "@/hooks/queries/useIngesta";
+import { useImportarProduccion } from "@/hooks/queries/useProduccion";
 import { useSesion } from "@/hooks/queries/useSesion";
 import {
-  DIAS_INGESTA,
+  DIAS_ACTUALIZACION,
   TABLAS_DE_MODULO,
+  type DiasActualizacion,
   type Ejecucion,
   type ModuloIngesta,
   type TablaIngesta,
 } from "@/schemas/ingesta/ingesta";
+import { DIAS_MAX_POR_IMPORTACION } from "@/schemas/produccion/produccion";
 
 /* ---------------- Reloj del cliente ---------------- */
 
@@ -56,25 +61,6 @@ const ETIQUETA_TABLA: Record<TablaIngesta, string> = {
   pedidos_ecom: "pedidos",
   productividad: "filas de productividad",
 };
-
-/** Texto del diálogo de confirmación según el módulo. */
-function TextoConfirmacion({ modulo }: { modulo: ModuloIngesta }) {
-  if (modulo === "produccion") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Se va a leer la productividad del día hábil anterior y de hoy, por marca, y reemplazar
-        esos días. Tarda hasta 1 o 2 minutos.
-      </p>
-    );
-  }
-  return (
-    <p className="text-sm text-muted-foreground">
-      Se van a leer los pedidos de los últimos{" "}
-      <span className={NUM_CLASS}>{DIAS_INGESTA}</span> días del WMS y reemplazar los datos de
-      este módulo para todas las marcas. Tarda hasta 1 o 2 minutos.
-    </p>
-  );
-}
 
 const MIN = 60_000;
 const HORA = 60 * MIN;
@@ -117,6 +103,106 @@ function totalFilas(e: Ejecucion): number {
 }
 
 const MS_AVISO_EXITO = 8_000;
+
+/* ---------------- Rangos (fechas ISO 'YYYY-MM-DD', aritmética UTC pura) ---------------- */
+
+const DIA_MS = 86_400_000;
+
+function isoAMs(iso: string): number {
+  const [a, m, d] = iso.split("-").map(Number);
+  return Date.UTC(a ?? 0, (m ?? 1) - 1, d ?? 1);
+}
+
+/** Rango que termina `hoy` (AR) y tiene `dias` días inclusivos: desde = hoy − (N − 1). */
+function rangoDeDias(hoy: string, dias: DiasActualizacion): { desde: string; hasta: string } {
+  const desde = new Date(isoAMs(hoy) - (dias - 1) * DIA_MS).toISOString().slice(0, 10);
+  return { desde, hasta: hoy };
+}
+
+/** 'YYYY-MM-DD' → 'dd/mm'. */
+function ddmm(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return `${d ?? "??"}/${m ?? "??"}`;
+}
+
+type OpcionRango = {
+  dias: DiasActualizacion;
+  titulo: string;
+  icono: LucideIcon;
+  /** Borde, foco e ícono por color (Industrial Vibrant). */
+  boton: string;
+  iconoClase: string;
+};
+
+const OPCIONES: Record<DiasActualizacion, OpcionRango> = {
+  7: {
+    dias: 7,
+    titulo: "Última semana",
+    icono: CalendarDays,
+    boton: "border-blue-500/50 bg-blue-500/5 hover:border-blue-500 focus-visible:ring-blue-500",
+    iconoClase: "text-blue-500",
+  },
+  14: {
+    dias: 14,
+    titulo: "Últimos 14 días",
+    icono: CalendarRange,
+    boton:
+      "border-violet-500/50 bg-violet-500/5 hover:border-violet-500 focus-visible:ring-violet-500",
+    iconoClase: "text-violet-500",
+  },
+  30: {
+    dias: 30,
+    titulo: "Último mes",
+    icono: CalendarClock,
+    boton: "border-amber-500/50 bg-amber-500/5 hover:border-amber-500 focus-visible:ring-amber-500",
+    iconoClase: "text-amber-500",
+  },
+};
+
+const BOTON_RANGO =
+  "flex w-full items-start gap-3 rounded-xl border-2 px-4 py-3 text-left transition-transform duration-150 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-60";
+
+/** Explicación corta de qué reemplaza cada rango según el módulo. */
+function ExplicacionRango({
+  modulo,
+  dias,
+  desde,
+}: {
+  modulo: ModuloIngesta;
+  dias: DiasActualizacion;
+  desde: string;
+}) {
+  if (modulo === "produccion") {
+    const tramos = Math.ceil(dias / DIAS_MAX_POR_IMPORTACION);
+    return (
+      <>
+        <span className="block text-xs text-muted-foreground">
+          Reemplaza la productividad de esos días, por marca. Se lee en tramos de{" "}
+          <span className={NUM_CLASS}>{DIAS_MAX_POR_IMPORTACION}</span> días.
+        </span>
+        {dias > DIAS_MAX_POR_IMPORTACION && (
+          <span className="block text-xs font-medium text-amber-600 dark:text-amber-400">
+            <span className={NUM_CLASS}>{tramos}</span> tramos: puede tardar varios minutos.
+          </span>
+        )}
+      </>
+    );
+  }
+  if (dias === 30) {
+    return (
+      <span className="block text-xs text-muted-foreground">
+        Reemplaza todos los pedidos del módulo (últimos <span className={NUM_CLASS}>30</span>{" "}
+        días).
+      </span>
+    );
+  }
+  return (
+    <span className="block text-xs text-muted-foreground">
+      Reemplaza solo los pedidos creados desde el <span className={NUM_CLASS}>{ddmm(desde)}</span>;
+      los anteriores no se tocan.
+    </span>
+  );
+}
 
 /* ---------------- Subcomponentes ---------------- */
 
@@ -178,15 +264,39 @@ const CAJA =
 export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
   const estadoQ = useEstadoIngesta(modulo);
   const sesion = useSesion();
+  const esProduccion = modulo === "produccion";
+  // Ambos hooks se llaman siempre (reglas de hooks); solo se usa el del módulo.
   const mutacion = useActualizarWms(modulo);
+  const importar = useImportarProduccion();
   const [confirmando, setConfirmando] = useState(false);
+  const primerRangoRef = useRef<HTMLButtonElement>(null);
 
-  const { isSuccess, reset, submittedAt } = mutacion;
+  const pendiente = esProduccion ? importar.isPending : mutacion.isPending;
+  const exitoso = esProduccion ? importar.isSuccess : mutacion.isSuccess;
+  const submittedAt = esProduccion ? importar.submittedAt : mutacion.submittedAt;
+  const errorMut: IngestaApiError | null = esProduccion ? importar.error : mutacion.error;
+  const filasExito: number | null = esProduccion
+    ? importar.data
+      ? importar.data.filas
+      : null
+    : mutacion.data
+      ? totalFilas(mutacion.data)
+      : null;
+  const { reset: resetActualizar } = mutacion;
+  const { reset: resetImportar } = importar;
+  const reset = esProduccion ? resetImportar : resetActualizar;
+
   useEffect(() => {
-    if (!isSuccess) return;
+    if (!exitoso) return;
     const id = window.setTimeout(() => reset(), MS_AVISO_EXITO);
     return () => window.clearTimeout(id);
-  }, [isSuccess, reset, submittedAt]);
+  }, [exitoso, reset, submittedAt]);
+
+  // El <dialog> nativo (showModal) mueve el foco al primer focusable (la X); lo
+  // llevamos a "Última semana". Este efecto corre después del showModal del hijo.
+  useEffect(() => {
+    if (confirmando) primerRangoRef.current?.focus();
+  }, [confirmando]);
 
   if (estadoQ.isPending) {
     return (
@@ -212,24 +322,41 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
   if (estado === null) return null;
 
   const { ultimaOk, enCurso, ultimoError, puedeActualizar } = estado;
-  const ocupado = enCurso !== null || mutacion.isPending;
+  const ocupado = enCurso !== null || pendiente;
   const emailSesion = sesion.data?.email ?? null;
   const deOtro =
     enCurso !== null &&
     enCurso.iniciadoPorEmail !== null &&
     emailSesion !== null &&
     enCurso.iniciadoPorEmail.toLowerCase() !== emailSesion.toLowerCase() &&
-    !mutacion.isPending;
+    !pendiente;
 
-  const desde = enCurso
-    ? Date.parse(enCurso.iniciadaEn)
-    : mutacion.isPending && submittedAt > 0
-      ? submittedAt
-      : null;
+  // Producción por tramos: el contador corre desde el inicio de toda la importación.
+  const desde =
+    pendiente && submittedAt > 0
+      ? esProduccion || !enCurso
+        ? submittedAt
+        : Date.parse(enCurso.iniciadaEn)
+      : enCurso
+        ? Date.parse(enCurso.iniciadaEn)
+        : null;
 
-  const errorMut = mutacion.error;
+  const progreso = esProduccion && importar.isPending ? importar.progreso : null;
+
   const sellers = ultimaOk?.sellersDesconocidos ?? [];
   const esAdmin = sesion.data?.esAdmin === true;
+
+  // Solo se calcula con el diálogo abierto (cliente), evita desajustes de hidratación.
+  const hoy = confirmando ? hoyArgentina() : null;
+
+  const elegirRango = (dias: DiasActualizacion) => {
+    setConfirmando(false);
+    if (esProduccion) {
+      importar.mutate(rangoDeDias(hoyArgentina(), dias));
+    } else {
+      mutacion.mutate({ dias });
+    }
+  };
 
   return (
     <div className="flex flex-col gap-2">
@@ -249,7 +376,26 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
                     : "Actualizando desde el WMS…"}
                 </p>
                 <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                  <span>{enCurso?.paso ?? "Iniciando…"}</span>
+                  {progreso && (
+                    <>
+                      <span className="font-medium text-violet-600 dark:text-violet-400">
+                        Tramo <span className={NUM_CLASS}>{progreso.tramoActual}</span> de{" "}
+                        <span className={NUM_CLASS}>{progreso.totalTramos}</span>
+                        {progreso.tramo && (
+                          <>
+                            {" "}
+                            (
+                            <span className={NUM_CLASS}>
+                              {ddmm(progreso.tramo.desde)} – {ddmm(progreso.tramo.hasta)}
+                            </span>
+                            )
+                          </>
+                        )}
+                      </span>
+                      <span aria-hidden>·</span>
+                    </>
+                  )}
+                  <span>{enCurso?.paso ?? (progreso ? "Leyendo…" : "Iniciando…")}</span>
                   {desde !== null && (
                     <>
                       <span aria-hidden>·</span>
@@ -302,6 +448,16 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
                 <span className={NUM_CLASS}>{fmtEntero.format(errorMut.reintentarEnSeg)}</span> s.
               </>
             )}
+          {esProduccion && importar.progreso && importar.progreso.tramosCompletados > 0 && (
+            <>
+              {" "}
+              Se confirmaron{" "}
+              <span className={NUM_CLASS}>{importar.progreso.tramosCompletados}</span> de{" "}
+              <span className={NUM_CLASS}>{importar.progreso.totalTramos}</span> tramos (
+              <span className={NUM_CLASS}>{fmtEntero.format(importar.progreso.filas)}</span>{" "}
+              filas).
+            </>
+          )}
         </Aviso>
       ) : (
         ultimoError &&
@@ -318,10 +474,10 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
         )
       )}
 
-      {mutacion.isSuccess && (
+      {exitoso && filasExito !== null && (
         <Aviso tono="emerald" role="status" onCerrar={() => reset()}>
           Datos actualizados:{" "}
-          <span className={NUM_CLASS}>{fmtEntero.format(totalFilas(mutacion.data))}</span> filas.
+          <span className={NUM_CLASS}>{fmtEntero.format(filasExito)}</span> filas.
         </Aviso>
       )}
 
@@ -347,28 +503,52 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
         onCerrar={() => setConfirmando(false)}
         titulo="Actualizar desde WMS"
         acento="blue"
+        descripcion={
+          esProduccion
+            ? "Elegí el rango de productividad a leer del WMS."
+            : "Elegí el rango de pedidos a leer del WMS. Tarda hasta 1 o 2 minutos."
+        }
       >
-        <TextoConfirmacion modulo={modulo} />
-        <div className="flex justify-end gap-2">
+        {hoy !== null && (
+          <div role="group" aria-label="Rango a actualizar" className="flex flex-col gap-2.5">
+            {DIAS_ACTUALIZACION.map((dias, i) => {
+              const op = OPCIONES[dias];
+              const Icono = op.icono;
+              const rango = rangoDeDias(hoy, dias);
+              return (
+                <button
+                  key={dias}
+                  ref={i === 0 ? primerRangoRef : undefined}
+                  type="button"
+                  autoFocus={i === 0}
+                  disabled={ocupado}
+                  onClick={() => elegirRango(dias)}
+                  className={cn(BOTON_RANGO, op.boton)}
+                >
+                  <Icono
+                    aria-hidden
+                    className={cn("mt-0.5 h-5 w-5 shrink-0", op.iconoClase)}
+                    strokeWidth={1.75}
+                  />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-semibold text-foreground">{op.titulo}</span>
+                    <span className={cn(NUM_CLASS, "text-xs font-medium text-foreground/80")}>
+                      {ddmm(rango.desde)} – {ddmm(rango.hasta)}
+                    </span>
+                    <ExplicacionRango modulo={modulo} dias={dias} desde={rango.desde} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={() => setConfirmando(false)}
             className={BOTON_SECUNDARIO}
-            autoFocus
           >
             Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={ocupado}
-            onClick={() => {
-              setConfirmando(false);
-              mutacion.mutate();
-            }}
-            className={BOTON_PRIMARIO}
-          >
-            <RefreshCw aria-hidden className="h-4 w-4" strokeWidth={1.75} />
-            Actualizar
           </button>
         </div>
       </Dialogo>

@@ -41,6 +41,20 @@ export const TABLAS_DE_MODULO = {
   produccion: ["productividad"],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
+/**
+ * Rangos que ofrece "Actualizar desde WMS" (Última semana / Últimos 14 días / Último mes).
+ * noecom/ecom: 30 = lectura de 30 días y reemplazo total del módulo; 7 y 14 = lectura desde
+ * hoy AR − (N − 1) y reemplazo SOLO de los pedidos con fecha_creacion >= ese día (o sin fecha).
+ * produccion: rango hoy AR − (N − 1) .. hoy, leído en tramos de DIAS_MAX_POR_IMPORTACION.
+ */
+export const DIAS_ACTUALIZACION = [7, 14, 30] as const;
+export const DiasActualizacionSchema = z.union([z.literal(7), z.literal(14), z.literal(30)]);
+export type DiasActualizacion = z.infer<typeof DiasActualizacionSchema>;
+
+/** Body opcional de POST /api/ingesta/{noecom|ecom}. Sin body = 30 días (comportamiento anterior). */
+export const ActualizarIngestaBodySchema = z.object({ dias: DiasActualizacionSchema });
+export type ActualizarIngestaBody = z.infer<typeof ActualizarIngestaBodySchema>;
+
 /** Días hacia atrás que lee cada actualización (fecha_creacion_dd = hoy AR − N). */
 export const DIAS_INGESTA = 30;
 /** Filas por llamada a `ingesta_cargar_lote` (la RPC acepta hasta 5.000). */

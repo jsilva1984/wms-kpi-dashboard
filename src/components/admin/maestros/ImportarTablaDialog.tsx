@@ -235,7 +235,7 @@ export function ImportarTablaDialog<K extends string, T>({
               {archivo ?? "Elegí un archivo .xlsx, .csv o .txt (UTF-8)"}
             </span>
             <span className="text-xs text-muted-foreground">
-              Separado por coma, punto y coma o tabulación. Primera fila: encabezados.
+              Excel (.xlsx) o texto separado por coma, punto y coma o tabulación. Primera fila: encabezados.
             </span>
             <input
               type="file"
