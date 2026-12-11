@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { FilaProductividadCdSchema } from "@/schemas/productividad/base";
 import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
 /**
@@ -19,7 +20,7 @@ import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
 /* ---------------- Módulos y tablas ---------------- */
 
-export const MODULOS_INGESTA = ["noecom", "ecom", "produccion"] as const;
+export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad"] as const;
 export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
 export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
 
@@ -29,6 +30,7 @@ export const TABLAS_INGESTA = [
   "grupo_tienda_pedidos",
   "pedidos_ecom",
   "productividad",
+  "productividad_cd",
 ] as const;
 export const TablaIngestaSchema = z.enum(TABLAS_INGESTA);
 export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
@@ -39,6 +41,8 @@ export const TABLAS_DE_MODULO = {
   ecom: ["pedidos_ecom"],
   /** F6: ingesta propia por rango de fechas (src/lib/produccion/ingesta.ts). */
   produccion: ["productividad"],
+  /** Productividad del CD: días pendientes por tramos o Excel histórico (src/lib/productividad/). */
+  productividad: ["productividad_cd"],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
 /**
@@ -155,6 +159,7 @@ export const FILA_SCHEMA_DE_TABLA = {
   grupo_tienda_pedidos: FilaGrupoTiendaSchema,
   pedidos_ecom: FilaPedidoEcomSchema,
   productividad: FilaProductividadSchema,
+  productividad_cd: FilaProductividadCdSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Derivados (F3): columnas calculadas en TS al ingerir / recalcular ---------------- */
@@ -202,6 +207,7 @@ export const FILA_CARGA_SCHEMA_DE_TABLA = {
   grupo_tienda_pedidos: FilaGrupoTiendaSchema.extend(DerivadosGrupoTiendaSchema.shape),
   pedidos_ecom: FilaPedidoEcomSchema.extend(DerivadosEcomSchema.shape),
   productividad: FilaProductividadSchema,
+  productividad_cd: FilaProductividadCdSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Ejecuciones ---------------- */
@@ -259,6 +265,11 @@ export const IngestaErrorSchema = z.object({
     "WMS_ERROR",
     /** El WMS devolvió 0 filas: no se reemplaza nada. */
     "SIN_DATOS",
+    /**
+     * Productividad del CD (409): algún día del tramo ya está cargado y no se vuelve a leer
+     * del WMS. `mensaje` = texto de la RPC con las fechas ("Estos días ya están cargados…").
+     */
+    "YA_CARGADO",
     "ERROR_INTERNO",
   ]),
   mensaje: z.string(),

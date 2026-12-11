@@ -172,6 +172,9 @@ export const PLANTILLAS_ROL = [
       "produccion.resumen",
       "produccion.importar",
       "produccion.actualizar",
+      "productividad.ver",
+      "productividad.actualizar",
+      "productividad.configurar",
     ],
   },
   {
@@ -179,6 +182,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Producción",
     descripcion: "Resumen de Producción e importación de Excel.",
     permisos: ["produccion.resumen", "produccion.importar"],
+  },
+  {
+    id: "productividad",
+    nombre: "Productividad del CD",
+    descripcion: "Tablero de productividad del CD: ver y actualizar.",
+    permisos: ["productividad.ver", "productividad.actualizar"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

@@ -7,6 +7,7 @@ import {
   ShoppingCart,
   Truck,
   type LucideIcon,
+  Gauge,
 } from "lucide-react";
 import { useMarca } from "@/components/auth/MarcaProvider";
 import { colorDeMarca } from "@/components/auth/marca-color";
@@ -32,6 +33,11 @@ const TEMAS: Record<Tema, { icon: LucideIcon; iconBox: string; borde: string }> 
     icon: Factory,
     iconBox: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
     borde: "border-t-amber-500",
+  },
+  productividad: {
+    icon: Gauge,
+    iconBox: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400",
+    borde: "border-t-cyan-500",
   },
   admin: {
     icon: ShieldCheck,

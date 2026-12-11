@@ -59,6 +59,12 @@ const MODULO_ESTILO: Record<
   Modulo,
   { texto: string; fondo: string; barra: string; accent: string }
 > = {
+  productividad: {
+    texto: "text-cyan-700 dark:text-cyan-300",
+    fondo: "bg-cyan-500/10",
+    barra: "bg-cyan-500",
+    accent: "accent-cyan-500",
+  },
   noecom: {
     texto: "text-emerald-700 dark:text-emerald-300",
     fondo: "bg-emerald-500/10",

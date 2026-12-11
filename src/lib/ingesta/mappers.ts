@@ -190,7 +190,7 @@ export function aFilaPedidoEcom(f: WmsFilaCruda): FilaPedidoEcom {
  * Tablas que se leen de las grillas de pedidos (No Ecom / Ecom). `productividad` (F6) tiene
  * su propia lectura y mapeo en src/lib/produccion/wms.ts.
  */
-export type TablaPedidos = Exclude<TablaIngesta, "productividad">;
+export type TablaPedidos = Exclude<TablaIngesta, "productividad" | "productividad_cd">;
 
 /** Tipo de fila de cada tabla. */
 export type FilaDeTabla = {

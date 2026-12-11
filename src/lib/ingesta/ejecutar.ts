@@ -44,7 +44,7 @@ const LOTES_EN_PARALELO = 2;
  * Módulos que se leen de las grillas de pedidos con `ingesta_iniciar(modulo)`.
  * Producción (F6) tiene su propio flujo por rango: src/lib/produccion/ingesta.ts.
  */
-export type ModuloPedidos = Exclude<ModuloIngesta, "produccion">;
+export type ModuloPedidos = Exclude<ModuloIngesta, "produccion" | "productividad">;
 
 /** Endpoint y filtros de cada tabla. */
 const FUENTE_DE_TABLA: Record<
@@ -132,6 +132,9 @@ function aIngestaFalla(err: unknown, ejecucionId?: string): IngestaFalla {
     }
   }
 
+  // Productividad del CD: `ingesta_confirmar` revalida que el tramo no se haya cargado mientras tanto.
+  if (err instanceof ErrorRpc && err.menciona("YA_CARGADO")) return yaCargado(err, ejecucionId);
+
   if (err instanceof ErrorRpc && err.menciona("SIN_DATOS")) {
     return new IngestaFalla(502, {
       error: "SIN_DATOS",
@@ -143,8 +146,19 @@ function aIngestaFalla(err: unknown, ejecucionId?: string): IngestaFalla {
   return errorInterno(err, ejecucionId);
 }
 
+/** YA_CARGADO (Productividad del CD): el detalle de la RPC ya es el texto para el usuario. */
+function yaCargado(err: ErrorRpc, ejecucionId?: string): IngestaFalla {
+  const detalle = err.detalle?.trim();
+  return new IngestaFalla(409, {
+    error: "YA_CARGADO",
+    mensaje: detalle || "Algunos de estos días ya están cargados y no se vuelven a leer.",
+    ...(ejecucionId ? { ejecucionId } : {}),
+  });
+}
+
 /** Mapea el error de `ingesta_iniciar` (antes de tener ejecución propia). */
 function falloAlIniciar(err: ErrorRpc): IngestaFalla {
+  if (err.menciona("YA_CARGADO")) return yaCargado(err);
   if (err.menciona("SIN_PERMISO")) {
     return new IngestaFalla(403, {
       error: "SIN_PERMISO",

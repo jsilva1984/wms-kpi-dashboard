@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { parsearTabla } from "@/lib/maestros/parsearTabla";
-import { desescaparXml, esXlsx, leerHoja, xlsxATexto, XlsxError } from "@/lib/maestros/leerXlsx";
+import {
+  desescaparXml,
+  esXlsx,
+  leerHoja,
+  leerLibroXlsx,
+  xlsxATexto,
+  XlsxError,
+} from "@/lib/maestros/leerXlsx";
 
 /** Arma un ZIP mínimo (CRC en 0: el lector no lo verifica). `comprimir` usa deflate-raw. */
 async function armarZip(archivos: Record<string, string>, comprimir = false): Promise<ArrayBuffer> {
@@ -116,6 +123,61 @@ describe("xlsxATexto", () => {
     await expect(xlsxATexto(new TextEncoder().encode("codigo,nombre\n1,a").buffer)).rejects.toBeInstanceOf(
       XlsxError,
     );
+  });
+});
+
+describe("leerLibroXlsx", () => {
+  const hojaSimple = (celda: string) =>
+    `<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>${celda}</v></c></row></sheetData></worksheet>`;
+
+  it("lee todas las hojas en el orden del libro, con su nombre (atributos en cualquier orden)", async () => {
+    const zip = await armarZip(
+      {
+        "xl/workbook.xml":
+          '<workbook><sheets><sheet name="Grupo A" sheetId="1" r:id="rId2"/>' +
+          '<sheet r:id="rId1" sheetId="2" name="Grupo C &amp; Shoes"/>' +
+          '<sheet name="Grupo B" sheetId="3" r:id="rId3"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels":
+          '<Relationships><Relationship Id="rId1" Type="x" Target="worksheets/sheet2.xml"/>' +
+          '<Relationship Target="/xl/worksheets/sheet1.xml" Type="x" Id="rId2"/>' +
+          '<Relationship Id="rId3" Type="x" Target="worksheets/sheet3.xml"/>' +
+          '<Relationship Id="rId4" Type="y" Target="styles.xml"/></Relationships>',
+        "xl/sharedStrings.xml": "<sst><si><t>compartido</t></si></sst>",
+        "xl/worksheets/sheet1.xml": hojaSimple("a"),
+        "xl/worksheets/sheet2.xml": hojaSimple("c"),
+        "xl/worksheets/sheet3.xml":
+          '<worksheet><sheetData><row r="1"><c r="B1" t="s"><v>0</v></c></row></sheetData></worksheet>',
+      },
+      true,
+    );
+    expect(await leerLibroXlsx(zip)).toEqual([
+      { nombre: "Grupo A", filas: [["a"]] },
+      { nombre: "Grupo C & Shoes", filas: [["c"]] },
+      { nombre: "Grupo B", filas: [["", "compartido"]] },
+    ]);
+  });
+
+  it("sin workbook.xml usa las worksheets del ZIP", async () => {
+    const zip = await armarZip({ "xl/worksheets/sheet1.xml": hojaSimple("x") });
+    expect(await leerLibroXlsx(zip)).toEqual([{ nombre: "sheet1", filas: [["x"]] }]);
+  });
+
+  it("xlsxATexto sigue leyendo solo la primera hoja del libro", async () => {
+    const zip = await armarZip({
+      "xl/workbook.xml":
+        '<workbook><sheets><sheet name="B" sheetId="1" r:id="rId2"/><sheet name="A" sheetId="2" r:id="rId1"/></sheets></workbook>',
+      "xl/_rels/workbook.xml.rels":
+        '<Relationships><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="x" Target="worksheets/sheet2.xml"/></Relationships>',
+      "xl/worksheets/sheet1.xml": hojaSimple("primera del zip"),
+      "xl/worksheets/sheet2.xml": hojaSimple("primera del libro"),
+    });
+    expect(await xlsxATexto(zip)).toBe("primera del libro");
+  });
+
+  it("rechaza un ZIP sin hojas", async () => {
+    const zip = await armarZip({ "docProps/app.xml": "<x/>" });
+    await expect(leerLibroXlsx(zip)).rejects.toBeInstanceOf(XlsxError);
   });
 });
 

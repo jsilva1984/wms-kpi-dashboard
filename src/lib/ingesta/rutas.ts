@@ -15,7 +15,7 @@ import {
   mapearEjecucion,
   type ModuloPedidos,
 } from "@/lib/ingesta/ejecutar";
-import type { Permiso } from "@/schemas/auth/permisos";
+import type { Permiso, Sesion } from "@/schemas/auth/permisos";
 import {
   ActualizarIngestaBodySchema,
   EjecucionSchema,
@@ -60,8 +60,8 @@ function responderError(cuerpo: IngestaError, status: number): Response {
   return NextResponse.json(parsed.data, { status, headers: SIN_CACHE });
 }
 
-/** Valida `datos` con `schema` y responde 200; fuera de contrato → 500. */
-function responderValidado<S extends z.ZodType>(schema: S, datos: unknown): Response {
+/** Valida `datos` con `schema` y responde 200; fuera de contrato → 500 `IngestaError`. */
+export function responderValidado<S extends z.ZodType>(schema: S, datos: unknown): Response {
   const parsed = schema.safeParse(datos);
   if (!parsed.success) {
     console.error("[ingesta] Respuesta fuera de contrato:", z.prettifyError(parsed.error));
@@ -156,14 +156,52 @@ async function ultimaEjecucion(
   return data ? mapearEjecucion(data) : null;
 }
 
+export type EjecucionesDelModulo = {
+  ultimaOk: Ejecucion | null;
+  enCurso: Ejecucion | null;
+  ultimoError: Ejecucion | null;
+};
+
+/**
+ * Última OK, en curso (una vencida pasa a error) y último error posterior a la última OK.
+ * Lanza si falla la lectura.
+ */
+export async function leerEjecucionesDelModulo(
+  supabase: SupabaseClient,
+  modulo: ModuloIngesta,
+): Promise<EjecucionesDelModulo> {
+  const [ultimaOk, enCursoCrudo, ultimoErrorDb] = await Promise.all([
+    ultimaEjecucion(supabase, modulo, "ok"),
+    ultimaEjecucion(supabase, modulo, "en_curso"),
+    ultimaEjecucion(supabase, modulo, "error"),
+  ]);
+
+  // Una 'en_curso' vencida (la función cortó y no llegó a marcarla) se muestra como error.
+  const { enCurso, vencida } = separarVencida(enCursoCrudo, Date.now());
+  const ultimoErrorCualquiera = vencida ?? ultimoErrorDb;
+
+  // Solo cuenta el error si es posterior a la última OK (o si nunca hubo OK).
+  const ultimoError =
+    ultimoErrorCualquiera &&
+    (ultimaOk === null ||
+      Date.parse(ultimoErrorCualquiera.iniciadaEn) > Date.parse(ultimaOk.iniciadaEn))
+      ? ultimoErrorCualquiera
+      : null;
+
+  return { ultimaOk, enCurso, ultimoError };
+}
+
+/** ¿Tiene algún permiso `{modulo}.*` (o es admin)? */
+export function tieneAlgunPermiso(sesion: Sesion, modulo: ModuloIngesta): boolean {
+  return sesion.esAdmin || sesion.permisos.some((p) => p.permiso.startsWith(`${modulo}.`));
+}
+
 /** GET con el estado de la ingesta de `modulo` (requiere algún permiso del módulo). */
 export function crearGetEstado(modulo: ModuloIngesta) {
   return conSesion(async (_req, { sesion, supabase }) => {
     await connection();
 
-    const tieneAlguno =
-      sesion.esAdmin || sesion.permisos.some((p) => p.permiso.startsWith(`${modulo}.`));
-    if (!tieneAlguno) {
+    if (!tieneAlgunPermiso(sesion, modulo)) {
       return responderError(
         { error: "SIN_PERMISO", mensaje: "No tenés permiso para ver este módulo." },
         403,
@@ -171,29 +209,10 @@ export function crearGetEstado(modulo: ModuloIngesta) {
     }
 
     try {
-      const [ultimaOk, enCursoCrudo, ultimoErrorDb] = await Promise.all([
-        ultimaEjecucion(supabase, modulo, "ok"),
-        ultimaEjecucion(supabase, modulo, "en_curso"),
-        ultimaEjecucion(supabase, modulo, "error"),
-      ]);
-
-      // Una 'en_curso' vencida (la función cortó y no llegó a marcarla) se muestra como error.
-      const { enCurso, vencida } = separarVencida(enCursoCrudo, Date.now());
-      const ultimoErrorCualquiera = vencida ?? ultimoErrorDb;
-
-      // Solo cuenta el error si es posterior a la última OK (o si nunca hubo OK).
-      const ultimoError =
-        ultimoErrorCualquiera &&
-        (ultimaOk === null ||
-          Date.parse(ultimoErrorCualquiera.iniciadaEn) > Date.parse(ultimaOk.iniciadaEn))
-          ? ultimoErrorCualquiera
-          : null;
-
+      const ejecuciones = await leerEjecucionesDelModulo(supabase, modulo);
       return responderValidado(EstadoIngestaResponseSchema, {
         modulo,
-        ultimaOk,
-        enCurso,
-        ultimoError,
+        ...ejecuciones,
         puedeActualizar: puede(sesion, permisoActualizar(modulo)),
       });
     } catch (err) {
