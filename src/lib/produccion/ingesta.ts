@@ -25,8 +25,11 @@ import {
 
 const CONSULTAS_EN_PARALELO = 3;
 
-/** Ejecuta `tarea` sobre cada elemento con hasta `max` en paralelo; resultados en el mismo orden. */
-async function enParalelo<T, R>(
+/**
+ * Ejecuta `tarea` sobre cada elemento con hasta `max` en paralelo; resultados en el mismo orden.
+ * También lo usa Productividad del CD (src/lib/productividad/wms.ts).
+ */
+export async function enParalelo<T, R>(
   items: readonly T[],
   max: number,
   tarea: (item: T) => Promise<R>,

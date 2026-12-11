@@ -4,6 +4,7 @@ import {
   Database,
   Factory,
   FileUp,
+  Gauge,
   History,
   LayoutDashboard,
   PackageSearch,
@@ -118,6 +119,20 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: FileUp,
         accent: "amber",
         permiso: "produccion.importar",
+      },
+    ],
+  },
+  {
+    id: "productividad",
+    title: "Productividad del CD",
+    items: [
+      {
+        href: "/productividad",
+        label: "Tablero",
+        icon: Gauge,
+        // No hay variante cyan en NavAccent: blue es la más cercana.
+        accent: "blue",
+        permiso: "productividad.ver",
       },
     ],
   },

@@ -60,6 +60,7 @@ const ETIQUETA_TABLA: Record<TablaIngesta, string> = {
   grupo_tienda_pedidos: "grupo-tienda",
   pedidos_ecom: "pedidos",
   productividad: "filas de productividad",
+  productividad_cd: "filas de productividad del CD",
 };
 
 const MIN = 60_000;

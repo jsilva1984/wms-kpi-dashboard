@@ -117,38 +117,104 @@ function celdaTsv(v: string): string {
   return /[\t\r\n"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
-/** Lee la primera hoja de un .xlsx y la devuelve como TSV (primera fila = encabezados). */
-export async function xlsxATexto(buffer: ArrayBuffer): Promise<string> {
+/** ZIP abierto: directorio + extracción de entradas por nombre. */
+type LibroZip = {
+  entradas: EntradaZip[];
+  porNombre: Map<string, EntradaZip>;
+  leer: (e: EntradaZip) => Promise<string>;
+};
+
+function abrirZip(buffer: ArrayBuffer): LibroZip {
   const bytes = new Uint8Array(buffer);
   const datos = new DataView(buffer);
   const entradas = leerDirectorio(datos, bytes);
-  const porNombre = new Map(entradas.map((e) => [e.nombre, e]));
+  return {
+    entradas,
+    porNombre: new Map(entradas.map((e) => [e.nombre, e])),
+    leer: (e) => extraer(datos, bytes, e),
+  };
+}
+
+async function leerCompartidos(zip: LibroZip): Promise<string[]> {
+  const ss = zip.porNombre.get("xl/sharedStrings.xml");
+  if (!ss) return [];
+  return [...(await zip.leer(ss)).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => textoDe(m[1] ?? ""));
+}
+
+/** Valor de un atributo XML (cualquier orden; acepta comillas simples o dobles). */
+function atributo(attrs: string, nombre: string): string | undefined {
+  const re = new RegExp(`(?:^|\\s)${nombre.replace(":", "\\:")}=(?:"([^"]*)"|'([^']*)')`);
+  const m = re.exec(attrs);
+  return m ? (m[1] ?? m[2]) : undefined;
+}
+
+/** Target de una relación → ruta dentro del ZIP (relativa a xl/ salvo que empiece con "/"). */
+function rutaDeTarget(target: string): string {
+  return target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+}
+
+/** Hojas del libro en orden (nombre + ruta) según xl/workbook.xml + rels. Vacío si no se pueden leer. */
+async function hojasDelLibro(zip: LibroZip): Promise<{ nombre: string; ruta: string }[]> {
+  const wb = zip.porNombre.get("xl/workbook.xml");
+  const rels = zip.porNombre.get("xl/_rels/workbook.xml.rels");
+  if (!wb || !rels) return [];
+  const relsXml = await zip.leer(rels);
+  const targets = new Map<string, string>();
+  for (const m of relsXml.matchAll(/<Relationship\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? "";
+    const id = atributo(attrs, "Id");
+    const target = atributo(attrs, "Target");
+    if (id && target) targets.set(id, target);
+  }
+  const hojas: { nombre: string; ruta: string }[] = [];
+  for (const m of (await zip.leer(wb)).matchAll(/<sheet\b([^>]*?)\/?>/g)) {
+    const attrs = m[1] ?? "";
+    const rid = atributo(attrs, "r:id");
+    const target = rid ? targets.get(rid) : undefined;
+    if (!target) continue;
+    hojas.push({ nombre: desescaparXml(atributo(attrs, "name") ?? ""), ruta: rutaDeTarget(target) });
+  }
+  return hojas;
+}
+
+/** Lee la primera hoja de un .xlsx y la devuelve como TSV (primera fila = encabezados). */
+export async function xlsxATexto(buffer: ArrayBuffer): Promise<string> {
+  const zip = abrirZip(buffer);
 
   // Primera hoja según workbook.xml + rels; si falla, la primera worksheet que aparezca.
-  let rutaHoja: string | undefined;
-  const wb = porNombre.get("xl/workbook.xml");
-  const rels = porNombre.get("xl/_rels/workbook.xml.rels");
-  if (wb && rels) {
-    const rid = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(await extraer(datos, bytes, wb))?.[1];
-    const relsXml = await extraer(datos, bytes, rels);
-    const target = rid
-      ? new RegExp(`<Relationship\\b[^>]*\\bId="${rid}"[^>]*\\bTarget="([^"]+)"`).exec(relsXml)?.[1] ??
-        new RegExp(`<Relationship\\b[^>]*\\bTarget="([^"]+)"[^>]*\\bId="${rid}"`).exec(relsXml)?.[1]
-      : undefined;
-    if (target) rutaHoja = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
-  }
+  const rutaHoja = (await hojasDelLibro(zip))[0]?.ruta;
   const hoja =
-    (rutaHoja && porNombre.get(rutaHoja)) ||
-    entradas.find((e) => /^xl\/worksheets\/[^/]+\.xml$/.test(e.nombre));
+    (rutaHoja && zip.porNombre.get(rutaHoja)) ||
+    zip.entradas.find((e) => /^xl\/worksheets\/[^/]+\.xml$/.test(e.nombre));
   if (!hoja) throw new XlsxError("El Excel no tiene hojas.");
 
-  const ss = porNombre.get("xl/sharedStrings.xml");
-  const compartidos = ss
-    ? [...(await extraer(datos, bytes, ss)).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textoDe(m[1] ?? ""))
-    : [];
-
-  const filas = leerHoja(await extraer(datos, bytes, hoja), compartidos);
+  const filas = leerHoja(await zip.leer(hoja), await leerCompartidos(zip));
   return filas.map((f) => f.map(celdaTsv).join("\t")).join("\n");
+}
+
+/**
+ * Lee TODAS las hojas de un .xlsx, en el orden del libro, con su nombre.
+ * Si falta workbook.xml / rels, devuelve las worksheets del ZIP con el nombre del archivo
+ * ("sheet1", "sheet2"…).
+ */
+export async function leerLibroXlsx(buffer: ArrayBuffer): Promise<{ nombre: string; filas: string[][] }[]> {
+  const zip = abrirZip(buffer);
+  let hojas = (await hojasDelLibro(zip)).filter((h) => zip.porNombre.has(h.ruta));
+  if (hojas.length === 0) {
+    hojas = zip.entradas
+      .filter((e) => /^xl\/worksheets\/[^/]+\.xml$/.test(e.nombre))
+      .map((e) => ({ nombre: e.nombre.replace(/^xl\/worksheets\//, "").replace(/\.xml$/, ""), ruta: e.nombre }));
+  }
+  if (hojas.length === 0) throw new XlsxError("El Excel no tiene hojas.");
+
+  const compartidos = await leerCompartidos(zip);
+  const out: { nombre: string; filas: string[][] }[] = [];
+  for (const h of hojas) {
+    const entrada = zip.porNombre.get(h.ruta);
+    if (!entrada) continue;
+    out.push({ nombre: h.nombre, filas: leerHoja(await zip.leer(entrada), compartidos) });
+  }
+  return out;
 }
 
 /** ¿El archivo parece un .xlsx? (por extensión o tipo MIME). */

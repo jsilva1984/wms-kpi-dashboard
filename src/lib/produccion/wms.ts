@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import type { FilaWmsProductividad } from "@/lib/produccion/calcular";
+import { nombreUsuarioWms } from "@/lib/productividad/nombre";
 import { hoyArgentina } from "@/lib/reglas/ecom";
 import { WmsError, type SesionWms } from "@/lib/wms/cliente";
 
@@ -116,29 +117,31 @@ function mapearFila(f: FilaProductividadWms, i: number, contexto: string): FilaW
   if (cantidad === null) {
     throw new WmsError("WMS_ERROR", `${contexto}: la fila ${i + 1} trae unidades ilegibles.`);
   }
-  const usuario =
-    `${texto(f.usuario_nombre)} ${texto(f.usuario_apellido)}`.trim().toUpperCase() || "SIN USUARIO";
+  // `usuario_nombre` ya trae el apellido: no se repite.
+  const usuario = nombreUsuarioWms(texto(f.usuario_nombre), texto(f.usuario_apellido));
   return { fecha, usuario, tipo_proceso: tipo, cantidad };
 }
 
 /**
  * Productividad del WMS en [desde, hasta] para `marca` ("" = todas las marcas = total).
- * Params exactos de la pantalla Indicadores > Productividad.
+ * Params exactos de la pantalla Indicadores > Productividad. `grupos`: "A,C" (Producción)
+ * o un solo grupo ("A" Ropa, "C" Shoes, "B" Materiales) en Productividad del CD.
  */
 export async function leerProductividad(
   sesion: SesionWms,
   desde: string,
   hasta: string,
   marca: string,
+  grupos = "A,C",
 ): Promise<FilaWmsProductividad[]> {
   const endpoint = "indicadores/find_by_productividad";
-  const contexto = `${endpoint} (${marca === "" ? "total" : `marca ${marca}`}, ${desde} a ${hasta})`;
+  const contexto = `${endpoint} (grupos ${grupos}, ${marca === "" ? "total" : `marca ${marca}`}, ${desde} a ${hasta})`;
   const params = new URLSearchParams({
     fechaDesde: desde,
     fechaHasta: hasta,
     usuarioId: "",
     value: "TODAS",
-    grupos: "A,C",
+    grupos,
     marcas: marca,
     page: "1",
     start: "0",
