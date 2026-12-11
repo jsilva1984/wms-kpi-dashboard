@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exportador de productividad del WMS · WMS Pulse</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #090D16; color: #e5e7eb; font: 15px/1.55 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { margin: 0 0 6px; font-size: 26px; color: #fff; }
+  .sub { color: #9ca3af; margin: 0 0 28px; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 20px 22px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; color: #60a5fa; }
+  ol { margin: 0; padding-left: 20px; }
+  li { margin: 6px 0; }
+  .marcador { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 10px 16px; border-radius: 10px;
+    background: #3B82F6; color: #fff; font-weight: 700; text-decoration: none; cursor: grab; transition: transform .15s ease-out; }
+  .marcador:hover { transform: translateY(-1px); }
+  .marcador[aria-disabled="true"] { background: #374151; cursor: wait; }
+  code { background: #1f2937; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .ok { color: #10B981; } .warn { color: #F59E0B; }
+  .nota { color: #9ca3af; font-size: 13px; }
+  textarea { width: 100%; height: 90px; margin-top: 8px; background: #0b1220; color: #9ca3af; border: 1px solid #1f2937; border-radius: 8px; font: 12px/1.4 ui-monospace, monospace; }
+  button { background: #374151; color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Exportador de productividad del WMS</h1>
+  <p class="sub">Baja del WMS un Excel listo para <b>Productividad del CD → Importar Excel histórico</b>, usando los filtros que tenés en pantalla.</p>
+
+  <section class="card">
+    <h2>1 · Instalalo (una sola vez)</h2>
+    <p>Arrastrá este botón a la barra de favoritos del navegador (si no la ves: <code>Ctrl + Shift + B</code>):</p>
+    <a id="marcador" class="marcador" href="#" aria-disabled="true">⬇ Exportar productividad</a>
+    <p class="nota" id="estado">Preparando el marcador…</p>
+  </section>
+
+  <section class="card">
+    <h2>2 · Usalo en el WMS</h2>
+    <ol>
+      <li>En el WMS abrí <b>Indicadores → Productividad</b> (la pantalla que tiene los filtros <b>Grupo</b> y <b>Marca</b>).</li>
+      <li>Elegí <b>Fecha desde</b> y <b>Fecha hasta</b>. Grupo: dejá los tres (A, B, C) salvo que quieras uno solo. Marca: vacío = todas.</li>
+      <li>Tocá el marcador <b>Exportar productividad</b> en la barra de favoritos. Arriba a la derecha aparece un panel con el avance y el tiempo que falta.</li>
+      <li>Al terminar se descarga <code>productividad_AAAA-MM-DD_a_AAAA-MM-DD.xlsx</code>. Subilo en el tablero: <b>Productividad del CD → Importar Excel histórico</b>.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Qué tenés que saber</h2>
+    <ul>
+      <li>Hace las mismas consultas que la pantalla del WMS, por semana, grupo y marca (3 a la vez). Un mes completo puede tardar varios minutos: <span class="ok">dejá la pestaña abierta</span>; podés seguir trabajando en otra.</li>
+      <li>Exporta <b>todos los procesos y usuarios</b> aunque tengas filtrado alguno: el importador reemplaza por marca + fecha + grupo, y un archivo parcial borraría el resto de esos días.</li>
+      <li>Con <b>Marca (todas)</b> agrega la fila <code>__SIN_MARCA__</code> con lo que el WMS no asigna a ninguna marca (como hace el botón Actualizar).</li>
+      <li>Solo exporta <b>días cerrados</b>: si “Fecha hasta” es hoy, corta en ayer.</li>
+      <li class="warn">No incluyas días que ya se cargaron con el botón Actualizar (el tablero los muestra en la cobertura): el Excel los reemplazaría.</li>
+    </ul>
+    <p class="nota">Si el navegador no deja arrastrar el botón: creá un favorito nuevo, poné de nombre “Exportar productividad” y pegá como dirección el texto de abajo.</p>
+    <textarea id="codigo" readonly></textarea>
+    <button id="copiar" type="button">Copiar dirección del marcador</button>
+  </section>
+</main>
+<script>
+  (async () => {
+    const a = document.getElementById("marcador");
+    const estado = document.getElementById("estado");
+    const area = document.getElementById("codigo");
+    try {
+      const r = await fetch("exportador-productividad.js", { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const codigo = await r.text();
+      const url = "javascript:" + encodeURIComponent(codigo + "\nvoid 0;");
+      a.href = url;
+      a.removeAttribute("aria-disabled");
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        alert("Este botón no se usa acá: arrastralo a la barra de favoritos y tocalo estando en el WMS.");
+      });
+      area.value = url;
+      estado.innerHTML = '<span class="ok">Listo para arrastrar.</span>';
+    } catch (err) {
+      estado.innerHTML = '<span class="warn">No se pudo cargar el exportador (' + err.message + '). Recargá la página.</span>';
+    }
+    document.getElementById("copiar").onclick = async () => {
+      await navigator.clipboard.writeText(area.value);
+      document.getElementById("copiar").textContent = "Copiado ✓";
+    };
+  })();
+</script>
+</body>
+</html>

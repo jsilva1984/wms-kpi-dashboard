@@ -140,6 +140,19 @@ function DialogoImportar({ abierto, onCerrar }: { abierto: boolean; onCerrar: ()
           del rango quedan como cargados y el botón Actualizar no los vuelve a leer del WMS.
         </Aviso>
 
+        <p className="text-xs text-muted-foreground">
+          ¿Todavía no tenés el archivo? Generalo desde el WMS con el{" "}
+          <a
+            href="/herramientas/exportador-productividad.html"
+            target="_blank"
+            rel="noopener"
+            className="font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+          >
+            exportador de productividad
+          </a>
+          : lee los filtros de la pantalla Indicadores &gt; Productividad y baja el Excel listo para importar.
+        </p>
+
         <label
           className={cn(
             "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border px-4 py-6 text-center transition-colors duration-150 ease-out hover:border-violet-500/50 hover:bg-violet-500/5",
