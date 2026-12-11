@@ -17,8 +17,11 @@
 (async function exportadorProductividad() {
   "use strict";
 
-  const VERSION = "1.0";
-  const PARALELO = 3;
+  const VERSION = "1.1";
+  // 6 a la vez: medido en el WMS, 6 consultas semanales en paralelo terminan en ~2,3× el tiempo de una
+  // sola (2,5× más rendimiento que de a una). Semanas: una consulta de un mes tarda muchísimo más que 4 de una semana.
+  const PARALELO = 6;
+  const REINTENTOS = 3;
   const DIAS_POR_CONSULTA = 7;
   const LIMITE = 5000;
   const NOMBRE_GRUPO = { A: "Grupo A", B: "Grupo B", C: "Grupo C" };
@@ -109,9 +112,7 @@
   const cabeceras = { "X-Requested-With": "XMLHttpRequest" };
 
   async function leerMarcas() {
-    const r = await fetch("/producto/distinct_marca", { headers: cabeceras, credentials: "same-origin" });
-    if (!r.ok) throw new Error("No se pudo leer la lista de marcas (HTTP " + r.status + ").");
-    const datos = await r.json();
+    const datos = await pedirJson("/producto/distinct_marca");
     const unicas = new Set();
     for (const m of Array.isArray(datos) ? datos : []) {
       let v = "";
@@ -123,14 +124,33 @@
     return [...unicas];
   }
 
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /** fetch + JSON con hasta REINTENTOS intentos (un corte aislado no tira abajo toda la exportación). */
+  async function pedirJson(url) {
+    for (let intento = 1; ; intento++) {
+      try {
+        const r = await fetch(url, { headers: cabeceras, credentials: "same-origin" });
+        if (!r.ok) throw new Error("El WMS respondió HTTP " + r.status + ".");
+        return await r.json();
+      } catch (e) {
+        if (intento >= REINTENTOS) throw e;
+        await pausa(1500 * intento);
+      }
+    }
+  }
+
   async function consultar(grupo, marca, d1, d2) {
     const p = new URLSearchParams({
       fechaDesde: d1, fechaHasta: d2, usuarioId: "", value: "TODAS",
       grupos: grupo, marcas: marca, page: "1", start: "0", limit: String(LIMITE),
     });
-    const r = await fetch("/indicadores/find_by_productividad?" + p, { headers: cabeceras, credentials: "same-origin" });
-    if (!r.ok) throw new Error("El WMS respondió HTTP " + r.status + " (" + (marca || "total") + ", grupo " + grupo + ", " + ddmm(d1) + "–" + ddmm(d2) + ").");
-    const filas = await r.json();
+    let filas;
+    try {
+      filas = await pedirJson("/indicadores/find_by_productividad?" + p);
+    } catch (e) {
+      throw new Error((e && e.message ? e.message : String(e)) + " (" + (marca || "total") + ", grupo " + grupo + ", " + ddmm(d1) + "–" + ddmm(d2) + ", " + REINTENTOS + " intentos).");
+    }
     if (!Array.isArray(filas)) throw new Error("El WMS devolvió un formato inesperado. ¿Se cerró la sesión?");
     if (filas.length >= LIMITE) {
       // Lectura posiblemente cortada: se parte el rango a la mitad.
