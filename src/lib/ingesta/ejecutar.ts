@@ -6,12 +6,11 @@ import { z } from "zod";
 import { fmtEntero } from "@/lib/format";
 import {
   FILTROS_ECOM,
-  aFilaGrupoPedido,
   aFilaGrupoTienda,
   aFilaPedidoEcom,
-  aFilaTiendaDestino,
   type TablaPedidos,
 } from "@/lib/ingesta/mappers";
+import { grupoPedidosDesdeGrupoTienda, tiendasDestinoDesdeGrupoTienda } from "@/lib/ingesta/desdeGrupoTienda";
 import { desdeParaDias, etiquetaRango } from "@/lib/ingesta/rango";
 import { cargarMaestros } from "@/lib/maestros/cargar";
 import { derivarGrupoTienda, derivarPedidos, type Maestros } from "@/lib/reglas/derivados";
@@ -22,7 +21,6 @@ import {
   EjecucionSchema,
   FILA_CARGA_SCHEMA_DE_TABLA,
   FILAS_POR_LOTE,
-  TABLAS_DE_MODULO,
   type DiasActualizacion,
   type Ejecucion,
   type IngestaError,
@@ -60,11 +58,20 @@ const FUENTE_DE_TABLA: Record<
   pedidos_ecom: { endpoint: "pedido/find_by", filtros: FILTROS_ECOM, etiqueta: "pedidos Ecom" },
 };
 
+/**
+ * Grillas del WMS que se leen por módulo. No Ecom guarda 3 tablas (TABLAS_DE_MODULO) pero lee
+ * solo grupo + tienda: las otras dos se derivan (src/lib/ingesta/desdeGrupoTienda.ts).
+ */
+const TABLAS_A_LEER: Record<ModuloPedidos, readonly TablaPedidos[]> = {
+  noecom: ["grupo_tienda_pedidos"],
+  ecom: ["pedidos_ecom"],
+};
+
 /** Texto de avance de la lectura, con el rango ("Leyendo pedidos Ecom de la última semana…"). */
 function pasoLectura(modulo: ModuloPedidos, dias: DiasActualizacion): string {
   const rango = etiquetaRango(dias);
   return modulo === "noecom"
-    ? `Leyendo pedidos ${rango} por grupo, por tienda y por grupo y tienda…`
+    ? `Leyendo pedidos ${rango} por grupo y tienda…`
     : `Leyendo pedidos Ecom ${rango}…`;
 }
 
@@ -344,9 +351,11 @@ async function prepararCarga(
     ];
   }
 
-  const grupos = crudasDe("grupo_pedidos").map(aFilaGrupoPedido);
-  const tiendas = crudasDe("tiendas_destino").map(aFilaTiendaDestino);
+  // Una sola lectura: "por grupo" y "por tienda" se arman agregando grupo + tienda
+  // (validado contra los tres reportes; ver src/lib/ingesta/desdeGrupoTienda.ts).
   const grupoTienda = crudasDe("grupo_tienda_pedidos").map(aFilaGrupoTienda);
+  const grupos = grupoPedidosDesdeGrupoTienda(grupoTienda);
+  const tiendas = tiendasDestinoDesdeGrupoTienda(grupoTienda);
 
   await progreso(supabase, ejecucionId, PASO_DERIVADOS);
   const m = await maestrosParaIngesta(supabase, ejecucionId);
@@ -464,7 +473,7 @@ async function leerYCargarPedidos(
   // 3. Lectura de todas las tablas del módulo en paralelo (desde = `rango_desde` de la RPC).
   await progreso(supabase, id, pasoLectura(modulo, dias));
   const desde = desdeParaDias(dias, hoyArgentina());
-  const tablas: readonly TablaPedidos[] = TABLAS_DE_MODULO[modulo];
+  const tablas: readonly TablaPedidos[] = TABLAS_A_LEER[modulo];
   const crudas = await Promise.all(
     tablas.map(async (tabla) => {
       const fuente = FUENTE_DE_TABLA[tabla];
