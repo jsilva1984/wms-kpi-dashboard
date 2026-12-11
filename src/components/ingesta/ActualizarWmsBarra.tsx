@@ -6,7 +6,6 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarRange,
-  Database,
   RefreshCw,
   type LucideIcon,
 } from "lucide-react";
@@ -23,11 +22,9 @@ import { useImportarProduccion } from "@/hooks/queries/useProduccion";
 import { useSesion } from "@/hooks/queries/useSesion";
 import {
   DIAS_ACTUALIZACION,
-  TABLAS_DE_MODULO,
   type DiasActualizacion,
   type Ejecucion,
   type ModuloIngesta,
-  type TablaIngesta,
 } from "@/schemas/ingesta/ingesta";
 import { DIAS_MAX_POR_IMPORTACION } from "@/schemas/produccion/produccion";
 
@@ -53,15 +50,6 @@ function useAhora(intervaloMs: number): number {
 }
 
 /* ---------------- Helpers ---------------- */
-
-const ETIQUETA_TABLA: Record<TablaIngesta, string> = {
-  grupo_pedidos: "grupos",
-  tiendas_destino: "tiendas",
-  grupo_tienda_pedidos: "grupo-tienda",
-  pedidos_ecom: "pedidos",
-  productividad: "filas de productividad",
-  productividad_cd: "filas de productividad del CD",
-};
 
 const MIN = 60_000;
 const HORA = 60 * MIN;
@@ -239,24 +227,6 @@ function Antiguedad({ ultimaOk }: { ultimaOk: Ejecucion }) {
   );
 }
 
-function ResumenFilas({ modulo, ultimaOk }: { modulo: ModuloIngesta; ultimaOk: Ejecucion }) {
-  const tablas: readonly TablaIngesta[] = TABLAS_DE_MODULO[modulo];
-  return (
-    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-      <Database aria-hidden className="h-3.5 w-3.5 text-violet-500" strokeWidth={1.75} />
-      {tablas.map((t, i) => (
-        <span key={t}>
-          {i > 0 && <span aria-hidden className="mr-1.5">·</span>}
-          <span className={cn(NUM_CLASS, "font-semibold text-foreground")}>
-            {fmtEntero.format(ultimaOk.filas[t] ?? 0)}
-          </span>{" "}
-          {ETIQUETA_TABLA[t]}
-        </span>
-      ))}
-    </p>
-  );
-}
-
 /* ---------------- Barra ---------------- */
 
 const CAJA =
@@ -416,7 +386,6 @@ export function ActualizarWmsBarra({ modulo }: { modulo: ModuloIngesta }) {
               </p>
             </div>
           )}
-          {ultimaOk && <ResumenFilas modulo={modulo} ultimaOk={ultimaOk} />}
         </div>
 
         {puedeActualizar && (
