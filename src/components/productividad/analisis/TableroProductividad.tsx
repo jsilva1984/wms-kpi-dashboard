@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 import { AnalisisProvider, useAnalisis } from "./AnalisisContext";
 import { FiltrosProductividad } from "./FiltrosProductividad";
+import { ExportarExcel } from "./ExportarExcel";
 import { AnalisisSkeleton } from "./TableroSkeletons";
 import { VistaDatos } from "./VistaDatos";
 import { VistaEstandares } from "./VistaEstandares";
@@ -135,6 +136,7 @@ function Contenido() {
             <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
             {calculando ? "Calculando…" : ""}
           </span>
+          {!sinDatos && <ExportarExcel />}
         </div>
 
         <div
