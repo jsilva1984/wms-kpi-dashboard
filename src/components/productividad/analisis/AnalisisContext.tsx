@@ -12,7 +12,9 @@ import {
   construirDominio,
   decodificar,
   filtrosIniciales,
+  separarImposibles,
   type Dominio,
+  type JornadaExcluida,
   type EstadoFiltros,
 } from "@/lib/productividad/analisis";
 import {
@@ -54,6 +56,8 @@ export type ValorAnalisis = {
   resetFiltros: () => void;
   /** Selección calculada con los filtros (puede ir un render detrás: ver `calculando`). */
   sel: Seleccion;
+  /** Jornadas excluidas por cantidades imposibles (más de UNIDADES_MAX_JORNADA en un día). */
+  excluidas: JornadaExcluida[];
   /** Filtros con los que se calculó `sel`. */
   filtrosCalculados: EstadoFiltros;
   calculando: boolean;
@@ -102,7 +106,9 @@ export function AnalisisProvider({ children }: { children: ReactNode }) {
   );
 
   const filas = useMemo(() => (datosQ.data ? decodificar(datosQ.data) : []), [datosQ.data]);
-  const { base, names } = useMemo(() => buildBase(filas, config.agrupaciones), [filas, config.agrupaciones]);
+  // Errores de registro del WMS (cantidades imposibles) quedan fuera de todo el análisis.
+  const { validas, excluidas } = useMemo(() => separarImposibles(filas), [filas]);
+  const { base, names } = useMemo(() => buildBase(validas, config.agrupaciones), [validas, config.agrupaciones]);
   const dom = useMemo(() => construirDominio(base, names), [base, names]);
   const horas = useMemo(() => horasPorDia(config.horario.days, config.horario.pausa), [config.horario]);
 
@@ -155,6 +161,7 @@ export function AnalisisProvider({ children }: { children: ReactNode }) {
     setFiltros,
     resetFiltros,
     sel,
+    excluidas,
     filtrosCalculados,
     calculando: filtrosCalculados !== filtros,
   };

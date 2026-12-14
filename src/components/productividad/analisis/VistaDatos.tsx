@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import { Check, Loader2, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
 
 import { useAnalisis } from "@/components/productividad/analisis/AnalisisContext";
-import { NUM, Tarjeta } from "@/components/productividad/analisis/comunes";
+import { CopiarTabla, NUM, Tarjeta } from "@/components/productividad/analisis/comunes";
 import { CoberturaProductividad } from "@/components/productividad/CoberturaProductividad";
 import { ImportarExcelProductividadDialog } from "@/components/productividad/ImportarExcelProductividadDialog";
-import { procSort } from "@/lib/productividad/analisis";
-import { cleanName } from "@/lib/productividad/core";
+import { fD, procSort, UNIDADES_MAX_JORNADA } from "@/lib/productividad/analisis";
+import { cleanName, titleCase } from "@/lib/productividad/core";
 import { cn } from "@/lib/utils";
 import { AgrupacionSchema, type Agrupacion } from "@/schemas/productividad/productividad";
 
@@ -18,6 +18,7 @@ import { AgrupacionSchema, type Agrupacion } from "@/schemas/productividad/produ
  */
 
 const MAX_AGRUPACIONES = 20;
+const NF = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const CAMPO =
   "h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground outline-none transition-colors duration-150 ease-out focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-70";
 
@@ -26,6 +27,7 @@ export function VistaDatos() {
     <div className="flex flex-col gap-4">
       <AgruparProcesos />
       <CoberturaProductividad acciones={<ImportarExcelProductividadDialog />} />
+      <JornadasExcluidas />
       <ComoSeCalcula />
     </div>
   );
@@ -295,6 +297,49 @@ function AgruparProcesos() {
         días entran como jornadas dedicadas. Cada fila conserva el proceso original del WMS. Es una configuración común:
         vale para todos los usuarios del tablero.
       </p>
+    </Tarjeta>
+  );
+}
+
+/* ---------------- Cantidades imposibles ---------------- */
+
+/** Jornadas que el análisis deja afuera porque el WMS registró cantidades imposibles. */
+function JornadasExcluidas() {
+  const { excluidas } = useAnalisis();
+  if (excluidas.length === 0) return null;
+  return (
+    <Tarjeta
+      titulo="Jornadas excluidas por cantidades imposibles"
+      hint={`más de ${NF.format(UNIDADES_MAX_JORNADA)} unidades de una persona en un proceso en un día`}
+      acciones={<CopiarTabla tablaId="tExcluidas" />}
+    >
+      <p className="mb-3 text-xs text-muted-foreground">
+        Son errores de registro del WMS: no entran en ningún cálculo del tablero. Los datos guardados no se modifican.
+      </p>
+      <div className="overflow-x-auto">
+        <table id="tExcluidas" className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              <th className="px-3 py-1.5">Fecha</th>
+              <th className="px-3 py-1.5">Operario</th>
+              <th className="px-3 py-1.5">Proceso</th>
+              <th className="px-3 py-1.5 text-right">Unidades</th>
+            </tr>
+          </thead>
+          <tbody>
+            {excluidas.map((e) => (
+              <tr key={e.n + e.d + e.p} className="border-b border-border/60 last:border-0">
+                <td className={cn(NUM, "px-3 py-1.5")}>{fD(e.d)}</td>
+                <td className="px-3 py-1.5">{titleCase(e.n)}</td>
+                <td className="px-3 py-1.5">{e.p}</td>
+                <td className={cn(NUM, "px-3 py-1.5 text-right font-semibold text-rose-600 dark:text-rose-400")} data-raw={e.u}>
+                  {NF.format(e.u)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Tarjeta>
   );
 }
