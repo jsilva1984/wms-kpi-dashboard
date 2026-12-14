@@ -1,5 +1,6 @@
 import {
   MESES,
+  nameKey,
   DOW,
   dateParts,
   type FilaBase,
@@ -70,6 +71,45 @@ export function decodificar(datos: DatosProductividadResponse): FilaCore[] {
     };
   }
   return salida;
+}
+
+/* ---------------- Cantidades imposibles ---------------- */
+
+/**
+ * Tope de unidades de UNA persona en UN proceso en UN día. Por encima, el dato del WMS es un error
+ * de registro (p. ej. Conteo cíclico con 260 millones o Guardado con 2,7 millones en un día) y la
+ * jornada se excluye de todo el análisis. El mayor día real del historial es un INGRESO de ~776.000.
+ * Un tope relativo ("100× la mediana") no sirve: en INGRESO conviven jornadas de 80 unidades con
+ * recepciones legítimas de cientos de miles.
+ */
+export const UNIDADES_MAX_JORNADA = 1_000_000;
+
+export type JornadaExcluida = { n: string; d: string; p: string; u: number };
+
+/**
+ * Separa las filas de jornadas operario · día · proceso cuyas unidades (todas las marcas y
+ * artículos) superan UNIDADES_MAX_JORNADA. Se excluyen todas las filas de esa jornada.
+ */
+export function separarImposibles(
+  filas: readonly FilaCore[],
+  limite: number = UNIDADES_MAX_JORNADA,
+): { validas: FilaCore[]; excluidas: JornadaExcluida[] } {
+  const clave = (f: FilaCore) => nameKey(f.n) + "|" + f.d + "|" + f.p;
+  const total = new Map<string, number>();
+  for (const f of filas) total.set(clave(f), (total.get(clave(f)) ?? 0) + f.u);
+  const malas = new Set([...total].filter(([, u]) => u > limite).map(([k]) => k));
+  if (malas.size === 0) return { validas: [...filas], excluidas: [] };
+  const excluidas = new Map<string, JornadaExcluida>();
+  const validas: FilaCore[] = [];
+  for (const f of filas) {
+    const k = clave(f);
+    if (!malas.has(k)) {
+      validas.push(f);
+      continue;
+    }
+    if (!excluidas.has(k)) excluidas.set(k, { n: f.n, d: f.d, p: f.p, u: total.get(k) ?? 0 });
+  }
+  return { validas, excluidas: [...excluidas.values()].sort((a, b) => b.u - a.u) };
 }
 
 /* ---------------- Dominio de los filtros ---------------- */
