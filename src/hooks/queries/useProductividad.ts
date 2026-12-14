@@ -16,11 +16,16 @@ import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import { EjecucionSchema, IngestaErrorSchema, type Ejecucion } from "@/schemas/ingesta/ingesta";
 import {
   CoberturaResponseSchema,
+  ConfigProductividadResponseSchema,
+  DatosProductividadResponseSchema,
   DIAS_POR_TRAMO,
   EstadoProductividadResponseSchema,
   PRODUCTIVIDAD_API,
   productividadKeys,
   type CoberturaResponse,
+  type ConfigProductividad,
+  type ConfigProductividadResponse,
+  type DatosProductividadResponse,
   type EstadoProductividadResponse,
   type ImportarExcelBody,
   type TramoProductividad,
@@ -378,5 +383,83 @@ export function useImportarExcelProductividad() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: productividadKeys.all });
     },
+  });
+}
+
+/* ---------------- Análisis (Fases 2 y 3) ---------------- */
+
+/** GET de lectura validado con `schema` (errores → ProductividadApiError, como la cobertura). */
+async function fetchLectura<T>(url: string, schema: z.ZodType<T>, signal: AbortSignal): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal, cache: "no-store" });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ProductividadApiError("No se pudo conectar con el servidor.", null, 0);
+  }
+  if (!res.ok) throw await errorDeLectura(res);
+  const json: unknown = await res.json().catch(() => null);
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    throw new ProductividadApiError("La respuesta del servidor no tiene el formato esperado.", null, res.status);
+  }
+  return parsed.data;
+}
+
+/** Los datos solo cambian al actualizar / importar, que invalidan `productividadKeys.all`. */
+const STALE_DATOS = 5 * 60_000;
+
+/**
+ * Todas las filas de productividad de las marcas del usuario (o de la marca del selector), en
+ * formato compacto. El cálculo de las vistas corre en el navegador sobre estos datos.
+ */
+export function useDatosProductividad() {
+  const { marcaSeleccionada: marca } = useMarca();
+  return useQuery<DatosProductividadResponse>({
+    queryKey: productividadKeys.datos(marca),
+    queryFn: ({ signal }) => {
+      const url =
+        marca === "todas"
+          ? PRODUCTIVIDAD_API.datos
+          : `${PRODUCTIVIDAD_API.datos}?${new URLSearchParams({ marca }).toString()}`;
+      return fetchLectura(url, DatosProductividadResponseSchema, signal);
+    },
+    staleTime: STALE_DATOS,
+    retry: reintentar,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Horario y agrupaciones comunes (iguales para todos los usuarios). */
+export function useConfigProductividad() {
+  return useQuery<ConfigProductividadResponse>({
+    queryKey: productividadKeys.config(),
+    queryFn: ({ signal }) => fetchLectura(PRODUCTIVIDAD_API.config, ConfigProductividadResponseSchema, signal),
+    staleTime: STALE_DATOS,
+    retry: reintentar,
+  });
+}
+
+/** PUT de la configuración común (permiso productividad.configurar). */
+export function useGuardarConfigProductividad() {
+  const qc = useQueryClient();
+  return useMutation<ConfigProductividadResponse, Error, ConfigProductividad>({
+    mutationKey: [...productividadKeys.config(), "guardar"],
+    mutationFn: async (config) => {
+      const res = await fetch(PRODUCTIVIDAD_API.config, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+        cache: "no-store",
+      });
+      if (!res.ok) throw await errorDeLectura(res);
+      const json: unknown = await res.json().catch(() => null);
+      const parsed = ConfigProductividadResponseSchema.safeParse(json);
+      if (!parsed.success) {
+        throw new ProductividadApiError("La respuesta del servidor no tiene el formato esperado.", null, res.status);
+      }
+      return parsed.data;
+    },
+    onSuccess: (data) => qc.setQueryData(productividadKeys.config(), data),
   });
 }

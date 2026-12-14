@@ -1,5 +1,5 @@
-import { PaginaProductividadSkeleton } from "@/components/productividad/ProductividadSkeletons";
+import { PaginaTableroProductividadSkeleton } from "@/components/productividad/analisis/TableroSkeletons";
 
 export default function Loading() {
-  return <PaginaProductividadSkeleton />;
+  return <PaginaTableroProductividadSkeleton />;
 }
