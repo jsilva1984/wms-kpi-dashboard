@@ -178,6 +178,11 @@ export const PLANTILLAS_ROL = [
       "despacho.clientes",
       "despacho.propios",
       "despacho.actualizar",
+      "carga_inicial.resumen",
+      "carga_inicial.colecciones",
+      "carga_inicial.datos",
+      "carga_inicial.actualizar",
+      "carga_inicial.eliminar",
     ],
   },
   {
@@ -197,6 +202,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Pendiente de Despacho",
     descripcion: "Clientes y Propios pendientes de despacho: ver y actualizar desde el WMS.",
     permisos: ["despacho.clientes", "despacho.propios", "despacho.actualizar"],
+  },
+  {
+    id: "carga_inicial",
+    nombre: "Status Carga Inicial",
+    descripcion: "Resumen y Colecciones de Carga Inicial y actualizar desde el WMS.",
+    permisos: ["carga_inicial.resumen", "carga_inicial.colecciones", "carga_inicial.actualizar"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

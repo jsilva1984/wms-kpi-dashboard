@@ -18,6 +18,8 @@ export const ENDPOINTS_WMS = [
   // Pendiente de Despacho: Bandeja comercial (Clientes) y Pre despacho (Propios).
   "pallet/find_bandeja_comercial",
   "pallet/find_pre_despacho",
+  // Status Carga Inicial: lista de pedidos (combo "Pedido" de Resumen CI).
+  "carga_inicial/find_all",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 
@@ -28,6 +30,8 @@ export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 export const ENDPOINTS_WMS_CSV = [
   // Pendiente de Despacho: Contenedores (tipo CI, no despachados) → marca de cada contenedor.
   "pallet/find_by_as_csv",
+  // Status Carga Inicial / Remanentes: "CSV Completo" de Resumen CI de un pedido.
+  "carga_inicial/findResumen_byToCSV",
 ] as const;
 export type EndpointWmsCsv = (typeof ENDPOINTS_WMS_CSV)[number];
 

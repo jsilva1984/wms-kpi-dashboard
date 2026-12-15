@@ -7,6 +7,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   produccion: "Producción",
   productividad: "Productividad del CD",
   despacho: "Pendiente de Despacho",
+  carga_inicial: "Status Carga Inicial",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -31,6 +32,11 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "despacho.clientes": "Clientes",
   "despacho.propios": "Propios",
   "despacho.actualizar": "Actualizar desde WMS",
+  "carga_inicial.resumen": "Resumen",
+  "carga_inicial.colecciones": "Colecciones",
+  "carga_inicial.datos": "Carga de datos (plan y artículos)",
+  "carga_inicial.actualizar": "Actualizar desde WMS",
+  "carga_inicial.eliminar": "Borrar pedidos",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -55,4 +61,9 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "despacho.clientes": "Pendiente de Despacho · Clientes",
   "despacho.propios": "Pendiente de Despacho · Propios",
   "despacho.actualizar": "Pendiente de Despacho · Actualizar desde WMS",
+  "carga_inicial.resumen": "Status Carga Inicial · Resumen",
+  "carga_inicial.colecciones": "Status Carga Inicial · Colecciones",
+  "carga_inicial.datos": "Status Carga Inicial · Carga de datos",
+  "carga_inicial.actualizar": "Status Carga Inicial · Actualizar desde WMS",
+  "carga_inicial.eliminar": "Status Carga Inicial · Borrar pedidos",
 };

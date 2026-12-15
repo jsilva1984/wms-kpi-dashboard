@@ -59,6 +59,12 @@ const MODULO_ESTILO: Record<
   Modulo,
   { texto: string; fondo: string; barra: string; accent: string }
 > = {
+  carga_inicial: {
+    texto: "text-orange-700 dark:text-orange-300",
+    fondo: "bg-orange-500/10",
+    barra: "bg-orange-500",
+    accent: "accent-orange-500",
+  },
   despacho: {
     texto: "text-sky-700 dark:text-sky-300",
     fondo: "bg-sky-500/10",

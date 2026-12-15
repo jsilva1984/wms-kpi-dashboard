@@ -1,9 +1,9 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { useMarca } from "@/components/auth/MarcaProvider";
-import { datosModuloKey, IngestaApiError } from "@/hooks/queries/useIngesta";
+import { useActualizarSimple } from "@/hooks/queries/useActualizarSimple";
 import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import {
@@ -13,17 +13,9 @@ import {
   type OrigenDespacho,
   type PendientesDespachoResponse,
 } from "@/schemas/despacho/despacho";
-import {
-  EjecucionSchema,
-  IngestaErrorSchema,
-  ingestaKeys,
-  type Ejecucion,
-} from "@/schemas/ingesta/ingesta";
 
 /** La foto solo cambia al "Actualizar", que invalida `datosModuloKey("despacho")`. */
 const STALE_DATOS = 5 * 60_000;
-
-const actualizarMutationKey = ["ingesta", "despacho", "actualizar"] as const;
 
 const NOMBRE_ORIGEN: Record<OrigenDespacho, string> = {
   clientes: "Pendiente de Despacho · Clientes",
@@ -122,65 +114,11 @@ export function usePendientesDespacho(origen: OrigenDespacho) {
 
 /* ---------------- Actualizar desde el WMS ---------------- */
 
-async function errorDeIngesta(res: Response): Promise<IngestaApiError> {
-  const json: unknown = await res.json().catch(() => null);
-  const parsed = IngestaErrorSchema.safeParse(json);
-  if (parsed.success) {
-    return new IngestaApiError(
-      parsed.data.mensaje,
-      parsed.data.error,
-      res.status,
-      parsed.data.reintentarEnSeg
-    );
-  }
-  return new IngestaApiError(`El servidor respondió ${res.status}.`, null, res.status);
-}
-
-async function postActualizar(): Promise<Ejecucion> {
-  let res: Response;
-  try {
-    res = await fetch(DESPACHO_API.actualizar, { method: "POST", cache: "no-store" });
-  } catch {
-    throw new IngestaApiError("No se pudo conectar con el servidor.", null, 0);
-  }
-  if (!res.ok) throw await errorDeIngesta(res);
-  const json: unknown = await res.json().catch(() => null);
-  const parsed = EjecucionSchema.safeParse(json);
-  if (!parsed.success) {
-    throw new IngestaApiError(
-      "La respuesta del servidor no tiene el formato esperado.",
-      null,
-      res.status
-    );
-  }
-  if (parsed.data.estado === "error") {
-    throw new IngestaApiError(
-      parsed.data.error ?? "La actualización terminó con error.",
-      null,
-      res.status
-    );
-  }
-  return parsed.data;
-}
-
 /**
  * Lee del WMS Bandeja comercial + Pre despacho + marca de los contenedores y reemplaza la foto
  * (POST largo, ≈ 1 a 1,5 min). La mutationKey cuelga de ["ingesta","despacho"], así
  * `useEstadoIngesta("despacho")` hace polling mientras corre.
  */
 export function useActualizarDespacho() {
-  const qc = useQueryClient();
-  return useMutation<Ejecucion, IngestaApiError, void>({
-    mutationKey: actualizarMutationKey,
-    mutationFn: () => postActualizar(),
-    onMutate: () => {
-      setTimeout(() => {
-        void qc.invalidateQueries({ queryKey: ingestaKeys.estado("despacho") });
-      }, 500);
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ingestaKeys.estado("despacho") });
-      void qc.invalidateQueries({ queryKey: datosModuloKey("despacho") });
-    },
-  });
+  return useActualizarSimple("despacho", DESPACHO_API.actualizar);
 }
