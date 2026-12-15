@@ -45,6 +45,8 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "remanentes.eliminar": "Borrar archivos",
   "remanentes.ocultar": "Ocultar archivos",
   "remanentes.avance": "Avance Plan",
+  "remanentes.seguimiento": "Seguimiento",
+  "remanentes.seguimiento_importar": "Seguimiento: importar Excel y asociar locales",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -81,4 +83,6 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "remanentes.eliminar": "Status Remanentes · Borrar archivos",
   "remanentes.ocultar": "Status Remanentes · Ocultar archivos",
   "remanentes.avance": "Status Remanentes · Avance Plan",
+  "remanentes.seguimiento": "Status Remanentes · Seguimiento",
+  "remanentes.seguimiento_importar": "Status Remanentes · Seguimiento: importar Excel y asociar locales",
 };
