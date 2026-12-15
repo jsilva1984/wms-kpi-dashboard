@@ -42,7 +42,7 @@ const LOTES_EN_PARALELO = 2;
  * Módulos que se leen de las grillas de pedidos con `ingesta_iniciar(modulo)`.
  * Producción (F6) tiene su propio flujo por rango: src/lib/produccion/ingesta.ts.
  */
-export type ModuloPedidos = Exclude<ModuloIngesta, "produccion" | "productividad">;
+export type ModuloPedidos = Exclude<ModuloIngesta, "produccion" | "productividad" | "despacho">;
 
 /** Endpoint y filtros de cada tabla. */
 const FUENTE_DE_TABLA: Record<
@@ -258,12 +258,16 @@ function enLotes<T>(lista: readonly T[], tamano: number): T[][] {
   return salida;
 }
 
-/** Carga una tabla en staging de a FILAS_POR_LOTE: hasta LOTES_EN_PARALELO lotes a la vez. */
+/**
+ * Carga una tabla en staging de a FILAS_POR_LOTE: hasta LOTES_EN_PARALELO lotes a la vez.
+ * `rpcLote`: la RPC de carga (Pendiente de Despacho usa la suya, `despacho_cargar_lote`).
+ */
 export async function cargarTabla(
   supabase: SupabaseClient,
   id: string,
   tabla: TablaIngesta,
   filas: readonly object[],
+  rpcLote = "ingesta_cargar_lote",
 ): Promise<void> {
   const lotes = enLotes(filas, FILAS_POR_LOTE);
   let siguiente = 0;
@@ -274,7 +278,7 @@ export async function cargarTabla(
     while (!fallo && siguiente < lotes.length) {
       const lote = lotes[siguiente++];
       try {
-        await rpc(supabase, "ingesta_cargar_lote", { p_id: id, p_tabla: tabla, p_filas: lote });
+        await rpc(supabase, rpcLote, { p_id: id, p_tabla: tabla, p_filas: lote });
       } catch (err) {
         fallo = true;
         throw err;
@@ -404,6 +408,8 @@ export async function correrEjecucion(
   iniciar: { rpc: string; args: Record<string, unknown> },
   /** Devuelve las filas esperadas por tabla (`{ [tabla]: n }`) para `ingesta_confirmar`. */
   trabajo: (id: string) => Promise<Record<string, number>>,
+  /** RPC de confirmación (Pendiente de Despacho usa `despacho_confirmar`). */
+  rpcConfirmar = "ingesta_confirmar",
 ): Promise<Ejecucion> {
   // 1. Iniciar (bloqueo por módulo y, si corresponde, mínimo entre lecturas).
   let id: string;
@@ -420,7 +426,7 @@ export async function correrEjecucion(
     const esperadas = await trabajo(id);
 
     // 3. Confirmar: swap atómico staging → tabla vigente.
-    await rpc(supabase, "ingesta_confirmar", { p_id: id, p_esperadas: esperadas });
+    await rpc(supabase, rpcConfirmar, { p_id: id, p_esperadas: esperadas });
     confirmado = true;
 
     // 4. Ejecución final.

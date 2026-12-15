@@ -175,6 +175,9 @@ export const PLANTILLAS_ROL = [
       "productividad.ver",
       "productividad.actualizar",
       "productividad.configurar",
+      "despacho.clientes",
+      "despacho.propios",
+      "despacho.actualizar",
     ],
   },
   {
@@ -188,6 +191,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Productividad del CD",
     descripcion: "Tablero de productividad del CD: ver y actualizar.",
     permisos: ["productividad.ver", "productividad.actualizar"],
+  },
+  {
+    id: "despacho",
+    nombre: "Pendiente de Despacho",
+    descripcion: "Clientes y Propios pendientes de despacho: ver y actualizar desde el WMS.",
+    permisos: ["despacho.clientes", "despacho.propios", "despacho.actualizar"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

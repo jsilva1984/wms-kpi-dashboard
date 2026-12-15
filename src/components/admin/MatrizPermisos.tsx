@@ -59,6 +59,12 @@ const MODULO_ESTILO: Record<
   Modulo,
   { texto: string; fondo: string; barra: string; accent: string }
 > = {
+  despacho: {
+    texto: "text-sky-700 dark:text-sky-300",
+    fondo: "bg-sky-500/10",
+    barra: "bg-sky-500",
+    accent: "accent-sky-500",
+  },
   productividad: {
     texto: "text-cyan-700 dark:text-cyan-300",
     fondo: "bg-cyan-500/10",
