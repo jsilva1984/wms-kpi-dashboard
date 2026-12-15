@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   PackageOpen,
   PackageSearch,
+  Recycle,
   ShoppingCart,
   Store,
   Tags,
@@ -165,6 +166,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: FilePenLine,
         accent: "amber",
         permiso: "carga_inicial.datos",
+      },
+    ],
+  },
+  {
+    id: "remanentes",
+    title: "Status Remanentes",
+    items: [
+      {
+        href: "/remanentes/resumen",
+        label: "Resumen",
+        icon: Recycle,
+        // El tema del módulo es teal; emerald es la variante de NavAccent más cercana.
+        accent: "emerald",
+        permiso: "remanentes.resumen",
+      },
+      {
+        href: "/remanentes/datos",
+        label: "Carga Datos",
+        icon: FilePenLine,
+        accent: "emerald",
+        permiso: "remanentes.datos",
       },
     ],
   },

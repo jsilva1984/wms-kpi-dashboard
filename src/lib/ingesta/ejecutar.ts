@@ -42,7 +42,7 @@ const LOTES_EN_PARALELO = 2;
  * Módulos que se leen de las grillas de pedidos con `ingesta_iniciar(modulo)`.
  * Producción (F6) tiene su propio flujo por rango: src/lib/produccion/ingesta.ts.
  */
-export type ModuloPedidos = Exclude<ModuloIngesta, "produccion" | "productividad" | "despacho" | "carga_inicial">;
+export type ModuloPedidos = Exclude<ModuloIngesta, "produccion" | "productividad" | "despacho" | "carga_inicial" | "remanentes">;
 
 /** Endpoint y filtros de cada tabla. */
 const FUENTE_DE_TABLA: Record<
