@@ -15,6 +15,7 @@ import {
   ShoppingCart,
   Store,
   Tags,
+  TrendingUp,
   Truck,
   Users,
   type LucideIcon,
@@ -161,6 +162,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permiso: "carga_inicial.colecciones",
       },
       {
+        href: "/carga-inicial/avance",
+        label: "Avance Plan",
+        icon: TrendingUp,
+        accent: "amber",
+        permiso: "carga_inicial.avance",
+      },
+      {
         href: "/carga-inicial/datos",
         label: "Carga Datos",
         icon: FilePenLine,
@@ -180,6 +188,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         // El tema del módulo es teal; emerald es la variante de NavAccent más cercana.
         accent: "emerald",
         permiso: "remanentes.resumen",
+      },
+      {
+        href: "/remanentes/avance",
+        label: "Avance Plan",
+        icon: TrendingUp,
+        accent: "emerald",
+        permiso: "remanentes.avance",
       },
       {
         href: "/remanentes/datos",

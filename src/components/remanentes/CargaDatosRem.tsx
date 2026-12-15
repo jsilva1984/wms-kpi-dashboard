@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Aviso, BOTON_PRIMARIO, BOTON_SECUNDARIO, Confirmacion, INPUT_CLASS } from "@/components/admin/primitivas";
+import { FeriadosEditor } from "@/components/avance/FeriadosEditor";
 import { Bloque, Campo, DatoPlan } from "@/components/carga-inicial/CargaDatosCI";
 import { entero, fechaCorta, fmtNumeroPlan, NUM } from "@/components/carga-inicial/comunes";
 import { ErrorCarga } from "@/components/noecom/Estados";
@@ -66,6 +67,7 @@ export function CargaDatosRem() {
           titulo="No se pudo cargar el plan"
         />
       )}
+      <FeriadosEditor />
     </div>
   );
 }

@@ -44,11 +44,13 @@ export const PERMISOS = [
   "carga_inicial.datos",
   "carga_inicial.actualizar",
   "carga_inicial.eliminar",
+  "carga_inicial.avance",
   "remanentes.resumen",
   "remanentes.datos",
   "remanentes.actualizar",
   "remanentes.eliminar",
   "remanentes.ocultar",
+  "remanentes.avance",
 ] as const;
 export const PermisoSchema = z.enum(PERMISOS);
 export type Permiso = z.infer<typeof PermisoSchema>;

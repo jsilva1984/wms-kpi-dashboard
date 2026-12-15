@@ -38,11 +38,13 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "carga_inicial.datos": "Carga de datos (plan y artículos)",
   "carga_inicial.actualizar": "Actualizar desde WMS",
   "carga_inicial.eliminar": "Borrar pedidos",
+  "carga_inicial.avance": "Avance Plan",
   "remanentes.resumen": "Resumen",
   "remanentes.datos": "Carga de datos (plan y archivos manuales)",
   "remanentes.actualizar": "Actualizar desde WMS",
   "remanentes.eliminar": "Borrar archivos",
   "remanentes.ocultar": "Ocultar archivos",
+  "remanentes.avance": "Avance Plan",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -72,9 +74,11 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "carga_inicial.datos": "Status Carga Inicial · Carga de datos",
   "carga_inicial.actualizar": "Status Carga Inicial · Actualizar desde WMS",
   "carga_inicial.eliminar": "Status Carga Inicial · Borrar pedidos",
+  "carga_inicial.avance": "Status Carga Inicial · Avance Plan",
   "remanentes.resumen": "Status Remanentes · Resumen",
   "remanentes.datos": "Status Remanentes · Carga de datos",
   "remanentes.actualizar": "Status Remanentes · Actualizar desde WMS",
   "remanentes.eliminar": "Status Remanentes · Borrar archivos",
   "remanentes.ocultar": "Status Remanentes · Ocultar archivos",
+  "remanentes.avance": "Status Remanentes · Avance Plan",
 };

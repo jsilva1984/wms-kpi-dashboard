@@ -5,6 +5,7 @@ import { z } from "zod";
 import { useMarca } from "@/components/auth/MarcaProvider";
 import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
+import { avanceKeys } from "@/schemas/avance/avance";
 import {
   AgregarManualesResponseSchema,
   BorrarPedidoRemResponseSchema,
@@ -260,6 +261,8 @@ export function useGuardarPlanRem() {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: remanentesKeys.plan() });
+      // Avance Plan depende del plan (fechas, proceso inicial y target).
+      void qc.invalidateQueries({ queryKey: avanceKeys.remanentes() });
     },
   });
 }

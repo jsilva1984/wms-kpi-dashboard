@@ -5,6 +5,7 @@ import { z } from "zod";
 import { useMarca } from "@/components/auth/MarcaProvider";
 import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
+import { avanceKeys } from "@/schemas/avance/avance";
 import {
   AgregarArticulosResponseSchema,
   ArticulosMasterResponseSchema,
@@ -178,6 +179,8 @@ export function useGuardarPlanCI() {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: cargaInicialKeys.plan() });
+      // Avance Plan depende del plan y de la temporada.
+      void qc.invalidateQueries({ queryKey: avanceKeys.carga_inicial() });
     },
   });
 }
@@ -197,6 +200,8 @@ export function useGuardarTemporadaCI() {
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: cargaInicialKeys.plan() });
+      // Avance Plan depende del plan y de la temporada.
+      void qc.invalidateQueries({ queryKey: avanceKeys.carga_inicial() });
     },
   });
 }

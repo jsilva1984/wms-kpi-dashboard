@@ -21,6 +21,7 @@ import {
   BOTON_SECUNDARIO,
   INPUT_CLASS,
 } from "@/components/admin/primitivas";
+import { FeriadosEditor } from "@/components/avance/FeriadosEditor";
 import { CargaDatosCISkeleton } from "@/components/carga-inicial/CargaInicialSkeletons";
 import { entero, fechaCorta, fmtNumeroPlan, NUM } from "@/components/carga-inicial/comunes";
 import { ErrorCarga } from "@/components/noecom/Estados";
@@ -171,6 +172,7 @@ export function CargaDatosCI() {
           titulo="No se pudieron cargar los artículos master"
         />
       )}
+      <FeriadosEditor />
     </div>
   );
 }
