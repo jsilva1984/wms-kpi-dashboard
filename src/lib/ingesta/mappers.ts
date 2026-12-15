@@ -192,7 +192,7 @@ export function aFilaPedidoEcom(f: WmsFilaCruda): FilaPedidoEcom {
  */
 export type TablaPedidos = Exclude<
   TablaIngesta,
-  "productividad" | "productividad_cd" | "despacho_clientes" | "despacho_propios"
+  "productividad" | "productividad_cd" | "despacho_clientes" | "despacho_propios" | "carga_inicial"
 >;
 
 /** Tipo de fila de cada tabla. */

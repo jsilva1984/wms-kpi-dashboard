@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { FilaCargaInicialSchema } from "@/schemas/carga-inicial/carga-inicial";
 import { FilaDespachoClienteSchema, FilaDespachoPropioSchema } from "@/schemas/despacho/despacho";
 import { FilaProductividadCdSchema } from "@/schemas/productividad/base";
 import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
@@ -21,7 +22,7 @@ import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
 /* ---------------- Módulos y tablas ---------------- */
 
-export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho"] as const;
+export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial"] as const;
 export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
 export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
 
@@ -34,6 +35,7 @@ export const TABLAS_INGESTA = [
   "productividad_cd",
   "despacho_clientes",
   "despacho_propios",
+  "carga_inicial",
 ] as const;
 export const TablaIngestaSchema = z.enum(TABLAS_INGESTA);
 export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
@@ -48,6 +50,8 @@ export const TABLAS_DE_MODULO = {
   productividad: ["productividad_cd"],
   /** Pendiente de Despacho: foto completa de las dos tablas (src/lib/despacho/). */
   despacho: ["despacho_clientes", "despacho_propios"],
+  /** Status Carga Inicial: reemplazo por pedido (src/lib/carga-inicial/). */
+  carga_inicial: ["carga_inicial"],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
 /**
@@ -167,6 +171,7 @@ export const FILA_SCHEMA_DE_TABLA = {
   productividad_cd: FilaProductividadCdSchema,
   despacho_clientes: FilaDespachoClienteSchema,
   despacho_propios: FilaDespachoPropioSchema,
+  carga_inicial: FilaCargaInicialSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Derivados (F3): columnas calculadas en TS al ingerir / recalcular ---------------- */
@@ -217,6 +222,7 @@ export const FILA_CARGA_SCHEMA_DE_TABLA = {
   productividad_cd: FilaProductividadCdSchema,
   despacho_clientes: FilaDespachoClienteSchema,
   despacho_propios: FilaDespachoPropioSchema,
+  carga_inicial: FilaCargaInicialSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Ejecuciones ---------------- */

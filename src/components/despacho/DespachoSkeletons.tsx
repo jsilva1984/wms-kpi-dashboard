@@ -3,6 +3,7 @@
  * Sin "use client": se usan en `loading.tsx` y como fallback de `<Suspense>`.
  */
 
+import { BarraActualizarSkeleton } from "@/components/ingesta/BarraActualizarSkeleton";
 import {
   FiltrosSkeleton,
   KpisSkeleton,
@@ -10,21 +11,8 @@ import {
   TituloSkeleton,
 } from "@/components/noecom/NoEcomSkeletons";
 
-/** Barra "Actualizar desde WMS" (misma caja que la real). */
-export function BarraDespachoSkeleton() {
-  return (
-    <div
-      aria-hidden
-      className="flex min-h-16 flex-col gap-3 rounded-xl border border-border/70 border-t-2 border-t-blue-500 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-muted" />
-        <span className="h-4 w-64 max-w-[60vw] animate-pulse rounded bg-muted" />
-      </div>
-      <span className="h-9 w-48 animate-pulse rounded-lg bg-blue-500/20" />
-    </div>
-  );
-}
+/** Barra "Actualizar desde WMS" (misma caja que la real; la genérica de un solo botón). */
+export const BarraDespachoSkeleton = BarraActualizarSkeleton;
 
 /** Solo la tabla por cliente (subtotal arriba + filas). */
 export function TablaDespachoSkeleton({ columnas = 4 }: { columnas?: number }) {
