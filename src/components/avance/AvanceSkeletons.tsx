@@ -61,7 +61,7 @@ export function AvancePlanSkeleton({ conArchivos = false }: { conArchivos?: bool
   );
 }
 
-/** Bloque Feriados de Carga Datos: formulario + lista. */
+/** Bloque Feriados de Maestros: formulario + lista. */
 export function FeriadosSkeleton() {
   return (
     <div

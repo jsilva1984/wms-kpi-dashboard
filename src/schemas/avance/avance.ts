@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 /**
- * CONTRATO — Avance Plan de Status Carga Inicial y Status Remanentes, y feriados.
+ * CONTRATO — Avance Plan de Status Carga Inicial y Status Remanentes, y feriados (maestro: los edita
+ * solo un admin desde Administración › Maestros).
  *
  * Réplica de /api/{carga-inicial,remanentes}/avance del Panel Logístico (doc §4.4 y §5.4):
  *   paraProcesar       = totalAProcesar − procesoInicial

@@ -332,7 +332,7 @@ function DetallePlan({
       </table>
       <ol className="flex flex-col gap-1 border-t border-border/70 px-5 py-3 text-xs text-muted-foreground">
         <li>
-          <Sup>1</Sup> Días hábiles: lunes a viernes, sin feriados (se cargan en Carga Datos).
+          <Sup>1</Sup> Días hábiles: lunes a viernes, sin feriados (los carga un administrador en Administración › Maestros).
         </li>
         <li>
           <Sup>2</Sup> Producción actual: promedio por día hábil transcurrido del plan.

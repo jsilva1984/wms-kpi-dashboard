@@ -14,7 +14,7 @@ export default function MaestrosPage() {
     <div className="flex flex-col gap-6">
       <EncabezadoAdmin
         titulo="Maestros"
-        descripcion="Clientes, grupos de despacho, pedidos REMA manuales y asignaciones que usan las reglas de Status No Ecom."
+        descripcion="Clientes, grupos de despacho, pedidos REMA manuales y asignaciones de Status No Ecom, y los feriados que usa Avance Plan."
       />
       <Suspense fallback={<MaestrosSkeleton />}>
         <RequierePermiso soloAdmin titulo="Maestros">

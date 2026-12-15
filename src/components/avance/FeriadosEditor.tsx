@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
 import { AgregarFeriadoBodySchema, type Feriado, type FeriadosResponse } from "@/schemas/avance/avance";
 
 /**
- * Bloque "Feriados" de Carga Datos (Carga Inicial y Remanentes comparten la misma lista).
- * La edición la habilita `puedeEditar` de la respuesta.
+ * Bloque "Feriados" de Administración › Maestros (los usa Avance Plan de Carga Inicial y Remanentes).
+ * La edición la habilita `puedeEditar` de la respuesta (solo admin).
  */
 export function FeriadosEditor() {
   const { data, isPending, error, refetch, isFetching } = useFeriados();

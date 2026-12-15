@@ -3,7 +3,6 @@
  * Sin "use client": se usan en `loading.tsx` y como fallback de `<Suspense>`.
  */
 
-import { FeriadosSkeleton } from "@/components/avance/AvanceSkeletons";
 import {
   FiltrosSkeleton,
   KpisSkeleton,
@@ -92,7 +91,6 @@ export function CargaDatosCISkeleton() {
       <BloqueSkeleton borde="border-t-blue-500" campos={4} />
       <BloqueSkeleton borde="border-t-violet-500" campos={1} />
       <BloqueSkeleton borde="border-t-amber-500" campos={2} />
-      <FeriadosSkeleton />
     </div>
   );
 }
