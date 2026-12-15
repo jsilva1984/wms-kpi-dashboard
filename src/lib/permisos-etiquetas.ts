@@ -8,6 +8,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   productividad: "Productividad del CD",
   despacho: "Pendiente de Despacho",
   carga_inicial: "Status Carga Inicial",
+  remanentes: "Status Remanentes",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -37,6 +38,11 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "carga_inicial.datos": "Carga de datos (plan y artículos)",
   "carga_inicial.actualizar": "Actualizar desde WMS",
   "carga_inicial.eliminar": "Borrar pedidos",
+  "remanentes.resumen": "Resumen",
+  "remanentes.datos": "Carga de datos (plan y archivos manuales)",
+  "remanentes.actualizar": "Actualizar desde WMS",
+  "remanentes.eliminar": "Borrar archivos",
+  "remanentes.ocultar": "Ocultar archivos",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -66,4 +72,9 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "carga_inicial.datos": "Status Carga Inicial · Carga de datos",
   "carga_inicial.actualizar": "Status Carga Inicial · Actualizar desde WMS",
   "carga_inicial.eliminar": "Status Carga Inicial · Borrar pedidos",
+  "remanentes.resumen": "Status Remanentes · Resumen",
+  "remanentes.datos": "Status Remanentes · Carga de datos",
+  "remanentes.actualizar": "Status Remanentes · Actualizar desde WMS",
+  "remanentes.eliminar": "Status Remanentes · Borrar archivos",
+  "remanentes.ocultar": "Status Remanentes · Ocultar archivos",
 };

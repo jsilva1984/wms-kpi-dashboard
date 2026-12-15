@@ -10,6 +10,7 @@ import {
   Gauge,
   PackageCheck,
   PackageOpen,
+  Recycle,
 } from "lucide-react";
 import { useMarca } from "@/components/auth/MarcaProvider";
 import { colorDeMarca } from "@/components/auth/marca-color";
@@ -40,6 +41,11 @@ const TEMAS: Record<Tema, { icon: LucideIcon; iconBox: string; borde: string }> 
     icon: Gauge,
     iconBox: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400",
     borde: "border-t-cyan-500",
+  },
+  remanentes: {
+    icon: Recycle,
+    iconBox: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+    borde: "border-t-teal-500",
   },
   carga_inicial: {
     icon: PackageOpen,

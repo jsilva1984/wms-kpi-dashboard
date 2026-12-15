@@ -53,7 +53,8 @@ const ETIQUETA_TEMPORADA: Record<TemporadaPlan, string> = {
 
 /* ---------------- Bloque (tarjeta) ---------------- */
 
-function Bloque({
+/** Tarjeta de Carga Datos (también la usa Status Remanentes). */
+export function Bloque({
   titulo,
   descripcion,
   icono: Icono,
@@ -103,7 +104,7 @@ function Bloque({
   );
 }
 
-function Campo({
+export function Campo({
   etiqueta,
   error,
   children,
@@ -437,7 +438,7 @@ function PlanEditor({ datos }: { datos: PlanCIResponse }) {
   );
 }
 
-function DatoPlan({ etiqueta, valor, clase }: { etiqueta: string; valor: string; clase: string }) {
+export function DatoPlan({ etiqueta, valor, clase }: { etiqueta: string; valor: string; clase: string }) {
   return (
     <div className="rounded-lg border border-border/70 bg-muted/20 px-4 py-3">
       <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{etiqueta}</dt>

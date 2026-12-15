@@ -75,6 +75,7 @@ const MS_AVISO_EXITO = 8_000;
 const REGISTROS_SELLER: Partial<Record<ModuloIngesta, string>> = {
   despacho: "contenedores",
   carga_inicial: "pedidos",
+  remanentes: "pedidos",
 };
 
 const CAJA =

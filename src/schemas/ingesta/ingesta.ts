@@ -22,7 +22,7 @@ import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
 /* ---------------- Módulos y tablas ---------------- */
 
-export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial"] as const;
+export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial", "remanentes"] as const;
 export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
 export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
 
@@ -36,6 +36,7 @@ export const TABLAS_INGESTA = [
   "despacho_clientes",
   "despacho_propios",
   "carga_inicial",
+  "remanentes",
 ] as const;
 export const TablaIngestaSchema = z.enum(TABLAS_INGESTA);
 export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
@@ -52,6 +53,8 @@ export const TABLAS_DE_MODULO = {
   despacho: ["despacho_clientes", "despacho_propios"],
   /** Status Carga Inicial: reemplazo por pedido (src/lib/carga-inicial/). */
   carga_inicial: ["carga_inicial"],
+  /** Status Remanentes: reemplazo por pedido (src/lib/remanentes/). */
+  remanentes: ["remanentes"],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
 /**
@@ -172,6 +175,7 @@ export const FILA_SCHEMA_DE_TABLA = {
   despacho_clientes: FilaDespachoClienteSchema,
   despacho_propios: FilaDespachoPropioSchema,
   carga_inicial: FilaCargaInicialSchema,
+  remanentes: FilaCargaInicialSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Derivados (F3): columnas calculadas en TS al ingerir / recalcular ---------------- */
@@ -223,6 +227,7 @@ export const FILA_CARGA_SCHEMA_DE_TABLA = {
   despacho_clientes: FilaDespachoClienteSchema,
   despacho_propios: FilaDespachoPropioSchema,
   carga_inicial: FilaCargaInicialSchema,
+  remanentes: FilaCargaInicialSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Ejecuciones ---------------- */

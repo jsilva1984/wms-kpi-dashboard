@@ -183,6 +183,11 @@ export const PLANTILLAS_ROL = [
       "carga_inicial.datos",
       "carga_inicial.actualizar",
       "carga_inicial.eliminar",
+      "remanentes.resumen",
+      "remanentes.datos",
+      "remanentes.actualizar",
+      "remanentes.eliminar",
+      "remanentes.ocultar",
     ],
   },
   {
@@ -208,6 +213,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Status Carga Inicial",
     descripcion: "Resumen y Colecciones de Carga Inicial y actualizar desde el WMS.",
     permisos: ["carga_inicial.resumen", "carga_inicial.colecciones", "carga_inicial.actualizar"],
+  },
+  {
+    id: "remanentes",
+    nombre: "Status Remanentes",
+    descripcion: "Resumen de Remanentes y actualizar desde el WMS.",
+    permisos: ["remanentes.resumen", "remanentes.actualizar"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;
