@@ -1,5 +1,6 @@
 "use client";
 
+import { FeriadosEditor } from "@/components/avance/FeriadosEditor";
 import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
@@ -256,6 +257,8 @@ export function MaestrosAdmin() {
           />
         </div>
       )}
+
+      <FeriadosEditor />
 
       <Dialogo
         abierto={confirmarRecalculo}

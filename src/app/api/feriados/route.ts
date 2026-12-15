@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { connection } from "next/server";
 import { z } from "zod";
 
-import { puede } from "@/lib/auth/permisos";
 import { conSesion } from "@/lib/auth/sesion";
 import { responder, responderErrorRpc } from "@/lib/carga-inicial/rutas";
 import { responderValidadoEn } from "@/lib/datos/http";
@@ -11,7 +10,8 @@ import { leerCuerpo } from "@/lib/productividad/rutas";
 import type { Sesion } from "@/schemas/auth/permisos";
 import { AgregarFeriadoBodySchema, FeriadosResponseSchema } from "@/schemas/avance/avance";
 
-const puedeEditar = (s: Sesion) => puede(s, "carga_inicial.datos") || puede(s, "remanentes.datos");
+/** Los feriados son un maestro: los edita solo un admin. */
+const puedeEditar = (s: Sesion) => s.esAdmin;
 const puedeVer = (s: Sesion) =>
   s.esAdmin || s.permisos.some((p) => p.permiso.startsWith("carga_inicial.") || p.permiso.startsWith("remanentes."));
 
@@ -33,7 +33,7 @@ export const GET = conSesion(async (_req, { sesion, supabase }) => {
   }
 });
 
-/** POST `AgregarFeriadoBody` → `FeriadosResponse` (carga_inicial.datos o remanentes.datos). */
+/** POST `AgregarFeriadoBody` → `FeriadosResponse` (solo admin). */
 export const POST = conSesion(async (req, { sesion, supabase }) => {
   await connection();
   if (!puedeEditar(sesion)) return responder("SIN_PERMISO", "No tenés permiso para editar feriados.", 403);
