@@ -51,6 +51,8 @@ export const PERMISOS = [
   "remanentes.eliminar",
   "remanentes.ocultar",
   "remanentes.avance",
+  "remanentes.seguimiento",
+  "remanentes.seguimiento_importar",
 ] as const;
 export const PermisoSchema = z.enum(PERMISOS);
 export type Permiso = z.infer<typeof PermisoSchema>;

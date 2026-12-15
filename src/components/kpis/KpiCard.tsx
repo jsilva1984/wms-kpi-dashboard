@@ -3,7 +3,8 @@
 import { ArrowDownRight, ArrowUpRight, Minus, LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type KpiStatus = "optimal" | "warning" | "critical" | "neutral";
+/** `trend` (violeta #8B5CF6): tendencias / estados intermedios, sin connotación de alerta. */
+export type KpiStatus = "optimal" | "warning" | "critical" | "neutral" | "trend";
 
 interface KpiCardProps {
   title: string;
@@ -45,6 +46,12 @@ const statusConfig: Record<
     badge: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
     bar: "bg-blue-500",
     iconBg: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+  },
+  trend: {
+    borderTop: "border-t-violet-500",
+    badge: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+    bar: "bg-violet-500",
+    iconBg: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
   },
 };
 

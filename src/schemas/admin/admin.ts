@@ -190,6 +190,8 @@ export const PLANTILLAS_ROL = [
       "remanentes.eliminar",
       "remanentes.ocultar",
       "remanentes.avance",
+      "remanentes.seguimiento",
+      "remanentes.seguimiento_importar",
     ],
   },
   {
@@ -220,7 +222,7 @@ export const PLANTILLAS_ROL = [
     id: "remanentes",
     nombre: "Status Remanentes",
     descripcion: "Resumen de Remanentes y actualizar desde el WMS.",
-    permisos: ["remanentes.resumen", "remanentes.avance", "remanentes.actualizar"],
+    permisos: ["remanentes.resumen", "remanentes.avance", "remanentes.seguimiento", "remanentes.actualizar"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

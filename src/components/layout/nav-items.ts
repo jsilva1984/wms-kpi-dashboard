@@ -12,6 +12,7 @@ import {
   PackageOpen,
   PackageSearch,
   Recycle,
+  Route,
   ShoppingCart,
   Store,
   Tags,
@@ -195,6 +196,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: TrendingUp,
         accent: "emerald",
         permiso: "remanentes.avance",
+      },
+      {
+        href: "/remanentes/seguimiento",
+        label: "Seguimiento",
+        icon: Route,
+        accent: "emerald",
+        permiso: "remanentes.seguimiento",
       },
       {
         href: "/remanentes/datos",

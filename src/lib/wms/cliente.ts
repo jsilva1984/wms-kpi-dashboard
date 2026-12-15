@@ -20,6 +20,8 @@ export const ENDPOINTS_WMS = [
   "pallet/find_pre_despacho",
   // Status Carga Inicial: lista de pedidos (combo "Pedido" de Resumen CI).
   "carga_inicial/find_all",
+  // Seguimiento de Remanentes: despachos (guía) de un contenedor.
+  "despacho/find_by_cab",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 
