@@ -15,8 +15,21 @@ export const ENDPOINTS_WMS = [
   // F6 Producción: Indicadores > Productividad y lista de marcas del WMS.
   "indicadores/find_by_productividad",
   "producto/distinct_marca",
+  // Pendiente de Despacho: Bandeja comercial (Clientes) y Pre despacho (Propios).
+  "pallet/find_bandeja_comercial",
+  "pallet/find_pre_despacho",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
+
+/**
+ * Exportaciones CSV que el WMS solo sirve por POST de formulario (son lecturas: el botón
+ * "CSV Completo" de la pantalla hace un submit). Cualquier otro no compila.
+ */
+export const ENDPOINTS_WMS_CSV = [
+  // Pendiente de Despacho: Contenedores (tipo CI, no despachados) → marca de cada contenedor.
+  "pallet/find_by_as_csv",
+] as const;
+export type EndpointWmsCsv = (typeof ENDPOINTS_WMS_CSV)[number];
 
 export type CodigoWmsError = "FALTA_CONFIG_WMS" | "WMS_LOGIN" | "WMS_ERROR" | "SIN_DATOS";
 
@@ -33,6 +46,8 @@ export class WmsError extends Error {
 export interface SesionWms {
   /** GET JSON de un endpoint permitido, con la cookie de sesión y reintentos. */
   getJson(endpoint: EndpointWms, params: URLSearchParams): Promise<unknown>;
+  /** POST de formulario a una exportación CSV permitida; devuelve el texto (decodificado por charset). */
+  postCsv(endpoint: EndpointWmsCsv, form: URLSearchParams): Promise<string>;
 }
 
 const TIMEOUT_LOGIN_MS = 30_000;
@@ -200,29 +215,54 @@ export async function abrirSesionWms(): Promise<SesionWms> {
   }
 
   return {
-    getJson: (endpoint, params) => getJson(base, jar, endpoint, params),
+    getJson: (endpoint, params) =>
+      conReintentos(() => intentoLeer(base, jar, endpoint, { method: "GET", params }, "json")),
+    postCsv: (endpoint, form) =>
+      conReintentos(async () => {
+        const texto = await intentoLeer(base, jar, endpoint, { method: "POST", form }, "texto");
+        return texto as string;
+      }),
   };
 }
 
 /* ---------------- Lectura ---------------- */
 
-/** Un intento de GET JSON. Lanza WmsError con el código que corresponda. */
-async function intentoGetJson(
+type Pedido =
+  | { method: "GET"; params: URLSearchParams }
+  | { method: "POST"; form: URLSearchParams };
+
+/** Charset del Content-Type ("text/csv;charset=ISO-8859-1" → "iso-8859-1"); utf-8 por defecto. */
+function charsetDe(contentType: string): string {
+  const m = /charset=([^;]+)/i.exec(contentType);
+  return (m?.[1] ?? "utf-8").trim().replace(/^"|"$/g, "").toLowerCase();
+}
+
+/**
+ * Un intento de lectura (GET JSON o POST de formulario que devuelve texto).
+ * Lanza WmsError con el código que corresponda.
+ */
+async function intentoLeer(
   base: string,
   jar: CookieJar,
-  endpoint: EndpointWms,
-  params: URLSearchParams,
+  endpoint: EndpointWms | EndpointWmsCsv,
+  pedido: Pedido,
+  como: "json" | "texto",
 ): Promise<unknown> {
-  const url = new URL(`${base}/${endpoint}?${params.toString()}`);
+  const url =
+    pedido.method === "GET"
+      ? new URL(`${base}/${endpoint}?${pedido.params.toString()}`)
+      : new URL(`${base}/${endpoint}`);
   let res: Response;
   try {
     res = await fetch(url, {
-      method: "GET",
+      method: pedido.method,
       redirect: "manual",
       cache: "no-store",
+      ...(pedido.method === "POST" ? { body: pedido.form.toString() } : {}),
       headers: jar.conCookie({
         "X-Requested-With": "XMLHttpRequest",
-        Accept: "application/json",
+        Accept: como === "json" ? "application/json" : "text/csv, text/plain, */*",
+        ...(pedido.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_LECTURA_MS),
     });
@@ -261,6 +301,14 @@ async function intentoGetJson(
     throw new WmsError("WMS_LOGIN", "La sesión del WMS no es válida (devolvió una página HTML).");
   }
 
+  if (como === "texto") {
+    try {
+      const bytes = await res.arrayBuffer();
+      return new TextDecoder(charsetDe(tipo)).decode(bytes);
+    } catch (err) {
+      throw new WmsError("WMS_ERROR", `${endpoint}: no se pudo leer la respuesta del WMS.`, { cause: err });
+    }
+  }
   try {
     return (await res.json()) as unknown;
   } catch (err) {
@@ -270,21 +318,16 @@ async function intentoGetJson(
   }
 }
 
-/** GET JSON con reintentos (1 s × intento). La sesión inválida no se reintenta. */
-async function getJson(
-  base: string,
-  jar: CookieJar,
-  endpoint: EndpointWms,
-  params: URLSearchParams,
-): Promise<unknown> {
+/** Reintentos (1 s × intento). La sesión inválida no se reintenta. */
+async function conReintentos<T>(intento: () => Promise<T>): Promise<T> {
   let ultimo: unknown;
-  for (let intento = 1; intento <= REINTENTOS; intento++) {
+  for (let n = 1; n <= REINTENTOS; n++) {
     try {
-      return await intentoGetJson(base, jar, endpoint, params);
+      return await intento();
     } catch (err) {
       if (err instanceof WmsError && err.codigo === "WMS_LOGIN") throw err;
       ultimo = err;
-      if (intento < REINTENTOS) await esperar(1000 * intento);
+      if (n < REINTENTOS) await esperar(1000 * n);
     }
   }
   throw ultimo;

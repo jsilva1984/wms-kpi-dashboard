@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { FilaDespachoClienteSchema, FilaDespachoPropioSchema } from "@/schemas/despacho/despacho";
 import { FilaProductividadCdSchema } from "@/schemas/productividad/base";
 import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
@@ -20,7 +21,7 @@ import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
 /* ---------------- Módulos y tablas ---------------- */
 
-export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad"] as const;
+export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho"] as const;
 export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
 export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
 
@@ -31,6 +32,8 @@ export const TABLAS_INGESTA = [
   "pedidos_ecom",
   "productividad",
   "productividad_cd",
+  "despacho_clientes",
+  "despacho_propios",
 ] as const;
 export const TablaIngestaSchema = z.enum(TABLAS_INGESTA);
 export type TablaIngesta = z.infer<typeof TablaIngestaSchema>;
@@ -43,6 +46,8 @@ export const TABLAS_DE_MODULO = {
   produccion: ["productividad"],
   /** Productividad del CD: días pendientes por tramos o Excel histórico (src/lib/productividad/). */
   productividad: ["productividad_cd"],
+  /** Pendiente de Despacho: foto completa de las dos tablas (src/lib/despacho/). */
+  despacho: ["despacho_clientes", "despacho_propios"],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
 /**
@@ -160,6 +165,8 @@ export const FILA_SCHEMA_DE_TABLA = {
   pedidos_ecom: FilaPedidoEcomSchema,
   productividad: FilaProductividadSchema,
   productividad_cd: FilaProductividadCdSchema,
+  despacho_clientes: FilaDespachoClienteSchema,
+  despacho_propios: FilaDespachoPropioSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Derivados (F3): columnas calculadas en TS al ingerir / recalcular ---------------- */
@@ -208,6 +215,8 @@ export const FILA_CARGA_SCHEMA_DE_TABLA = {
   pedidos_ecom: FilaPedidoEcomSchema.extend(DerivadosEcomSchema.shape),
   productividad: FilaProductividadSchema,
   productividad_cd: FilaProductividadCdSchema,
+  despacho_clientes: FilaDespachoClienteSchema,
+  despacho_propios: FilaDespachoPropioSchema,
 } as const satisfies Record<TablaIngesta, z.ZodType>;
 
 /* ---------------- Ejecuciones ---------------- */

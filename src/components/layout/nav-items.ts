@@ -9,7 +9,9 @@ import {
   LayoutDashboard,
   PackageSearch,
   ShoppingCart,
+  Store,
   Tags,
+  Truck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -133,6 +135,26 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         // No hay variante cyan en NavAccent: blue es la más cercana.
         accent: "blue",
         permiso: "productividad.ver",
+      },
+    ],
+  },
+  {
+    id: "despacho",
+    title: "Pendiente de Despacho",
+    items: [
+      {
+        href: "/pendiente-despacho/clientes",
+        label: "Clientes",
+        icon: Truck,
+        accent: "emerald",
+        permiso: "despacho.clientes",
+      },
+      {
+        href: "/pendiente-despacho/propios",
+        label: "Propios",
+        icon: Store,
+        accent: "emerald",
+        permiso: "despacho.propios",
       },
     ],
   },

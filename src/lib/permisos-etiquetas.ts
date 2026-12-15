@@ -6,6 +6,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   ecom: "Status Ecom",
   produccion: "Producción",
   productividad: "Productividad del CD",
+  despacho: "Pendiente de Despacho",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -27,6 +28,9 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "productividad.ver": "Ver tablero",
   "productividad.actualizar": "Actualizar e importar Excel",
   "productividad.configurar": "Configurar horario y agrupaciones",
+  "despacho.clientes": "Clientes",
+  "despacho.propios": "Propios",
+  "despacho.actualizar": "Actualizar desde WMS",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -48,4 +52,7 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "productividad.ver": "Productividad del CD · Ver tablero",
   "productividad.actualizar": "Productividad del CD · Actualizar e importar Excel",
   "productividad.configurar": "Productividad del CD · Configurar horario y agrupaciones",
+  "despacho.clientes": "Pendiente de Despacho · Clientes",
+  "despacho.propios": "Pendiente de Despacho · Propios",
+  "despacho.actualizar": "Pendiente de Despacho · Actualizar desde WMS",
 };
