@@ -39,6 +39,8 @@ export const PERMISOS = [
   "despacho.clientes",
   "despacho.propios",
   "despacho.actualizar",
+  "despacho.predespacho",
+  "despacho.predespacho_ejecutar",
   "carga_inicial.resumen",
   "carga_inicial.colecciones",
   "carga_inicial.datos",

@@ -6,10 +6,11 @@ import { Aviso, CheckboxTri, Confirmacion, type EstadoTri } from "@/components/a
 import { ConfirmarPredespacho } from "@/components/predespacho/ConfirmarPredespacho";
 import {
   CHIP_BLUE,
-  CHIP_TEAL,
   entero,
   ESTILO_ESTADO_PLAN,
+  ESTILO_ORIGEN,
   fechaHora,
+  localDelPlan,
   NUM,
   PILL,
   reasignados,
@@ -21,7 +22,7 @@ import {
   type ResultadoEjecucion,
 } from "@/hooks/queries/usePredespacho";
 import { cn } from "@/lib/utils";
-import type { EstadoPlan, Plan } from "@/schemas/predespacho/predespacho";
+import type { EstadoPlan, OrigenPredespacho, Plan } from "@/schemas/predespacho/predespacho";
 
 /** Contenedores que se listan en la tarjeta antes del "+N". */
 const MAX_VISIBLES = 8;
@@ -48,7 +49,10 @@ function TarjetaPlan({
   const idCheck = useId();
   const ejecutandose = plan.estado === "EJECUTANDO";
   const deshabilitado = bloqueado || ejecutandose;
+  const despacho = plan.origen === "despacho";
   const k = reasignados(plan);
+  const local = localDelPlan(plan);
+  const origen = ESTILO_ORIGEN[plan.origen];
   const visibles = plan.contenedores.slice(0, MAX_VISIBLES);
   const resto = plan.contenedores.length - visibles.length;
 
@@ -82,9 +86,9 @@ function TarjetaPlan({
           ) : (
             <span className="font-semibold text-foreground">{plan.nombre}</span>
           )}
-          <span className={cn(PILL, CHIP_TEAL)}>REMANENTES</span>
-          <span className={cn(PILL, CHIP_BLUE, NUM)} title={plan.clienteNombre}>
-            {plan.clienteCodigo}
+          <span className={cn(PILL, origen.clase)}>{origen.texto}</span>
+          <span className={cn(PILL, CHIP_BLUE, NUM)} title={local.nombre}>
+            {local.codigo}
           </span>
           {ejecutandose && (
             <span className={cn(PILL, ESTILO_ESTADO_PLAN.EJECUTANDO.clase)}>
@@ -110,12 +114,16 @@ function TarjetaPlan({
           <span aria-hidden> · </span>
           <span className={cn(NUM, "font-semibold text-foreground")}>{entero(plan.unidades)}</span> u.
           <span aria-hidden> · </span>
-          <span className={cn(k > 0 && "text-violet-700 dark:text-violet-300")}>
-            <span className={cn(NUM, "font-semibold")}>{entero(k)}</span> se reasignan
-          </span>
+          {despacho ? (
+            <span>con el local que ya tienen en el WMS</span>
+          ) : (
+            <span className={cn(k > 0 && "text-violet-700 dark:text-violet-300")}>
+              <span className={cn(NUM, "font-semibold")}>{entero(k)}</span> se reasignan
+            </span>
+          )}
           <span className="hidden sm:inline">
             <span aria-hidden> · </span>
-            {plan.clienteNombre}
+            {local.nombre}
           </span>
         </p>
         <ul aria-label={`Contenedores de ${plan.nombre}`} className="flex flex-wrap gap-1.5">
@@ -243,20 +251,22 @@ function ResumenEjecucion({
 
 /** Planes pendientes: selección, confirmación con GUARDAR y ejecución en secuencia. */
 export function ListaPlanes({
+  origen = "remanentes",
   pendientes,
   puedeEjecutar,
   puedeCrear,
 }: {
+  origen?: OrigenPredespacho;
   pendientes: readonly Plan[];
-  /** remanentes.predespacho_ejecutar (viene en la vista). */
+  /** `${origen}.predespacho_ejecutar` (viene en la vista). */
   puedeEjecutar: boolean;
-  /** remanentes.predespacho (eliminar planes). */
+  /** `${origen}.predespacho` (eliminar planes). */
   puedeCrear: boolean;
 }) {
   const [seleccion, setSeleccion] = useState<ReadonlySet<string>>(() => new Set());
   const [aEliminar, setAEliminar] = useState<Plan | null>(null);
-  const ejecucion = useEjecutarPlanes();
-  const eliminar = useEliminarPlan();
+  const ejecucion = useEjecutarPlanes(origen);
+  const eliminar = useEliminarPlan(origen);
   const idTitulo = useId();
 
   const seleccionables = useMemo(() => pendientes.filter((p) => p.estado === "PENDIENTE"), [pendientes]);
@@ -357,6 +367,7 @@ export function ListaPlanes({
         (puedeEjecutar ? (
           elegidos.length > 0 ? (
             <ConfirmarPredespacho
+              origen={origen}
               planes={elegidos}
               deshabilitado={bloqueado}
               onPredespachar={predespachar}

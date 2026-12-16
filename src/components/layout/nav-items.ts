@@ -239,6 +239,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         accent: "emerald",
         permiso: "despacho.propios",
       },
+      {
+        href: "/pendiente-despacho/predespacho",
+        label: "Predespacho",
+        icon: ClipboardCheck,
+        accent: "emerald",
+        permiso: "despacho.predespacho",
+      },
     ],
   },
   {

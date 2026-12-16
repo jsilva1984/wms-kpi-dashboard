@@ -1,18 +1,27 @@
 import { z } from "zod";
 
 /**
- * CONTRATO — Status Remanentes › Predespacho (permisos remanentes.predespacho / remanentes.predespacho_ejecutar).
+ * CONTRATO — Predespacho, en dos ORÍGENES que comparten planes y ejecución:
+ *   remanentes  Status Remanentes › Predespacho (remanentes.predespacho / remanentes.predespacho_ejecutar):
+ *               plan con un cliente destino; SIEMPRE reasigna al destino.
+ *   despacho    Pendiente de Despacho › Predespacho (despacho.predespacho / despacho.predespacho_ejecutar):
+ *               sin cliente: cada contenedor ya tiene su local en el WMS; NUNCA reasigna. Se arma pegando
+ *               contenedores o con "Armar plan de predespacho" desde los filtros de Propios.
  *
  * Un PLAN = contenedores ya preparados + el cliente (local) destino. Al predespachar un plan, por cada contenedor:
  *   1. Pre despacho del WMS (GET pallet/find_pre_despacho?numero=): tiene que figurar y con el remito PENDIENTE.
  *      Con remito ya generado se saltea (nunca se reasigna: el remito impreso toma el cliente actual del contenedor).
- *   2. Si el cliente o el lugar de entrega no son los del destino → REASIGNA (pantalla Contenedores › Editar):
+ *   2. (solo remanentes) Si el cliente o el lugar de entrega no son los del destino → REASIGNA (Contenedores › Editar):
  *      POST pallet/validar_edicion {palletId} y POST pallet/actualizar con los campos actuales + clienteId + sucursalId.
  *      En Remanentes siempre se reasigna al destino del plan.
  *   3. Un único POST despacho/imprimir_pre_remito_pdf con todos los palletId listos → genera los remitos y devuelve
  *      el PDF (se guarda para descargarlo). Después se verifica cada remito (pendiente_envio=generado).
  * Los planes se ejecutan de a uno (la UI los encadena con 1 s de pausa). Un plan solo se ejecuta una vez.
  */
+
+export const ORIGENES_PREDESPACHO = ["remanentes", "despacho"] as const;
+export const OrigenPredespachoSchema = z.enum(ORIGENES_PREDESPACHO);
+export type OrigenPredespacho = z.infer<typeof OrigenPredespachoSchema>;
 
 /* ---------------- Clientes del WMS ---------------- */
 
@@ -35,8 +44,9 @@ export const ClientesWmsResponseSchema = z.object({ clientes: z.array(ClienteWms
  * CON_REMITO    ya tiene el remito generado → no se incluye
  * NO_ENCONTRADO no figura en Pre despacho → no se incluye
  * EN_OTRO_PLAN  ya está en otro plan pendiente → no se incluye
+ * SIN_CLIENTE   (despacho) en Pre despacho pero sin local asignado en el WMS → no se incluye
  */
-export const VALIDACIONES = ["LISTO", "REASIGNAR", "CON_REMITO", "NO_ENCONTRADO", "EN_OTRO_PLAN"] as const;
+export const VALIDACIONES = ["LISTO", "REASIGNAR", "CON_REMITO", "NO_ENCONTRADO", "EN_OTRO_PLAN", "SIN_CLIENTE"] as const;
 export const ValidacionSchema = z.enum(VALIDACIONES);
 export type Validacion = z.infer<typeof ValidacionSchema>;
 export const VALIDACION_INCLUIBLE: Record<Validacion, boolean> = {
@@ -45,6 +55,7 @@ export const VALIDACION_INCLUIBLE: Record<Validacion, boolean> = {
   CON_REMITO: false,
   NO_ENCONTRADO: false,
   EN_OTRO_PLAN: false,
+  SIN_CLIENTE: false,
 };
 
 export const ContenedorValidadoSchema = z.object({
@@ -61,12 +72,23 @@ export type ContenedorValidado = z.infer<typeof ContenedorValidadoSchema>;
 
 const Contenedor = z.string().trim().toUpperCase().regex(/^[A-Z]{2}\d{3,12}$/, "Contenedor inválido (ej. CI1332764).");
 
+/** Máximo por plan; en despacho se pueden mandar más y se dividen en varios planes. */
+export const MAX_POR_PLAN = 100;
+export const MAX_DESPACHO = 500;
+
 /** POST /api/remanentes/predespacho/validar → `ValidarResponse`. */
-export const ValidarBodySchema = z.object({
-  contenedores: z.array(Contenedor).min(1, "Pegá al menos un contenedor.").max(100, "Máximo 100 contenedores por plan."),
-  /** Cliente destino elegido (para marcar LISTO / REASIGNAR). */
-  clienteId: z.number().int().positive(),
-});
+export const ValidarBodySchema = z
+  .object({
+    origen: OrigenPredespachoSchema.default("remanentes"),
+    contenedores: z.array(Contenedor).min(1, "Pegá al menos un contenedor.").max(MAX_DESPACHO, `Máximo ${MAX_DESPACHO} contenedores.`),
+    /** Cliente destino elegido (remanentes: obligatorio, para marcar LISTO / REASIGNAR). */
+    clienteId: z.number().int().positive().optional(),
+  })
+  .refine((b) => b.origen !== "remanentes" || b.clienteId !== undefined, { message: "Elegí el cliente destino.", path: ["clienteId"] })
+  .refine((b) => b.origen !== "remanentes" || b.contenedores.length <= MAX_POR_PLAN, {
+    message: `Máximo ${MAX_POR_PLAN} contenedores por plan.`,
+    path: ["contenedores"],
+  });
 export type ValidarBody = z.infer<typeof ValidarBodySchema>;
 export const ValidarResponseSchema = z.object({ contenedores: z.array(ContenedorValidadoSchema) });
 export type ValidarResponse = z.infer<typeof ValidarResponseSchema>;
@@ -93,10 +115,12 @@ const fechaHora = z.iso.datetime({ offset: true });
 
 export const PlanSchema = z.object({
   id: z.uuid(),
+  origen: OrigenPredespachoSchema,
   nombre: z.string(),
-  clienteId: z.number().int(),
-  clienteCodigo: z.string(),
-  clienteNombre: z.string(),
+  /** remanentes: cliente destino. despacho: null (o el local, si todos los contenedores son del mismo). */
+  clienteId: z.number().int().nullable(),
+  clienteCodigo: z.string().nullable(),
+  clienteNombre: z.string().nullable(),
   /** Contenedores guardados con su validación al armar el plan. */
   contenedores: z.array(ContenedorValidadoSchema),
   unidades: z.number(),
@@ -112,7 +136,7 @@ export const PlanSchema = z.object({
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
-/** GET /api/remanentes/predespacho → planes pendientes y los ejecutados de los últimos 30 días. */
+/** GET /api/remanentes/predespacho?origen= → planes pendientes y los ejecutados de los últimos 30 días de ese origen. */
 export const PredespachoResponseSchema = z.object({
   pendientes: z.array(PlanSchema),
   ejecutados: z.array(PlanSchema),
@@ -120,13 +144,32 @@ export const PredespachoResponseSchema = z.object({
 });
 export type PredespachoResponse = z.infer<typeof PredespachoResponseSchema>;
 
-/** POST /api/remanentes/predespacho → crea el plan (revalida en el WMS) y responde `PredespachoResponse`. */
-export const CrearPlanBodySchema = z.object({
-  nombre: z.string().trim().min(1, "Poné un nombre al plan.").max(120),
-  clienteId: z.number().int().positive(),
-  contenedores: ValidarBodySchema.shape.contenedores,
-});
+/**
+ * POST /api/remanentes/predespacho → crea el/los plan(es) (revalida en el WMS) y responde `CrearPlanResponse`.
+ * despacho: más de 100 contenedores se dividen en varios planes; `porLocal` arma un plan por local.
+ */
+export const CrearPlanBodySchema = z
+  .object({
+    origen: OrigenPredespachoSchema.default("remanentes"),
+    nombre: z.string().trim().min(1, "Poné un nombre al plan.").max(100),
+    clienteId: z.number().int().positive().optional(),
+    contenedores: z.array(Contenedor).min(1, "Pegá al menos un contenedor.").max(MAX_DESPACHO, `Máximo ${MAX_DESPACHO} contenedores.`),
+    porLocal: z.boolean().default(false),
+  })
+  .refine((b) => b.origen !== "remanentes" || b.clienteId !== undefined, { message: "Elegí el cliente destino.", path: ["clienteId"] })
+  .refine((b) => b.origen !== "remanentes" || b.contenedores.length <= MAX_POR_PLAN, {
+    message: `Máximo ${MAX_POR_PLAN} contenedores por plan.`,
+    path: ["contenedores"],
+  });
 export type CrearPlanBody = z.infer<typeof CrearPlanBodySchema>;
+export type CrearPlanEntrada = z.input<typeof CrearPlanBodySchema>;
+
+/** Respuesta de crear: la vista + cuántos planes se crearon y qué quedó afuera. */
+export const CrearPlanResponseSchema = PredespachoResponseSchema.extend({
+  creados: z.array(z.object({ id: z.uuid(), nombre: z.string(), contenedores: z.number().int() })),
+  excluidos: z.array(ContenedorValidadoSchema),
+});
+export type CrearPlanResponse = z.infer<typeof CrearPlanResponseSchema>;
 
 /** POST /api/remanentes/predespacho/ejecutar { plan, confirmacion: "GUARDAR" } → `EjecutarResponse` (remanentes.predespacho_ejecutar). */
 export const EjecutarBodySchema = z.object({ plan: z.uuid(), confirmacion: z.literal("GUARDAR") });
@@ -135,7 +178,7 @@ export const EjecutarResponseSchema = z.object({ plan: PlanSchema });
 export type EjecutarResponse = z.infer<typeof EjecutarResponseSchema>;
 
 export const PREDESPACHO_API = {
-  /** GET vista; POST crear plan; DELETE `?plan=<uuid>` (solo pendientes) → `PredespachoResponse`. */
+  /** GET `?origen=` vista; POST crear plan(es); DELETE `?plan=<uuid>` (solo pendientes) → `PredespachoResponse`. */
   base: "/api/remanentes/predespacho",
   clientes: "/api/remanentes/predespacho/clientes",
   validar: "/api/remanentes/predespacho/validar",
@@ -146,9 +189,15 @@ export const PREDESPACHO_API = {
 
 export const predespachoKeys = {
   todo: ["predespacho"] as const,
-  vista: () => [...predespachoKeys.todo, "vista"] as const,
+  vista: (origen: OrigenPredespacho) => [...predespachoKeys.todo, "vista", origen] as const,
   clientes: (q: string) => [...predespachoKeys.todo, "clientes", q] as const,
 };
 
 /** Pausa entre planes al ejecutar varios. */
 export const PAUSA_ENTRE_PLANES_MS = 1000;
+
+/** Páginas de cada origen (para links "Ir a Predespacho"). */
+export const PAGINA_PREDESPACHO: Record<OrigenPredespacho, string> = {
+  remanentes: "/remanentes/predespacho",
+  despacho: "/pendiente-despacho/predespacho",
+};

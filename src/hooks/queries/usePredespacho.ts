@@ -13,6 +13,7 @@ import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import {
   ClientesWmsResponseSchema,
+  CrearPlanResponseSchema,
   EjecutarResponseSchema,
   PAUSA_ENTRE_PLANES_MS,
   PREDESPACHO_API,
@@ -20,13 +21,28 @@ import {
   PredespachoResponseSchema,
   ValidarResponseSchema,
   type ClienteWms,
-  type CrearPlanBody,
+  type CrearPlanEntrada,
+  type CrearPlanResponse,
   type EjecutarBody,
+  type OrigenPredespacho,
   type Plan,
   type PredespachoResponse,
   type ValidarBody,
   type ValidarResponse,
 } from "@/schemas/predespacho/predespacho";
+
+/** Título de cada origen para los mensajes de permiso. */
+const TITULO_ORIGEN: Record<OrigenPredespacho, string> = {
+  remanentes: "Status Remanentes · Predespacho",
+  despacho: "Pendiente de Despacho · Predespacho",
+};
+
+/** Vista sin los campos extra de crear (creados / excluidos), para guardarla en la caché. */
+const aVista = (r: PredespachoResponse): PredespachoResponse => ({
+  pendientes: r.pendientes,
+  ejecutados: r.ejecutados,
+  puedeEjecutar: r.puedeEjecutar,
+});
 
 /** La vista solo cambia al crear, eliminar o ejecutar planes (que escriben o invalidan la caché). */
 const STALE_VISTA = 2 * 60_000;
@@ -106,16 +122,16 @@ const aError = (e: unknown): PredespachoApiError =>
 
 /* ---------------- Vista ---------------- */
 
-/** Planes pendientes + ejecutados de los últimos 30 días + `puedeEjecutar`. */
-export function usePredespacho() {
+/** Planes pendientes + ejecutados de los últimos 30 días + `puedeEjecutar`, de un origen. */
+export function usePredespacho(origen: OrigenPredespacho) {
   return useQuery<PredespachoResponse, PredespachoApiError>({
-    queryKey: predespachoKeys.vista(),
+    queryKey: predespachoKeys.vista(origen),
     queryFn: ({ signal }) =>
       pedir(
-        PREDESPACHO_API.base,
+        `${PREDESPACHO_API.base}?${new URLSearchParams({ origen }).toString()}`,
         { method: "GET", signal },
         PredespachoResponseSchema,
-        "ver Status Remanentes · Predespacho"
+        `ver ${TITULO_ORIGEN[origen]}`
       ),
     staleTime: STALE_VISTA,
     retry: reintentar,
@@ -163,36 +179,50 @@ export function useBuscarClientes(q: string) {
 
 /* ---------------- Mutaciones ---------------- */
 
-/** Valida contenedores contra el Pre despacho del WMS para un cliente destino (solo lee). */
-export function useValidar() {
-  return useMutation<ValidarResponse, PredespachoApiError, ValidarBody>({
+/**
+ * Valida contenedores contra el Pre despacho del WMS (solo lee).
+ * remanentes: con el cliente destino (LISTO / REASIGNAR). despacho: sin cliente (cada uno con su local).
+ */
+export function useValidar(origen: OrigenPredespacho) {
+  return useMutation<ValidarResponse, PredespachoApiError, Omit<ValidarBody, "origen">>({
     mutationFn: (body) =>
       pedir(
         PREDESPACHO_API.validar,
-        { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) },
+        { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ...body, origen } satisfies ValidarBody) },
         ValidarResponseSchema,
         "validar contenedores"
       ),
   });
 }
 
-/** Crea un plan (el servidor revalida en el WMS) y guarda la vista que responde. */
-export function useCrearPlan() {
+/** Datos para crear plan(es); el origen lo pone el hook. */
+export type CrearPlanVariables = Omit<CrearPlanEntrada, "origen">;
+
+/**
+ * Crea el/los plan(es) (el servidor revalida en el WMS; en despacho divide de a 100 o por local)
+ * y guarda la vista que responde en la caché de ese origen. Devuelve también `creados` y `excluidos`.
+ */
+export function useCrearPlan(origen: OrigenPredespacho) {
   const qc = useQueryClient();
-  return useMutation<PredespachoResponse, PredespachoApiError, CrearPlanBody>({
+  return useMutation<CrearPlanResponse, PredespachoApiError, CrearPlanVariables>({
     mutationFn: (body) =>
       pedir(
         PREDESPACHO_API.base,
-        { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) },
-        PredespachoResponseSchema,
+        {
+          method: "POST",
+          headers: JSON_HEADERS,
+          body: JSON.stringify({ ...body, origen } satisfies CrearPlanEntrada),
+        },
+        CrearPlanResponseSchema,
         "crear planes de predespacho"
       ),
-    onSuccess: (data) => qc.setQueryData(predespachoKeys.vista(), data),
+    retry: false,
+    onSuccess: (data) => qc.setQueryData(predespachoKeys.vista(origen), aVista(data)),
   });
 }
 
 /** Elimina un plan pendiente (id) y guarda la vista que responde. */
-export function useEliminarPlan() {
+export function useEliminarPlan(origen: OrigenPredespacho) {
   const qc = useQueryClient();
   return useMutation<PredespachoResponse, PredespachoApiError, string>({
     mutationFn: (plan) =>
@@ -202,7 +232,7 @@ export function useEliminarPlan() {
         PredespachoResponseSchema,
         "eliminar planes de predespacho"
       ),
-    onSuccess: (data) => qc.setQueryData(predespachoKeys.vista(), data),
+    onSuccess: (data) => qc.setQueryData(predespachoKeys.vista(origen), data),
   });
 }
 
@@ -235,7 +265,7 @@ export function useEjecutandoPredespacho(): boolean {
  * entre planes. Un error en un plan (409, 502…) no corta los siguientes. Sin reintentos: escribe en el WMS.
  * Al terminar invalida la vista.
  */
-export function useEjecutarPlanes() {
+export function useEjecutarPlanes(origen: OrigenPredespacho) {
   const qc = useQueryClient();
   const [progreso, setProgreso] = useState<ProgresoEjecucion | null>(null);
   const [resultados, setResultados] = useState<ResultadoEjecucion[]>([]);
@@ -244,7 +274,7 @@ export function useEjecutarPlanes() {
     mutationKey: CLAVE_EJECUTAR,
     retry: false,
     mutationFn: async (ids) => {
-      const vista = qc.getQueryData<PredespachoResponse>(predespachoKeys.vista());
+      const vista = qc.getQueryData<PredespachoResponse>(predespachoKeys.vista(origen));
       const nombreDe = (id: string) => vista?.pendientes.find((p) => p.id === id)?.nombre ?? id;
       const salida: ResultadoEjecucion[] = [];
       setResultados([]);
@@ -272,7 +302,7 @@ export function useEjecutarPlanes() {
     },
     onSettled: () => {
       setProgreso(null);
-      void qc.invalidateQueries({ queryKey: predespachoKeys.vista() });
+      void qc.invalidateQueries({ queryKey: predespachoKeys.vista(origen) });
     },
   });
 

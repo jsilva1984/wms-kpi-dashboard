@@ -5,7 +5,7 @@ import { AlertTriangle, Send } from "lucide-react";
 import { BOTON_SECUNDARIO, INPUT_CLASS } from "@/components/admin/primitivas";
 import { BOTON_EXITO, entero, NUM } from "@/components/predespacho/comunes";
 import { cn } from "@/lib/utils";
-import type { Plan } from "@/schemas/predespacho/predespacho";
+import type { OrigenPredespacho, Plan } from "@/schemas/predespacho/predespacho";
 
 const PALABRA = "GUARDAR";
 
@@ -14,11 +14,13 @@ const PALABRA = "GUARDAR";
  * Se desmonta al vaciar la selección, así que el texto tipeado se reinicia solo.
  */
 export function ConfirmarPredespacho({
+  origen = "remanentes",
   planes,
   deshabilitado,
   onPredespachar,
   onCancelar,
 }: {
+  origen?: OrigenPredespacho;
   planes: readonly Plan[];
   deshabilitado: boolean;
   onPredespachar: () => void;
@@ -47,9 +49,11 @@ export function ConfirmarPredespacho({
       <p id={idDesc} className="text-sm text-amber-900 dark:text-amber-200">
         Se van a predespachar <span className={cn(NUM, "font-semibold")}>{entero(planes.length)}</span>{" "}
         {planes.length === 1 ? "plan" : "planes"} (<span className={cn(NUM, "font-semibold")}>{entero(contenedores)}</span>{" "}
-        {contenedores === 1 ? "contenedor" : "contenedores"}): primero se reasigna cada contenedor al local destino y
-        después se genera su remito, un plan por vez con 1 s de pausa. Un remito generado solo lo puede eliminar un ADMIN
-        en el WMS.
+        {contenedores === 1 ? "contenedor" : "contenedores"}):{" "}
+        {origen === "despacho"
+          ? "se genera el remito de cada contenedor con el local que ya tiene asignado en el WMS (no se reasigna nada)"
+          : "primero se reasigna cada contenedor al local destino y después se genera su remito"}
+        , un plan por vez con 1 s de pausa. Un remito generado solo lo puede eliminar un ADMIN en el WMS.
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-56 flex-1 flex-col gap-1 sm:max-w-xs">
