@@ -16,7 +16,7 @@ const MAX_FILAS = 5000;
 /** Cuántos contenedores duplicados se listan en el resumen. */
 const MAX_DUP_LISTA = 12;
 
-type Lectura = ReturnType<typeof filasDesdeLibro> & { unidades: number };
+type Lectura = ReturnType<typeof filasDesdeLibro>;
 
 function mensajeLectura(err: unknown): string {
   if (err instanceof XlsxError) return err.message;
@@ -61,8 +61,7 @@ function DialogoImportar({
       .arrayBuffer()
       .then(leerLibroXlsx)
       .then((libro) => {
-        const r = filasDesdeLibro(libro);
-        setLectura({ ...r, unidades: r.filas.reduce((s, f) => s + f.unidades, 0) });
+        setLectura(filasDesdeLibro(libro));
       })
       .catch((err: unknown) => setErrorLectura(mensajeLectura(err)))
       .finally(() => setLeyendo(false));
@@ -127,9 +126,6 @@ function DialogoImportar({
                 {entero(lectura.filas.length)}
               </span>
               contenedores
-              <span aria-hidden>·</span>
-              <span className={cn(NUM, "font-semibold text-foreground")}>{entero(lectura.unidades)}</span>
-              unidades
             </p>
 
             {hojas.length > 0 && (
