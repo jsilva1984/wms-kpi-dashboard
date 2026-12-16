@@ -36,12 +36,6 @@ export const ESTILO_ESTADO: Record<
     texto: "text-blue-600 dark:text-blue-400",
     corto: "predesp.",
   },
-  OTRO: {
-    barra: "bg-amber-500",
-    pill: "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-    texto: "text-amber-600 dark:text-amber-400",
-    corto: "otro",
-  },
   SIN: {
     barra: "bg-rose-500",
     pill: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
@@ -55,7 +49,7 @@ export const ESTILO_ESTADO: Record<
 export type Conteo = Record<EstadoSeguimiento, number> & { contenedores: number; unidades: number };
 
 export function contar(contenedores: readonly ContenedorSeguimiento[]): Conteo {
-  const c: Conteo = { DESP: 0, ENV: 0, OK: 0, OTRO: 0, SIN: 0, contenedores: 0, unidades: 0 };
+  const c: Conteo = { DESP: 0, ENV: 0, OK: 0, SIN: 0, contenedores: 0, unidades: 0 };
   for (const x of contenedores) {
     c[x.estado]++;
     c.contenedores++;

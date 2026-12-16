@@ -12,15 +12,14 @@ import { z } from "zod";
  * Estado (el más avanzado gana):
  *   DESP  Despachado      guía con DP_COT_OK, DP_FINALIZADO, DP_ACEPTADO_TOT_OOLL o DP_ACEPTADO_PAR_OOLL
  *   ENV   En despacho     guía con DP_INICIADO, DP_CARGA_CAMION o DP_COT_NO
- *   OK    Predespacho     en Pre despacho para el cliente del local destino (o sin cliente asociado para comparar)
- *   OTRO  A otro local    en Pre despacho para otro cliente
+ *   OK    Predespacho     en Pre despacho (a cualquier cliente: el destino que vale es el del archivo)
  *   SIN   Sin predespacho no figura en ninguno
  * Local destino → cliente: tabla de equivalencias (nombre normalizado → código). Al importar se resuelve solo si el
  * nombre matchea un único cliente del maestro; si no, queda "sin cliente" hasta que alguien lo asocie (se guarda y se
  * reutiliza). Grupo de despacho: grupos_clientes_miembros del código.
  */
 
-export const ESTADOS_SEGUIMIENTO = ["DESP", "ENV", "OK", "OTRO", "SIN"] as const;
+export const ESTADOS_SEGUIMIENTO = ["DESP", "ENV", "OK", "SIN"] as const;
 export const EstadoSeguimientoSchema = z.enum(ESTADOS_SEGUIMIENTO);
 export type EstadoSeguimiento = z.infer<typeof EstadoSeguimientoSchema>;
 
@@ -28,7 +27,6 @@ export const ETIQUETA_ESTADO: Record<EstadoSeguimiento, string> = {
   DESP: "Despachado",
   ENV: "En despacho",
   OK: "Predespacho",
-  OTRO: "A otro local",
   SIN: "Sin predespacho",
 };
 
