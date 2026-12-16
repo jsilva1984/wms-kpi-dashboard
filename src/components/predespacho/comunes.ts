@@ -8,10 +8,20 @@ export const entero = (n: number): string => fmtEntero.format(n);
 /** "15/12/2026 10:30" (hora AR). */
 export const fechaHora = (iso: string): string => fmtFechaHora.format(new Date(iso)).replace(",", "");
 
-/** "16/12 10:30" (ahora, hora AR): para nombres de plan por defecto. */
+/** Igual que fmtFechaHora pero forzado a 24 h: es-AR usa 12 h ("02:58 p. m.") y sin el "p. m." la hora queda mal. */
+const fmtDiaHora24 = new Intl.DateTimeFormat(fmtFechaHora.resolvedOptions().locale, {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: fmtFechaHora.resolvedOptions().timeZone,
+});
+
+/** "16/12 14:58" (ahora, hora AR, 24 h): para nombres de plan por defecto. */
 export function diaHoraCorta(fecha: Date = new Date()): string {
   const p: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
-  for (const x of fmtFechaHora.formatToParts(fecha)) p[x.type] = x.value;
+  for (const x of fmtDiaHora24.formatToParts(fecha)) p[x.type] = x.value;
   return `${p.day ?? ""}/${p.month ?? ""} ${p.hour ?? ""}:${p.minute ?? ""}`;
 }
 
