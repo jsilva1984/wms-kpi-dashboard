@@ -6,7 +6,7 @@ import { responderValidadoEn } from "@/lib/datos/http";
 import { llamarRpc } from "@/lib/maestros/supabase";
 import { leerCuerpo } from "@/lib/productividad/rutas";
 import { normalizarLocal } from "@/lib/seguimiento/estados";
-import { puedeVerSeg, responder, responderErrorSeg } from "@/lib/seguimiento/rutas";
+import { permisosDe, puedeVerSeg, responder, responderErrorSeg } from "@/lib/seguimiento/rutas";
 import { leerVista } from "@/lib/seguimiento/servidor";
 import { AsociarLocalBodySchema, CandidatosResponseSchema, SeguimientoResponseSchema } from "@/schemas/seguimiento/seguimiento";
 
@@ -29,7 +29,7 @@ export const GET = conSesion(async (req, { sesion, supabase }) => {
  * POST `AsociarLocalBody` → guarda la equivalencia ENVIAR A → cliente (vale para todas las importaciones) y responde
  * la vista de `importacion` (o la última). Los estados "A otro local" se recalculan con "Actualizar estados".
  */
-export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { supabase }) => {
+export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { sesion, supabase }) => {
   await connection();
   const leido = await leerCuerpo(req, AsociarLocalBodySchema);
   if (!leido.ok) return leido.respuesta;
@@ -38,7 +38,7 @@ export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { 
   if (!norm) return responder("DATOS_INVALIDOS", "Local inválido.", 400);
   try {
     await llamarRpc(supabase, "seguimiento_asociar", { p_norm: norm, p_enviar_a: enviarA, p_codigo: clienteCodigo });
-    return responderValidadoEn("seguimiento", "POST asociar", SeguimientoResponseSchema, await leerVista(supabase, importacion ?? null, true));
+    return responderValidadoEn("seguimiento", "POST asociar", SeguimientoResponseSchema, await leerVista(supabase, importacion ?? null, permisosDe(sesion)));
   } catch (err) {
     return responderErrorSeg("POST asociar", err);
   }

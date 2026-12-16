@@ -48,9 +48,8 @@ const FILTROS_VACIOS: Filtros = { q: "", grupo: "", estado: "" };
 function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
   const resumen: Celda[][] = [
     [
-      "Enviar a",
+      "Destino",
       "Código cliente",
-      "Cliente",
       "Grupos",
       "Contenedores",
       "Unidades",
@@ -59,14 +58,11 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
   ];
   const detalle: Celda[][] = [
     [
-      "Enviar a",
+      "Destino",
       "Código cliente",
-      "Cliente",
       "Grupos",
       "Contenedor",
-      "Hoja",
-      "Origen",
-      "Predespacho a",
+      "Tipo",
       "Unidades",
       "Estado",
       "Guía",
@@ -79,9 +75,8 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
   for (const { local, contenedores, conteo } of filas) {
     const grupos = local.grupos.join(", ");
     resumen.push([
-      local.enviarA,
+      local.destino,
       local.clienteCodigo,
-      local.clienteNombre,
       grupos,
       conteo.contenedores,
       conteo.unidades,
@@ -89,14 +84,11 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
     ]);
     for (const c of contenedores) {
       detalle.push([
-        local.enviarA,
+        local.destino,
         local.clienteCodigo,
-        local.clienteNombre,
         grupos,
         c.contenedor,
-        c.hoja,
-        c.origen,
-        c.preCliente,
+        c.tipo === "SURTIDO" ? "Surtido" : "Normal",
         c.unidades,
         ETIQUETA_ESTADO[c.estado],
         c.guia,
@@ -108,11 +100,11 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
     }
   }
   return [
-    { nombre: "Resumen por local", filas: resumen, anchos: [34, 14, 34, 24, 14, 12, 13, 13, 13, 13, 16], autofiltro: true },
+    { nombre: "Resumen por local", filas: resumen, anchos: [36, 14, 24, 14, 12, 13, 13, 13, 13, 16], autofiltro: true },
     {
       nombre: "Detalle",
       filas: detalle,
-      anchos: [34, 14, 34, 24, 18, 18, 24, 30, 10, 16, 12, 22, 12, 24, 40],
+      anchos: [36, 14, 24, 18, 10, 10, 16, 12, 22, 12, 24, 40],
       autofiltro: true,
     },
   ];
@@ -150,6 +142,7 @@ export function SeguimientoRem() {
           actual={data.actual}
           seleccion={importacion ?? data.actual.id}
           onVista={setImportacion}
+          onEliminada={() => setImportacion(null)}
           cargando={isPlaceholderData && isFetching}
         />
       )}
@@ -187,6 +180,7 @@ function Tablero({
   actual,
   seleccion,
   onVista,
+  onEliminada,
   cargando,
 }: {
   datos: SeguimientoResponse;
@@ -195,9 +189,10 @@ function Tablero({
   /** Importación elegida en el historial (puede estar cargándose todavía). */
   seleccion: string;
   onVista: (id: string) => void;
+  onEliminada: () => void;
   cargando: boolean;
 }) {
-  const { locales, importaciones, puedeImportar } = datos;
+  const { locales, importaciones, puedeImportar, puedeEliminar } = datos;
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS);
   const [asociarAbierto, setAsociarAbierto] = useState(false);
 
@@ -231,7 +226,9 @@ function Tablero({
         actual={actual}
         seleccion={seleccion}
         puedeImportar={puedeImportar}
+        puedeEliminar={puedeEliminar}
         onVista={onVista}
+        onEliminada={onEliminada}
         cargando={cargando}
       />
 

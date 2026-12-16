@@ -125,12 +125,11 @@ function CeldaGuia({ c }: { c: ContenedorSeguimiento }) {
 function Detalle({ contenedores }: { contenedores: readonly ContenedorSeguimiento[] }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-card">
-      <table className="w-full min-w-[760px] border-collapse text-xs">
+      <table className="w-full min-w-[620px] border-collapse text-xs">
         <thead>
           <tr>
             <Th>Contenedor</Th>
-            <Th>Hoja</Th>
-            <Th>Origen / predespacho a</Th>
+            <Th>Tipo</Th>
             <Th numerico>Uds.</Th>
             <Th>Estado</Th>
             <Th>Guía</Th>
@@ -141,20 +140,22 @@ function Detalle({ contenedores }: { contenedores: readonly ContenedorSeguimient
         </thead>
         <tbody>
           {contenedores.map((c) => {
-            const muestraPre = (c.estado === "OTRO" || c.estado === "OK") && c.preCliente !== null;
             return (
               <tr key={c.contenedor} className={FILA_CLASS}>
                 <td className={cn(NUM, "whitespace-nowrap px-3 py-1.5 font-semibold text-foreground")}>
                   {c.contenedor}
                 </td>
-                <td className="whitespace-nowrap px-3 py-1.5 text-muted-foreground">{c.hoja}</td>
-                <td
-                  className={cn(
-                    "px-3 py-1.5",
-                    muestraPre && c.estado === "OTRO" ? "font-semibold text-amber-700 dark:text-amber-300" : "text-foreground"
-                  )}
-                >
-                  {muestraPre ? c.preCliente : (c.origen ?? "—")}
+                <td className="whitespace-nowrap px-3 py-1.5">
+                  <span
+                    className={cn(
+                      "rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
+                      c.tipo === "SURTIDO"
+                        ? "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                        : "bg-slate-500/10 text-slate-600 dark:text-slate-300"
+                    )}
+                  >
+                    {c.tipo === "SURTIDO" ? "Surtido" : "Normal"}
+                  </span>
                 </td>
                 <td className={cn(NUM, "px-3 py-1.5 text-right text-foreground")}>{entero(c.unidades)}</td>
                 <td className="px-3 py-1.5">
@@ -191,7 +192,7 @@ export function TablaLocales({ filas }: { filas: readonly LocalFiltrado[] }) {
     <table className={cn(TABLA_CLASS, "min-w-[960px]")}>
       <thead>
         <tr>
-          <Th>Enviar a</Th>
+          <Th>Destino</Th>
           <Th>Grupo</Th>
           <Th numerico>Cont.</Th>
           <Th numerico>Uds.</Th>
@@ -203,7 +204,7 @@ export function TablaLocales({ filas }: { filas: readonly LocalFiltrado[] }) {
       </thead>
       <tbody>
         {filas.map(({ local, contenedores, conteo }) => {
-          const clave = local.enviarA;
+          const clave = local.clienteCodigo ?? local.enviarA;
           const esAbierto = abierto === clave;
           return (
             <Fragment key={clave}>
@@ -226,16 +227,13 @@ export function TablaLocales({ filas }: { filas: readonly LocalFiltrado[] }) {
                     className="flex flex-col items-start rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
                   >
                     <span className={cn("text-foreground", esAbierto ? "font-bold" : "font-semibold")}>
-                      {local.enviarA}
+                      {local.destino}
                       {local.clienteCodigo && (
                         <span className={cn(NUM, "ml-1 font-medium text-blue-600 dark:text-blue-400")}>
                           · {local.clienteCodigo}
                         </span>
                       )}
                     </span>
-                    {local.clienteNombre && (
-                      <span className="text-xs text-muted-foreground">{local.clienteNombre}</span>
-                    )}
                   </button>
                 </th>
                 <td className="px-3 py-2">

@@ -5,7 +5,7 @@ import { conPermiso } from "@/lib/auth/sesion";
 import { responderValidadoEn } from "@/lib/datos/http";
 import { llamarRpc } from "@/lib/maestros/supabase";
 import { leerCuerpo } from "@/lib/productividad/rutas";
-import { responderErrorSeg } from "@/lib/seguimiento/rutas";
+import { permisosDe, responderErrorSeg } from "@/lib/seguimiento/rutas";
 import { actualizarEstados, leerVista } from "@/lib/seguimiento/servidor";
 import { ImportarSeguimientoBodySchema, SeguimientoResponseSchema } from "@/schemas/seguimiento/seguimiento";
 
@@ -17,7 +17,7 @@ export const maxDuration = 300;
  * nueva, ya con los estados consultados al WMS. Permiso `remanentes.seguimiento_importar`.
  * Si el WMS falla, la importación queda guardada sin estados (se reintenta con "Actualizar estados").
  */
-export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { supabase }) => {
+export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { sesion, supabase }) => {
   await connection();
   const leido = await leerCuerpo(req, ImportarSeguimientoBodySchema);
   if (!leido.ok) return leido.respuesta;
@@ -31,7 +31,7 @@ export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { 
     } catch (err) {
       console.error("[seguimiento] estados al importar:", err);
     }
-    return responderValidadoEn("seguimiento", "POST importar", SeguimientoResponseSchema, await leerVista(supabase, id, true));
+    return responderValidadoEn("seguimiento", "POST importar", SeguimientoResponseSchema, await leerVista(supabase, id, permisosDe(sesion)));
   } catch (err) {
     return responderErrorSeg("POST importar", err);
   }
