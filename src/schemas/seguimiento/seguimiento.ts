@@ -8,12 +8,12 @@ import { z } from "zod";
  * Cada importación queda en el historial con su fecha. Cada contenedor se sigue en el WMS (consultas en vivo,
  * solo lectura) al importar y con "Actualizar estados":
  *   Despachos    GET despacho/find_by_cab?caja=<cont>&fecha_dd&fecha_hh  → guía, estado, fecha, transporte
- *   Pre despacho GET pallet/find_pre_despacho?numero=<cont>&fecha_desde  → cliente del predespacho, remito
+ *   Pre despacho GET pallet/find_pre_despacho?numero=<cont>&fecha_desde  → cliente, remito y remito_generado
  * Estado (el más avanzado gana):
  *   DESP  Despachado      guía con DP_COT_OK, DP_FINALIZADO, DP_ACEPTADO_TOT_OOLL o DP_ACEPTADO_PAR_OOLL
  *   ENV   En despacho     guía con DP_INICIADO, DP_CARGA_CAMION o DP_COT_NO
- *   OK    Predespacho     en Pre despacho (a cualquier cliente: el destino que vale es el del archivo)
- *   SIN   Sin predespacho no figura en ninguno
+ *   OK    Predespacho     en Pre despacho con el remito generado (a cualquier cliente: vale el destino del archivo)
+ *   SIN   Sin predespacho no figura, o figura con el remito pendiente
  * Local destino → cliente: tabla de equivalencias (nombre normalizado → código). Al importar se resuelve solo si el
  * nombre matchea un único cliente del maestro; si no, queda "sin cliente" hasta que alguien lo asocie (se guarda y se
  * reutiliza). Grupo de despacho: grupos_clientes_miembros del código.
