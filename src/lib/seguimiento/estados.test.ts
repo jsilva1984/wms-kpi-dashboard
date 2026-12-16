@@ -35,13 +35,16 @@ describe("filasDesdeLibro", () => {
 });
 
 describe("estadoContenedor", () => {
-  const pre = [{ cliente: "1112 - CBA. PASEO LIBERTAD-CHEEK S.A.", remito: null }];
+  const pre = [{ cliente: "1112 - CBA. PASEO LIBERTAD-CHEEK S.A.", remito: "1056-00570444", generado: true }];
+  const pendiente = [{ cliente: "1112 - CBA. PASEO LIBERTAD-CHEEK S.A.", remito: null, generado: false }];
   it("despacho manda sobre el predespacho", () => {
     expect(estadoContenedor([{ guia: 1, estado: "DP_COT_OK", fecha: "2026-12-15", transporte: null }], pre).estado).toBe("DESP");
     expect(estadoContenedor([{ guia: 1, estado: "DP_INICIADO", fecha: "2026-12-15", transporte: null }], []).estado).toBe("ENV");
   });
-  it("predespacho a cualquier cliente cuenta como predespacho", () => {
+  it("predespacho solo con el remito generado; pendiente = sin predespacho", () => {
     expect(estadoContenedor([], pre).estado).toBe("OK");
+    expect(estadoContenedor([], pendiente).estado).toBe("SIN");
+    expect(estadoContenedor([], [...pendiente, ...pre]).estado).toBe("OK");
     expect(estadoContenedor([], []).estado).toBe("SIN");
   });
   it("código inicial con o sin guión", () => {

@@ -159,7 +159,7 @@ export async function leerVista(
 const DespachosSchema = z.array(
   z.looseObject({ guia: z.unknown(), estado_nombre: z.unknown(), fecha_creacion: z.unknown(), transporte_nombre: z.unknown() }),
 );
-const PreSchema = z.array(z.looseObject({ clienteNombre: z.unknown(), remito: z.unknown(), numero: z.unknown() }));
+const PreSchema = z.array(z.looseObject({ clienteNombre: z.unknown(), remito: z.unknown(), remito_generado: z.unknown(), numero: z.unknown() }));
 const txt = (v: unknown) => {
   const s = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
   return s === "" ? null : s;
@@ -185,7 +185,7 @@ async function consultar(sesion: SesionWms, contenedor: string, desde: string, h
   // El filtro "numero" del WMS es por contenido: me quedo con el contenedor exacto.
   const pres: PreWms[] = PreSchema.parse(pre)
     .filter((p) => String(p.numero ?? "").replace(/<[^>]*>/g, "").trim().toUpperCase() === contenedor)
-    .map((p) => ({ cliente: txt(p.clienteNombre), remito: txt(p.remito) }));
+    .map((p) => ({ cliente: txt(p.clienteNombre), remito: txt(p.remito), generado: p.remito_generado === true }));
   return { despachos, pres };
 }
 
