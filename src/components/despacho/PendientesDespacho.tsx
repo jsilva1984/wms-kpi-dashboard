@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { BOTON_SECUNDARIO } from "@/components/admin/primitivas";
+import { BarraArmarPlan } from "@/components/despacho/ArmarPlanPredespacho";
 import { PendientesDespachoSkeleton } from "@/components/despacho/DespachoSkeletons";
 import { KpiCard } from "@/components/kpis/KpiCard";
 import {
@@ -28,6 +29,8 @@ import {
 import { ErrorCarga } from "@/components/noecom/Estados";
 import { FILA_CLASS, TABLA_CLASS, TablaContenedor, Th } from "@/components/noecom/TablaMetricas";
 import { usePendientesDespacho } from "@/hooks/queries/useDespacho";
+import { useSesion } from "@/hooks/queries/useSesion";
+import { puede } from "@/lib/auth/permisos";
 import { fmtEntero, fmtFechaHora, LOCALE } from "@/lib/format";
 import { descargarXlsx, escribirXlsx, type Celda, type Hoja } from "@/lib/productividad/escribirXlsx";
 import { hoyArgentina } from "@/lib/reglas/ecom";
@@ -302,7 +305,7 @@ function Tablero({ origen, datos }: { origen: OrigenDespacho; datos: PendientesD
     return m;
   }, [filas]);
 
-  const { clientes, totalCajas, totalUnidades } = useMemo(() => {
+  const { filtradas, clientes, totalCajas, totalUnidades } = useMemo(() => {
     const q = normalizar(busquedaDiferida);
     const curvasElegidas = new Set(curvas);
     const filtradas = filas.filter(
@@ -323,7 +326,7 @@ function Tablero({ origen, datos }: { origen: OrigenDespacho; datos: PendientesD
     const agrupados = agruparPorCliente(filtradas);
     let unidades = 0;
     for (const c of agrupados) unidades += c.unidades;
-    return { clientes: agrupados, totalCajas: filtradas.length, totalUnidades: unidades };
+    return { filtradas, clientes: agrupados, totalCajas: filtradas.length, totalUnidades: unidades };
   }, [filas, busquedaDiferida, canal, tipo, curva, curvas, marca, grupo, propios, nombresNormalizados]);
 
   const hayFiltros =
@@ -332,6 +335,19 @@ function Tablero({ origen, datos }: { origen: OrigenDespacho; datos: PendientesD
     tipo !== "" ||
     marca !== "" ||
     (propios ? curvas.length > 0 || grupo !== "" : curva !== "");
+
+  // Armar plan de predespacho (solo Propios, con permiso y con filtros: nunca con la lista entera).
+  const { data: sesion } = useSesion();
+  const puedeArmarPlan = propios && (sesion ? puede(sesion, "despacho.predespacho") : false);
+  /** Filtros activos en texto corto, para el nombre por defecto del plan. */
+  const filtrosTexto = [
+    canal,
+    tipo,
+    curvas.length > 0 ? `Curva ${curvas.join("/")}` : "",
+    marca,
+    grupo === SIN_GRUPO ? "Sin grupo" : grupo,
+    busquedaDiferida.trim() !== "" ? `"${busquedaDiferida.trim()}"` : "",
+  ].filter((t) => t !== "");
 
   const limpiar = () => {
     setBusqueda("");
@@ -428,6 +444,10 @@ function Tablero({ origen, datos }: { origen: OrigenDespacho; datos: PendientesD
           detalle={`${entero(filas.length)} pendientes de ${entero(datos.totalFoto)} cajas`}
         />
       </div>
+
+      {puedeArmarPlan && hayFiltros && !sinFoto && (
+        <BarraArmarPlan filas={filtradas} filtros={filtrosTexto} actualizadoEn={datos.actualizadoEn} />
+      )}
 
       <TablaContenedor
         titulo="Pendientes por cliente"

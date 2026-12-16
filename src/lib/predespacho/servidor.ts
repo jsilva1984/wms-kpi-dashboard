@@ -5,7 +5,9 @@ import { z } from "zod";
 
 import { ErrorSupabase, llamarRpc } from "@/lib/maestros/supabase";
 import {
+  armarPlanesDespacho,
   clasificar,
+  clasificarDespacho,
   clientesDe,
   elegirSucursal,
   errorDeResultado,
@@ -16,18 +18,23 @@ import {
   necesitaReasignar,
   palletDelContenedor,
   preDelContenedor,
+  prePorContenedor,
+  type PreFila,
 } from "@/lib/predespacho/logica";
 import { hoyArgentina } from "@/lib/reglas/ecom";
 import { abrirSesionWms, WmsError, type SesionWms } from "@/lib/wms/cliente";
 import {
   ContenedorValidadoSchema,
   EstadoPlanSchema,
+  OrigenPredespachoSchema,
   ResultadoContenedorSchema,
   VALIDACION_INCLUIBLE,
   type ClienteWms,
   type ContenedorValidado,
   type CrearPlanBody,
+  type CrearPlanResponse,
   type EstadoPlan,
+  type OrigenPredespacho,
   type Plan,
   type PredespachoResponse,
   type ResultadoContenedor,
@@ -59,6 +66,12 @@ const leerPre = async (sesion: SesionWms, contenedor: string) =>
   preDelContenedor(
     await sesion.getJson("pallet/find_pre_despacho", new URLSearchParams({ fecha_desde: restarDias(hoyArgentina(), DIAS_PRE), numero: contenedor })),
     contenedor,
+  );
+
+/** Todo el Pre despacho pendiente (sin remito) de una vez (~3 s, ~10 MB), agrupado por contenedor. */
+const leerPrePendiente = async (sesion: SesionWms) =>
+  prePorContenedor(
+    await sesion.getJson("pallet/find_pre_despacho", new URLSearchParams({ fecha_desde: restarDias(hoyArgentina(), DIAS_PRE), pendiente_envio: "pendiente" })),
   );
 
 const leerPallet = async (sesion: SesionWms, contenedor: string) =>
@@ -93,14 +106,15 @@ async function clientePorId(clienteId: number, sesion?: SesionWms): Promise<Clie
 /* ---------------- Planes (Supabase) ---------------- */
 
 const COLUMNAS =
-  "id, nombre, cliente_wms_id, cliente_codigo, cliente_nombre, contenedores, unidades, estado, creado_por_email, creado_en, ejecutado_por_email, ejecutado_en, resultados, mensaje, tiene_pdf";
+  "id, origen, nombre, cliente_wms_id, cliente_codigo, cliente_nombre, contenedores, unidades, estado, creado_por_email, creado_en, ejecutado_por_email, ejecutado_en, resultados, mensaje, tiene_pdf";
 
 const PlanRow = z.object({
   id: z.string(),
+  origen: OrigenPredespachoSchema,
   nombre: z.string(),
-  cliente_wms_id: z.number(),
-  cliente_codigo: z.string(),
-  cliente_nombre: z.string(),
+  cliente_wms_id: z.number().nullable(),
+  cliente_codigo: z.string().nullable(),
+  cliente_nombre: z.string().nullable(),
   contenedores: z.array(ContenedorValidadoSchema),
   unidades: z.coerce.number(),
   estado: EstadoPlanSchema,
@@ -117,6 +131,7 @@ const iso = (s: string | null) => (s ? new Date(s).toISOString() : null);
 function aPlan(r: z.infer<typeof PlanRow>): Plan {
   return {
     id: r.id,
+    origen: r.origen,
     nombre: r.nombre,
     clienteId: r.cliente_wms_id,
     clienteCodigo: r.cliente_codigo,
@@ -141,13 +156,14 @@ export async function leerPlan(supabase: SupabaseClient, id: string): Promise<Pl
   return aPlan(PlanRow.parse(data));
 }
 
-export async function leerVista(supabase: SupabaseClient, puedeEjecutar: boolean): Promise<PredespachoResponse> {
+export async function leerVista(supabase: SupabaseClient, origen: OrigenPredespacho, puedeEjecutar: boolean): Promise<PredespachoResponse> {
   const desde = new Date(Date.now() - 30 * 86_400_000).toISOString();
   const [pend, ejec] = await Promise.all([
-    supabase.from("predespacho_planes").select(COLUMNAS).in("estado", ["PENDIENTE", "EJECUTANDO"]).order("creado_en").limit(200),
+    supabase.from("predespacho_planes").select(COLUMNAS).eq("origen", origen).in("estado", ["PENDIENTE", "EJECUTANDO"]).order("creado_en").limit(200),
     supabase
       .from("predespacho_planes")
       .select(COLUMNAS)
+      .eq("origen", origen)
       .in("estado", ["EJECUTADO", "PARCIAL", "ERROR"])
       .gte("ejecutado_en", desde)
       .order("ejecutado_en", { ascending: false })
@@ -178,20 +194,33 @@ async function enOtrosPlanes(supabase: SupabaseClient): Promise<Map<string, stri
 
 /* ---------------- Validar y crear ---------------- */
 
-export async function validar(supabase: SupabaseClient, contenedores: readonly string[], clienteId: number): Promise<ContenedorValidado[]> {
+/**
+ * Estado de cada contenedor en el Pre despacho del WMS (solo lectura).
+ * remanentes: contra el cliente destino (LISTO / REASIGNAR). despacho: sin destino (LISTO si ya tiene local).
+ */
+export async function validar(
+  supabase: SupabaseClient,
+  contenedores: readonly string[],
+  destino: { origen: "remanentes"; clienteId: number } | { origen: "despacho" },
+): Promise<ContenedorValidado[]> {
   const sesion = await abrirSesionWms();
-  const [cliente, otros] = await Promise.all([clientePorId(clienteId, sesion), enOtrosPlanes(supabase)]);
+  const [cliente, otros, pendiente] = await Promise.all([
+    destino.origen === "remanentes" ? clientePorId(destino.clienteId, sesion) : Promise.resolve(null),
+    enOtrosPlanes(supabase),
+    // Despacho: una sola lectura del Pre despacho pendiente; solo se consulta de a uno lo que no figura ahí.
+    destino.origen === "despacho" ? leerPrePendiente(sesion) : Promise.resolve(null),
+  ]);
   const salida: ContenedorValidado[] = new Array<ContenedorValidado>(contenedores.length);
   let i = 0;
   const trabajador = async () => {
     while (i < contenedores.length) {
       const k = i++;
       const c = contenedores[k];
-      const pre = await leerPre(sesion, c);
+      const pre: PreFila[] = pendiente?.get(c) ?? (await leerPre(sesion, c));
       const otroPlan = otros.get(c) ?? null;
       salida[k] = {
         contenedor: c,
-        validacion: clasificar(pre, cliente.codigo, otroPlan !== null),
+        validacion: cliente ? clasificar(pre, cliente.codigo, otroPlan !== null) : clasificarDespacho(pre, otroPlan !== null),
         clienteActual: pre[0]?.cliente ?? null,
         unidades: pre[0]?.unidades ?? null,
         remito: pre.find((p) => p.remito)?.remito ?? null,
@@ -203,21 +232,47 @@ export async function validar(supabase: SupabaseClient, contenedores: readonly s
   return salida;
 }
 
-/** Revalida en el WMS y guarda el plan con los contenedores incluibles. */
-export async function crearPlan(supabase: SupabaseClient, body: CrearPlanBody): Promise<void> {
-  const validados = await validar(supabase, body.contenedores, body.clienteId);
+/**
+ * Revalida en el WMS y guarda el/los plan(es) con los contenedores incluibles.
+ * remanentes: un plan con el cliente destino. despacho: uno con todo o uno por local, de a 100 como máximo.
+ */
+export async function crearPlan(
+  supabase: SupabaseClient,
+  body: CrearPlanBody,
+): Promise<Pick<CrearPlanResponse, "creados" | "excluidos">> {
+  const unicos = [...new Set(body.contenedores)];
+  const destino = body.origen === "remanentes" && body.clienteId !== undefined ? { origen: "remanentes" as const, clienteId: body.clienteId } : null;
+  if (body.origen === "remanentes" && !destino) throw new ErrorPredespacho("DATOS_INVALIDOS", "Elegí el cliente destino.");
+  const validados = await validar(supabase, unicos, destino ?? { origen: "despacho" });
   const incluidos = validados.filter((v) => VALIDACION_INCLUIBLE[v.validacion]);
+  const excluidos = validados.filter((v) => !VALIDACION_INCLUIBLE[v.validacion]);
   if (incluidos.length === 0) {
-    throw new ErrorPredespacho("DATOS_INVALIDOS", "Ningún contenedor se puede predespachar (sin Pre despacho, con remito o en otro plan).");
+    throw new ErrorPredespacho("DATOS_INVALIDOS", "Ningún contenedor se puede predespachar (sin Pre despacho, con remito, sin local o en otro plan).");
   }
-  const cliente = await clientePorId(body.clienteId);
-  await llamarRpc(supabase, "predespacho_crear", {
-    p_nombre: body.nombre,
-    p_cliente_id: cliente.clienteId,
-    p_cliente_codigo: cliente.codigo,
-    p_cliente_nombre: cliente.nombre,
-    p_contenedores: incluidos,
-  });
+
+  const planes = destino
+    ? [{ nombre: body.nombre, contenedores: incluidos, cliente: await clientePorId(destino.clienteId) }]
+    : armarPlanesDespacho(body.nombre, incluidos, body.porLocal).map((p) => ({
+        nombre: p.nombre,
+        contenedores: p.contenedores,
+        cliente: p.local ? { clienteId: null, codigo: p.local.codigo, nombre: p.local.nombre } : null,
+      }));
+
+  const creados: CrearPlanResponse["creados"] = [];
+  for (const p of planes) {
+    const id = z.uuid().parse(
+      await llamarRpc(supabase, "predespacho_crear", {
+        p_origen: body.origen,
+        p_nombre: p.nombre,
+        p_cliente_id: p.cliente?.clienteId ?? null,
+        p_cliente_codigo: p.cliente?.codigo ?? null,
+        p_cliente_nombre: p.cliente?.nombre ?? null,
+        p_contenedores: p.contenedores,
+      }),
+    );
+    creados.push({ id, nombre: p.nombre, contenedores: p.contenedores.length });
+  }
+  return { creados, excluidos };
 }
 
 /* ---------------- Ejecutar (ESCRIBE en el WMS) ---------------- */
@@ -234,11 +289,11 @@ function mensajeWms(err: unknown): string {
 }
 
 /**
- * Ejecuta un plan: reasigna al destino lo que haga falta, genera los remitos con un único POST y verifica cada uno.
+ * Ejecuta un plan: (remanentes) reasigna al destino lo que haga falta; genera los remitos con un único POST y verifica cada uno.
+ * Despacho no reasigna nunca: el remito sale con el local que el contenedor ya tiene en el WMS.
  * Siempre deja el plan en EJECUTADO / PARCIAL / ERROR con el detalle por contenedor.
  */
-export async function ejecutarPlan(supabase: SupabaseClient, planId: string): Promise<Plan> {
-  const plan = await leerPlan(supabase, planId);
+export async function ejecutarPlan(supabase: SupabaseClient, planId: string, plan: Plan): Promise<Plan> {
   const tomado = z.boolean().parse(await llamarRpc(supabase, "predespacho_iniciar", { p_id: planId }));
   if (!tomado) throw new ErrorPredespacho("EN_CURSO", `El plan "${plan.nombre}" ya se ejecutó o se está ejecutando.`);
 
@@ -255,13 +310,19 @@ export async function ejecutarPlan(supabase: SupabaseClient, planId: string): Pr
 
   try {
     const sesion = await abrirSesionWms();
-    const suc = elegirSucursal(
-      await sesion.getJson("sucursal/find_by", new URLSearchParams({ deleted: "false", "cliente.clienteId": String(plan.clienteId) })),
-      plan.clienteCodigo,
-    );
-    if ("error" in suc) throw new ErrorPredespacho("DATOS_INVALIDOS", suc.error);
+    // Destino (solo remanentes): cliente + lugar de entrega.
+    let destino: { clienteId: number; codigo: string; sucursalId: number } | null = null;
+    if (plan.origen === "remanentes") {
+      if (plan.clienteId === null || plan.clienteCodigo === null) throw new ErrorPredespacho("DATOS_INVALIDOS", "El plan no tiene cliente destino.");
+      const suc = elegirSucursal(
+        await sesion.getJson("sucursal/find_by", new URLSearchParams({ deleted: "false", "cliente.clienteId": String(plan.clienteId) })),
+        plan.clienteCodigo,
+      );
+      if ("error" in suc) throw new ErrorPredespacho("DATOS_INVALIDOS", suc.error);
+      destino = { clienteId: plan.clienteId, codigo: plan.clienteCodigo, sucursalId: suc.sucursalId };
+    }
 
-    // 1. Reasignar al destino lo que haga falta (de a uno).
+    // 1. Revisar cada contenedor y (remanentes) reasignar al destino lo que haga falta (de a uno).
     const listos: { contenedor: string; palletId: number }[] = [];
     for (const { contenedor } of plan.contenedores) {
       try {
@@ -275,28 +336,38 @@ export async function ejecutarPlan(supabase: SupabaseClient, planId: string): Pr
           fallar(contenedor, `Ya tenía el remito ${conRemito.remito ?? "generado"}; no se tocó.`);
           continue;
         }
+        if (!destino) {
+          // Despacho: sin reasignar; tiene que seguir con un local asignado.
+          const palletId = pre[0]?.palletId ?? null;
+          if (clasificarDespacho(pre, false) === "SIN_CLIENTE" || palletId === null) {
+            fallar(contenedor, palletId === null ? "No se encontró el contenedor en el WMS." : "No tiene local asignado en el WMS.");
+            continue;
+          }
+          listos.push({ contenedor, palletId });
+          continue;
+        }
         const pallet = await leerPallet(sesion, contenedor);
         const palletId = typeof pallet?.palletId === "number" ? pallet.palletId : null;
         if (!pallet || palletId === null) {
           fallar(contenedor, "No se encontró el contenedor en el WMS.");
           continue;
         }
-        if (necesitaReasignar(pallet, plan.clienteId, suc.sucursalId)) {
+        if (necesitaReasignar(pallet, destino.clienteId, destino.sucursalId)) {
           const errValidar = errorDeResultado(await sesion.escribirJson("pallet/validar_edicion", { palletId }));
           if (errValidar) {
             fallar(contenedor, `El WMS no permite editarlo: ${errValidar}`);
             continue;
           }
-          console.info(`[predespacho] reasignar ${contenedor} → cliente ${plan.clienteCodigo} (plan ${planId})`);
+          console.info(`[predespacho] reasignar ${contenedor} → cliente ${destino.codigo} (plan ${planId})`);
           const errAct = errorDeResultado(
-            await sesion.escribirForm("pallet/actualizar", formReasignar(pallet, plan.clienteId, suc.sucursalId)),
+            await sesion.escribirForm("pallet/actualizar", formReasignar(pallet, destino.clienteId, destino.sucursalId)),
           );
           if (errAct) {
             fallar(contenedor, `No se pudo reasignar: ${errAct}`);
             continue;
           }
           const despues = await leerPallet(sesion, contenedor);
-          if (!despues || necesitaReasignar(despues, plan.clienteId, suc.sucursalId)) {
+          if (!despues || necesitaReasignar(despues, destino.clienteId, destino.sucursalId)) {
             fallar(contenedor, "Se reasignó pero el WMS no muestra el cliente o el lugar de entrega nuevos.");
             continue;
           }
@@ -311,7 +382,7 @@ export async function ejecutarPlan(supabase: SupabaseClient, planId: string): Pr
 
     // 2. Generar los remitos (un solo POST) y 3. verificar cada uno (aunque el POST falle, puede haberlos generado).
     if (listos.length > 0) {
-      console.info(`[predespacho] remitos de ${listos.length} contenedor(es) (plan ${planId})`);
+      console.info(`[predespacho] remitos de ${listos.length} contenedor(es) (plan ${planId}, ${plan.origen})`);
       try {
         const archivo = await sesion.escribirFormArchivo("despacho/imprimir_pre_remito_pdf", formRemitos(listos.map((l) => l.palletId)));
         if (esPdf(archivo.bytes)) pdf = Buffer.from(archivo.bytes).toString("base64");

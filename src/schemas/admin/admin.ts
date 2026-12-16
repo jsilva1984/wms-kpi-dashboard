@@ -178,6 +178,8 @@ export const PLANTILLAS_ROL = [
       "despacho.clientes",
       "despacho.propios",
       "despacho.actualizar",
+      "despacho.predespacho",
+      "despacho.predespacho_ejecutar",
       "carga_inicial.resumen",
       "carga_inicial.colecciones",
       "carga_inicial.datos",
@@ -212,8 +214,8 @@ export const PLANTILLAS_ROL = [
   {
     id: "despacho",
     nombre: "Pendiente de Despacho",
-    descripcion: "Clientes y Propios pendientes de despacho: ver y actualizar desde el WMS.",
-    permisos: ["despacho.clientes", "despacho.propios", "despacho.actualizar"],
+    descripcion: "Clientes y Propios pendientes de despacho: ver, actualizar desde el WMS y predespachar.",
+    permisos: ["despacho.clientes", "despacho.propios", "despacho.actualizar", "despacho.predespacho", "despacho.predespacho_ejecutar"],
   },
   {
     id: "carga_inicial",

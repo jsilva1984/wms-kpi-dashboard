@@ -1,5 +1,5 @@
 import { fmtEntero, fmtFechaHora } from "@/lib/format";
-import type { ContenedorValidado, EstadoPlan, Plan } from "@/schemas/predespacho/predespacho";
+import type { ContenedorValidado, EstadoPlan, OrigenPredespacho, Plan } from "@/schemas/predespacho/predespacho";
 
 export const NUM = "font-mono tabular-nums tracking-tight";
 
@@ -7,6 +7,13 @@ export const entero = (n: number): string => fmtEntero.format(n);
 
 /** "15/12/2026 10:30" (hora AR). */
 export const fechaHora = (iso: string): string => fmtFechaHora.format(new Date(iso)).replace(",", "");
+
+/** "16/12 10:30" (ahora, hora AR): para nombres de plan por defecto. */
+export function diaHoraCorta(fecha: Date = new Date()): string {
+  const p: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const x of fmtFechaHora.formatToParts(fecha)) p[x.type] = x.value;
+  return `${p.day ?? ""}/${p.month ?? ""} ${p.hour ?? ""}:${p.minute ?? ""}`;
+}
 
 /** Pill base (los colores van aparte, como clases literales para Tailwind v4). */
 export const PILL =
@@ -29,8 +36,18 @@ const TONO = {
 
 export const CHIP_TEAL = TONO.teal;
 export const CHIP_BLUE = TONO.blue;
+export const CHIP_VIOLET = TONO.violet;
 
-/** Texto y color de la pill de validación. `codigoDestino`: código del cliente del plan. */
+/** Pill del origen del plan (tarjetas de pendientes). */
+export const ESTILO_ORIGEN: Record<OrigenPredespacho, { texto: string; clase: string }> = {
+  remanentes: { texto: "REMANENTES", clase: TONO.teal },
+  despacho: { texto: "DESPACHO", clase: TONO.violet },
+};
+
+/**
+ * Texto y color de la pill de validación. `codigoDestino`: código del cliente del plan
+ * (solo remanentes; en despacho nunca hay REASIGNAR).
+ */
 export function pillValidacion(c: ContenedorValidado, codigoDestino: string): { texto: string; clase: string } {
   switch (c.validacion) {
     case "LISTO":
@@ -43,7 +60,40 @@ export function pillValidacion(c: ContenedorValidado, codigoDestino: string): { 
       return { texto: "No está en Pre despacho", clase: TONO.rose };
     case "EN_OTRO_PLAN":
       return { texto: c.otroPlan ? `En plan ${c.otroPlan}` : "En otro plan", clase: TONO.amber };
+    case "SIN_CLIENTE":
+      return { texto: "Sin local", clase: TONO.rose };
   }
+}
+
+/* ---------------- Locales (despacho) ---------------- */
+
+/** Código del local de un "1198 - VILLA DEVOTO - CHEEK S.A." (o el texto entero si no tiene guion). */
+export function codigoLocal(clienteActual: string): string {
+  const i = clienteActual.indexOf(" - ");
+  return (i > 0 ? clienteActual.slice(0, i) : clienteActual).trim();
+}
+
+/** Códigos de local distintos de una lista de contenedores validados (sin los que no tienen local). */
+export function localesDistintos(contenedores: readonly ContenedorValidado[]): string[] {
+  const s = new Set<string>();
+  for (const c of contenedores) if (c.clienteActual) s.add(codigoLocal(c.clienteActual));
+  return [...s];
+}
+
+/**
+ * Local / cliente para mostrar en una tarjeta: el del plan si lo tiene (remanentes o despacho de un
+ * solo local); si no, "Varios locales (N)".
+ */
+export function localDelPlan(p: Plan): { codigo: string; nombre: string } {
+  if (p.clienteNombre !== null) {
+    return { codigo: p.clienteCodigo ?? "—", nombre: p.clienteNombre };
+  }
+  const n = localesDistintos(p.contenedores).length;
+  if (n === 1) {
+    const actual = p.contenedores.find((c) => c.clienteActual)?.clienteActual ?? "";
+    return { codigo: codigoLocal(actual), nombre: actual };
+  }
+  return { codigo: `${fmtEntero.format(n)} locales`, nombre: "Varios locales" };
 }
 
 /* ---------------- Estado del plan ---------------- */

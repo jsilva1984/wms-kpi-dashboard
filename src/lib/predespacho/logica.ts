@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import type { Validacion } from "@/schemas/predespacho/predespacho";
+import type { ContenedorValidado, Validacion } from "@/schemas/predespacho/predespacho";
 
-/** Lógica pura del Predespacho de Remanentes (sin I/O; ver logica.test.ts). */
+/** Lógica pura del Predespacho (Remanentes y Pendiente de Despacho; sin I/O; ver logica.test.ts). */
 
 const txt = (v: unknown): string | null => {
   const s = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
@@ -41,22 +41,45 @@ export const PreFilaSchema = z.looseObject({
 });
 export type PreFila = { palletId: number | null; cliente: string | null; unidades: number | null; remito: string | null; generado: boolean };
 
+/** Filas de `pallet/find_pre_despacho` (lista completa) agrupadas por contenedor. */
+export function prePorContenedor(datos: unknown): Map<string, PreFila[]> {
+  const mapa = new Map<string, PreFila[]>();
+  for (const p of z.array(PreFilaSchema).parse(datos)) {
+    const n = numeroLimpio(p.numero);
+    if (!n) continue;
+    const lista = mapa.get(n) ?? [];
+    lista.push(aPreFila(p));
+    mapa.set(n, lista);
+  }
+  return mapa;
+}
+
+const aPreFila = (p: z.infer<typeof PreFilaSchema>): PreFila => ({
+  palletId: entero(p.palletId),
+  cliente: txt(p.clienteNombre),
+  unidades: typeof p.unidades === "number" ? p.unidades : null,
+  remito: txt(p.remito),
+  generado: p.remito_generado === true || txt(p.remito) !== null,
+});
+
 /** Filas de `pallet/find_pre_despacho?numero=` del contenedor exacto. */
 export function preDelContenedor(datos: unknown, contenedor: string): PreFila[] {
   return z
     .array(PreFilaSchema)
     .parse(datos)
     .filter((p) => numeroLimpio(p.numero) === contenedor)
-    .map((p) => ({
-      palletId: entero(p.palletId),
-      cliente: txt(p.clienteNombre),
-      unidades: typeof p.unidades === "number" ? p.unidades : null,
-      remito: txt(p.remito),
-      generado: p.remito_generado === true || txt(p.remito) !== null,
-    }));
+    .map(aPreFila);
 }
 
 /** Validación de un contenedor para un plan con destino `codigoDestino`. */
+/** Despacho: no se reasigna; sirve si está en Pre despacho, sin remito y con un local asignado. */
+export function clasificarDespacho(pre: readonly PreFila[], enOtroPlan: boolean): Validacion {
+  if (enOtroPlan) return "EN_OTRO_PLAN";
+  if (pre.length === 0) return "NO_ENCONTRADO";
+  if (pre.some((p) => p.generado)) return "CON_REMITO";
+  return pre.every((p) => codigoDe(p.cliente) !== null) ? "LISTO" : "SIN_CLIENTE";
+}
+
 export function clasificar(pre: readonly PreFila[], codigoDestino: string, enOtroPlan: boolean): Validacion {
   if (enOtroPlan) return "EN_OTRO_PLAN";
   if (pre.length === 0) return "NO_ENCONTRADO";
@@ -186,3 +209,38 @@ export function elegirSucursal(datos: unknown, codigo: string): { sucursalId: nu
 /** ¿Los bytes son un PDF ("%PDF")? */
 export const esPdf = (bytes: Uint8Array) =>
   bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+
+/** Máximo de contenedores por plan (lo controla también la RPC). */
+const MAX_PLAN = 100;
+
+/**
+ * Despacho: arma los planes a crear con los contenedores incluibles.
+ * `porLocal` → un plan por local (código de cliente); si no, uno con todo. Más de 100 se parte en varios ("(1/3)").
+ */
+export function armarPlanesDespacho(
+  nombre: string,
+  incluidos: readonly ContenedorValidado[],
+  porLocal: boolean,
+): { nombre: string; contenedores: ContenedorValidado[]; local: { codigo: string; nombre: string } | null }[] {
+  const grupos = new Map<string, ContenedorValidado[]>();
+  for (const c of incluidos) {
+    const clave = porLocal ? (codigoDe(c.clienteActual) ?? "?") : "";
+    const lista = grupos.get(clave) ?? [];
+    lista.push(c);
+    grupos.set(clave, lista);
+  }
+  const salida: ReturnType<typeof armarPlanesDespacho> = [];
+  for (const [clave, lista] of [...grupos].sort(([a], [b]) => a.localeCompare(b, "es", { numeric: true }))) {
+    const local = porLocal && clave !== "?" ? { codigo: clave, nombre: lista[0]?.clienteActual ?? clave } : null;
+    const base = local ? `${nombre} · ${local.nombre}` : nombre;
+    const partes = Math.ceil(lista.length / MAX_PLAN);
+    for (let i = 0; i < partes; i++) {
+      salida.push({
+        nombre: (partes > 1 ? `${base} (${i + 1}/${partes})` : base).slice(0, 120),
+        contenedores: lista.slice(i * MAX_PLAN, (i + 1) * MAX_PLAN),
+        local,
+      });
+    }
+  }
+  return salida;
+}

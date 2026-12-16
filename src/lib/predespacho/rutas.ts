@@ -5,11 +5,37 @@ import { responder, responderErrorRpc } from "@/lib/carga-inicial/rutas";
 import { ErrorPredespacho } from "@/lib/predespacho/servidor";
 import { WmsError } from "@/lib/wms/cliente";
 import type { Sesion } from "@/schemas/auth/permisos";
+import { OrigenPredespachoSchema, type OrigenPredespacho } from "@/schemas/predespacho/predespacho";
 
 export { responder };
 
-export const puedeEjecutarPre = (s: Sesion) => puede(s, "remanentes.predespacho_ejecutar");
-export const puedeVerPre = (s: Sesion) => puede(s, "remanentes.predespacho") || puedeEjecutarPre(s);
+const PERMISOS = {
+  remanentes: { armar: "remanentes.predespacho", ejecutar: "remanentes.predespacho_ejecutar", nombre: "Remanentes" },
+  despacho: { armar: "despacho.predespacho", ejecutar: "despacho.predespacho_ejecutar", nombre: "Pendiente de Despacho" },
+} as const;
+
+export const puedeEjecutarPre = (s: Sesion, o: OrigenPredespacho) => puede(s, PERMISOS[o].ejecutar);
+export const puedeArmarPre = (s: Sesion, o: OrigenPredespacho) => puede(s, PERMISOS[o].armar);
+export const puedeVerPre = (s: Sesion, o: OrigenPredespacho) => puedeArmarPre(s, o) || puedeEjecutarPre(s, o);
+/** ¿Ve el predespacho de algún origen? (clientes, PDF). */
+export const puedeVerAlgunPre = (s: Sesion) => puedeVerPre(s, "remanentes") || puedeVerPre(s, "despacho");
+
+/** `?origen=` (por defecto remanentes, como antes) o null si es inválido. */
+export function origenDe(valor: string | null): OrigenPredespacho | null {
+  const r = OrigenPredespachoSchema.safeParse(valor ?? "remanentes");
+  return r.success ? r.data : null;
+}
+
+export const sinPermisoPre = (o: OrigenPredespacho, accion: "ver" | "armar" | "ejecutar") =>
+  responder(
+    "SIN_PERMISO",
+    accion === "ejecutar"
+      ? `No tenés permiso para predespachar en el WMS (${PERMISOS[o].nombre}).`
+      : accion === "armar"
+        ? `No tenés permiso para armar planes de predespacho (${PERMISOS[o].nombre}).`
+        : `No tenés permiso para ver el Predespacho de ${PERMISOS[o].nombre}.`,
+    403,
+  );
 
 /** Errores propios, del WMS (502) y de las RPCs. */
 export function responderErrorPre(contexto: string, err: unknown): Response {

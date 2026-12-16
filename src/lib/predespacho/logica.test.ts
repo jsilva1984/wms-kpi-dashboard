@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  armarPlanesDespacho,
   clasificar,
+  clasificarDespacho,
   clientesDe,
   elegirSucursal,
   errorDeResultado,
@@ -12,7 +14,9 @@ import {
   palletDelContenedor,
   parsearContenedores,
   preDelContenedor,
+  prePorContenedor,
 } from "@/lib/predespacho/logica";
+import type { ContenedorValidado } from "@/schemas/predespacho/predespacho";
 
 const preFila = (numero: string, cliente: string, remito: string | null = null, generado: boolean | null = null) => ({
   palletId: 1608431, numero, clienteNombre: cliente, unidades: 5, remito, remito_generado: generado,
@@ -85,5 +89,56 @@ describe("respuestas, clientes y lugares de entrega", () => {
     expect(elegirSucursal([{ sucursalId: 7, descripcion: "OTRO" }, { sucursalId: 5, descripcion: "LUGAR DE ENTREGA 1 DE 1005" }], "1005")).toEqual({ sucursalId: 5, descripcion: "LUGAR DE ENTREGA 1 DE 1005" });
     expect("error" in elegirSucursal([], "1005")).toBe(true);
     expect("error" in elegirSucursal([{ sucursalId: 7, descripcion: "A" }, { sucursalId: 8, descripcion: "B" }], "1005")).toBe(true);
+  });
+});
+
+describe("despacho", () => {
+  const fila = (cliente: string | null, generado = false) => ({ palletId: 1, cliente, unidades: 10, remito: generado ? "1056-1" : null, generado });
+
+  it("clasificarDespacho: sin reasignar; exige local y sin remito", () => {
+    expect(clasificarDespacho([fila("1112 - CBA")], false)).toBe("LISTO");
+    expect(clasificarDespacho([fila(null)], false)).toBe("SIN_CLIENTE");
+    expect(clasificarDespacho([fila("SIN CODIGO")], false)).toBe("SIN_CLIENTE");
+    expect(clasificarDespacho([fila("1112 - CBA", true)], false)).toBe("CON_REMITO");
+    expect(clasificarDespacho([], false)).toBe("NO_ENCONTRADO");
+    expect(clasificarDespacho([fila("1112 - CBA")], true)).toBe("EN_OTRO_PLAN");
+  });
+
+  it("prePorContenedor agrupa la lista completa por número limpio", () => {
+    const m = prePorContenedor([
+      { palletId: 1, numero: "CI1", clienteNombre: "1112 - CBA", remito_generado: false },
+      { palletId: 2, numero: "<b>ci2</b>", clienteNombre: "1200 - LINIERS" },
+      { palletId: 3, numero: null },
+    ]);
+    expect([...m.keys()]).toEqual(["CI1", "CI2"]);
+    expect(m.get("CI2")?.[0]?.cliente).toBe("1200 - LINIERS");
+  });
+
+  const cont = (n: number, cliente: string): ContenedorValidado => ({
+    contenedor: `CI${n}`,
+    validacion: "LISTO",
+    clienteActual: cliente,
+    unidades: 1,
+    remito: null,
+    otroPlan: null,
+  });
+
+  it("armarPlanesDespacho: uno con todo, partido de a 100", () => {
+    const lista = Array.from({ length: 230 }, (_, i) => cont(i, i % 2 ? "1112 - CBA" : "1200 - LINIERS"));
+    const planes = armarPlanesDespacho("Curva R", lista, false);
+    expect(planes.map((p) => [p.nombre, p.contenedores.length])).toEqual([
+      ["Curva R (1/3)", 100],
+      ["Curva R (2/3)", 100],
+      ["Curva R (3/3)", 30],
+    ]);
+    expect(planes[0]?.local).toBeNull();
+  });
+
+  it("armarPlanesDespacho: uno por local, ordenado por código", () => {
+    const planes = armarPlanesDespacho("Curva R", [cont(1, "1200 - LINIERS"), cont(2, "1112 - CBA"), cont(3, "1200 - LINIERS")], true);
+    expect(planes.map((p) => [p.nombre, p.contenedores.length, p.local?.codigo])).toEqual([
+      ["Curva R · 1112 - CBA", 1, "1112"],
+      ["Curva R · 1200 - LINIERS", 2, "1200"],
+    ]);
   });
 });

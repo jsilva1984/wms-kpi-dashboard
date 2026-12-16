@@ -3,7 +3,15 @@
 import { useId, useState } from "react";
 import { ChevronDown, FileDown, History, PackageCheck } from "lucide-react";
 import { Aviso } from "@/components/admin/primitivas";
-import { CHIP_BLUE, entero, ESTILO_ESTADO_PLAN, fechaHora, NUM, PILL } from "@/components/predespacho/comunes";
+import {
+  CHIP_BLUE,
+  entero,
+  ESTILO_ESTADO_PLAN,
+  fechaHora,
+  localDelPlan,
+  NUM,
+  PILL,
+} from "@/components/predespacho/comunes";
 import { cn } from "@/lib/utils";
 import { PREDESPACHO_API, type Plan } from "@/schemas/predespacho/predespacho";
 
@@ -14,6 +22,10 @@ function FilaEjecutado({ plan }: { plan: Plan }) {
   const conRemito = plan.resultados.filter((r) => r.remito !== null).length;
   const total = plan.resultados.length || plan.contenedores.length;
   const completo = total > 0 && conRemito === total;
+  const despacho = plan.origen === "despacho";
+  const local = localDelPlan(plan);
+  // despacho: el local de cada contenedor sale de la validación guardada en el plan.
+  const localDe = new Map(plan.contenedores.map((c) => [c.contenedor, c.clienteActual]));
 
   return (
     <li className={cn("rounded-xl border border-border/70 border-l-4 bg-card", estilo.borde)}>
@@ -36,8 +48,8 @@ function FilaEjecutado({ plan }: { plan: Plan }) {
           <span className={cn(PILL, estilo.clase)}>{estilo.texto}</span>
           <span className="font-semibold text-foreground">{plan.nombre}</span>
           <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            <span className={cn(PILL, CHIP_BLUE, NUM)}>{plan.clienteCodigo}</span>
-            <span className="truncate">{plan.clienteNombre}</span>
+            <span className={cn(PILL, CHIP_BLUE, NUM)}>{local.codigo}</span>
+            <span className="truncate">{local.nombre}</span>
           </span>
           <span className="text-sm text-muted-foreground">
             {plan.ejecutadoEn && <span className={cn(NUM, "text-foreground")}>{fechaHora(plan.ejecutadoEn)}</span>}
@@ -86,7 +98,7 @@ function FilaEjecutado({ plan }: { plan: Plan }) {
                         Contenedor
                       </th>
                       <th scope="col" className="px-3 py-2">
-                        Reasignación
+                        {despacho ? "Local en el WMS" : "Reasignación"}
                       </th>
                       <th scope="col" className="px-3 py-2">
                         Remito
@@ -98,7 +110,9 @@ function FilaEjecutado({ plan }: { plan: Plan }) {
                       <tr key={r.contenedor} className="border-t border-border/60">
                         <td className={cn(NUM, "px-3 py-2 font-semibold text-foreground")}>{r.contenedor}</td>
                         <td className="px-3 py-2 text-muted-foreground">
-                          {r.reasignadoDesde ? (
+                          {despacho ? (
+                            (localDe.get(r.contenedor) ?? "—")
+                          ) : r.reasignadoDesde ? (
                             <span className="text-violet-700 dark:text-violet-300">
                               reasignado desde {r.reasignadoDesde}
                             </span>
