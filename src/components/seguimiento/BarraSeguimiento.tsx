@@ -1,13 +1,13 @@
 "use client";
 
-import { useId } from "react";
-import { Clock, FileSpreadsheet as Sheet, History, Loader2, RefreshCw } from "lucide-react";
-import { Aviso, BOTON_SECUNDARIO } from "@/components/admin/primitivas";
+import { useId, useState } from "react";
+import { Clock, FileSpreadsheet as Sheet, History, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Aviso, BOTON_SECUNDARIO, Confirmacion } from "@/components/admin/primitivas";
 import { CAMPO_CLASS } from "@/components/noecom/controles";
 import { ImportarSeguimientoBoton } from "@/components/seguimiento/ImportarSeguimientoDialog";
 import { ProgresoWms } from "@/components/seguimiento/ProgresoWms";
 import { entero, etiquetaImportacion, fechaHora, NUM } from "@/components/seguimiento/comunes";
-import { useActualizarEstados } from "@/hooks/queries/useSeguimiento";
+import { useActualizarEstados, useEliminarImportacion } from "@/hooks/queries/useSeguimiento";
 import { cn } from "@/lib/utils";
 import type { Importacion } from "@/schemas/seguimiento/seguimiento";
 
@@ -17,7 +17,9 @@ export function BarraSeguimiento({
   actual,
   seleccion,
   puedeImportar,
+  puedeEliminar,
   onVista,
+  onEliminada,
   cargando,
 }: {
   importaciones: readonly Importacion[];
@@ -25,6 +27,10 @@ export function BarraSeguimiento({
   /** Valor del selector (la elegida, aunque todavía se esté cargando). */
   seleccion: string;
   puedeImportar: boolean;
+  /** remanentes.seguimiento_eliminar */
+  puedeEliminar: boolean;
+  /** Después de eliminar: volver a la última importación. */
+  onEliminada: () => void;
   /** Cambia la importación mostrada. */
   onVista: (id: string) => void;
   /** Se está trayendo otra importación del historial. */
@@ -32,6 +38,8 @@ export function BarraSeguimiento({
 }) {
   const idSelector = useId();
   const actualizar = useActualizarEstados({ onVista });
+  const eliminar = useEliminarImportacion({ onEliminada });
+  const [confirmarBorrado, setConfirmarBorrado] = useState(false);
   const hojas = Object.entries(actual.hojas);
 
   return (
@@ -68,9 +76,12 @@ export function BarraSeguimiento({
             ))}
           </select>
         </div>
-        {puedeImportar && (
+        {(puedeImportar || puedeEliminar) && (
           <div className="flex flex-wrap items-center gap-2">
-            <ImportarSeguimientoBoton onImportado={onVista} deshabilitado={actualizar.isPending} />
+            {puedeImportar && (
+              <ImportarSeguimientoBoton onImportado={onVista} deshabilitado={actualizar.isPending || eliminar.isPending} />
+            )}
+            {puedeImportar && (
             <button
               type="button"
               onClick={() => actualizar.mutate(actual.id)}
@@ -86,6 +97,22 @@ export function BarraSeguimiento({
               />
               {actualizar.isPending ? "Actualizando…" : "Actualizar estados"}
             </button>
+            )}
+            {puedeEliminar && (
+              <button
+                type="button"
+                onClick={() => {
+                  eliminar.reset();
+                  setConfirmarBorrado(true);
+                }}
+                disabled={actualizar.isPending || eliminar.isPending}
+                title="Elimina esta importación y sus contenedores"
+                className={cn(BOTON_SECUNDARIO, "border-rose-500/40 text-rose-700 hover:border-rose-500 hover:bg-rose-500/10 dark:text-rose-300")}
+              >
+                <Trash2 aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+                Eliminar importación
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -123,6 +150,30 @@ export function BarraSeguimiento({
       </p>
 
       {actualizar.isPending && <ProgresoWms texto="Consultando el WMS (predespacho y despacho)…" />}
+      {eliminar.error && (
+        <Aviso tono="rose" role="alert" onCerrar={() => eliminar.reset()}>
+          {eliminar.error.message}
+        </Aviso>
+      )}
+      <Confirmacion
+        abierto={confirmarBorrado}
+        titulo="Eliminar importación"
+        mensaje={
+          <>
+            Se elimina <span className="font-semibold text-foreground">{actual.archivo}</span> (
+            <span className={NUM}>{entero(actual.contenedores)}</span> contenedores) del historial. No se puede deshacer; las
+            asociaciones de locales a clientes se conservan.
+          </>
+        }
+        textoConfirmar="Eliminar"
+        pendiente={eliminar.isPending}
+        onConfirmar={() =>
+          eliminar.mutate(actual.id, {
+            onSuccess: () => setConfirmarBorrado(false),
+          })
+        }
+        onCancelar={() => setConfirmarBorrado(false)}
+      />
       {actualizar.error && (
         <Aviso tono="rose" role="alert" onCerrar={() => actualizar.reset()}>
           {actualizar.error.message}

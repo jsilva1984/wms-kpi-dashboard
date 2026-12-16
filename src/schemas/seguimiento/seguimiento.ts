@@ -71,6 +71,8 @@ export type Importacion = z.infer<typeof ImportacionSchema>;
 export const ContenedorSeguimientoSchema = z.object({
   contenedor: z.string(),
   hoja: z.string(),
+  /** SURTIDO si la hoja del Excel es de surtido (su nombre contiene "SURTIDO"); si no, NORMAL. */
+  tipo: z.enum(["SURTIDO", "NORMAL"]),
   origen: z.string().nullable(),
   unidades: z.number().int(),
   observacion: z.string().nullable(),
@@ -85,7 +87,9 @@ export const ContenedorSeguimientoSchema = z.object({
 export type ContenedorSeguimiento = z.infer<typeof ContenedorSeguimientoSchema>;
 
 export const LocalSeguimientoSchema = z.object({
-  /** Texto de ENVIAR A (tal cual el Excel). */
+  /** Nombre normalizado del destino: el del maestro de clientes; si no hay cliente asociado, el texto de ENVIAR A. */
+  destino: z.string(),
+  /** Texto de ENVIAR A del Excel (el primero, si varios textos apuntan al mismo cliente). */
   enviarA: z.string(),
   clienteCodigo: z.string().nullable(),
   clienteNombre: z.string().nullable(),
@@ -100,8 +104,11 @@ export const SeguimientoResponseSchema = z.object({
   /** Historial, más nueva primero. */
   importaciones: z.array(ImportacionSchema),
   actual: ImportacionSchema.nullable(),
+  /** Un local por cliente (los textos de ENVIAR A que apuntan al mismo cliente se agrupan). */
   locales: z.array(LocalSeguimientoSchema),
   puedeImportar: z.boolean(),
+  /** remanentes.seguimiento_eliminar: puede borrar importaciones (DELETE ?importacion=). */
+  puedeEliminar: z.boolean(),
 });
 export type SeguimientoResponse = z.infer<typeof SeguimientoResponseSchema>;
 
@@ -129,6 +136,7 @@ export const AsociarLocalBodySchema = z.object({
 export type AsociarLocalBody = z.infer<typeof AsociarLocalBodySchema>;
 
 export const SEGUIMIENTO_API = {
+  /** GET vista; DELETE `?importacion=<uuid>` → `SeguimientoResponse` de la última que queda. */
   base: "/api/remanentes/seguimiento",
   importar: "/api/remanentes/seguimiento/importar",
   estados: "/api/remanentes/seguimiento/estados",

@@ -7,8 +7,11 @@ import type { Sesion } from "@/schemas/auth/permisos";
 
 export { responder };
 
-export const puedeVerSeg = (s: Sesion) => puede(s, "remanentes.seguimiento") || puede(s, "remanentes.seguimiento_importar");
+export const puedeVerSeg = (s: Sesion) =>
+  puede(s, "remanentes.seguimiento") || puede(s, "remanentes.seguimiento_importar") || puede(s, "remanentes.seguimiento_eliminar");
 export const puedeImportarSeg = (s: Sesion) => puede(s, "remanentes.seguimiento_importar");
+export const puedeEliminarSeg = (s: Sesion) => puede(s, "remanentes.seguimiento_eliminar");
+export const permisosDe = (s: Sesion) => ({ puedeImportar: puedeImportarSeg(s), puedeEliminar: puedeEliminarSeg(s) });
 
 /** Errores del WMS → 502 con mensaje; el resto como las RPCs. */
 export function responderErrorSeg(contexto: string, err: unknown): Response {

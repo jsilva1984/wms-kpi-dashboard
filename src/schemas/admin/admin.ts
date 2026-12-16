@@ -192,6 +192,7 @@ export const PLANTILLAS_ROL = [
       "remanentes.avance",
       "remanentes.seguimiento",
       "remanentes.seguimiento_importar",
+      "remanentes.seguimiento_eliminar",
     ],
   },
   {

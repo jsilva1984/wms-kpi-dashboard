@@ -73,10 +73,14 @@ const ContRow = z.object({
 
 const iso = (s: string | null) => (s ? new Date(s).toISOString() : null);
 
+export type PermisosVista = { puedeImportar: boolean; puedeEliminar: boolean };
+
+const esSurtido = (hoja: string) => /SURTIDO/i.test(hoja);
+
 export async function leerVista(
   supabase: SupabaseClient,
   importacion: string | null,
-  puedeImportar: boolean,
+  permisos: PermisosVista,
 ): Promise<SeguimientoResponse> {
   const { data: imps, error } = await supabase
     .from("seguimiento_importaciones")
@@ -94,7 +98,7 @@ export async function leerVista(
     estadosEn: iso(r.estados_en),
   }));
   const actual = (importacion ? importaciones.find((i) => i.id === importacion) : importaciones[0]) ?? null;
-  if (!actual) return { importaciones, actual: null, locales: [], puedeImportar };
+  if (!actual) return { importaciones, actual: null, locales: [], ...permisos };
 
   const [{ data: conts, error: e2 }, maestro] = await Promise.all([
     supabase
@@ -109,16 +113,27 @@ export async function leerVista(
   const r = crearResolutor(maestro);
   const locales = new Map<string, LocalSeguimiento>();
   for (const c of z.array(ContRow).parse(conts ?? [])) {
-    let l = locales.get(c.enviar_a);
+    // Un local por cliente: distintos textos de ENVIAR A del mismo cliente se agrupan.
+    const codigo = r.codigo(c.enviar_a);
+    const clave = codigo ?? `texto:${c.enviar_a}`;
+    let l = locales.get(clave);
     if (!l) {
-      const codigo = r.codigo(c.enviar_a);
       const cli = r.cliente(codigo);
-      l = { enviarA: c.enviar_a, clienteCodigo: codigo, clienteNombre: cli?.nombre ?? null, canal: cli?.canal ?? null, grupos: r.grupos(codigo), contenedores: [] };
-      locales.set(c.enviar_a, l);
+      l = {
+        destino: cli?.nombre?.trim() || c.enviar_a,
+        enviarA: c.enviar_a,
+        clienteCodigo: codigo,
+        clienteNombre: cli?.nombre ?? null,
+        canal: cli?.canal ?? null,
+        grupos: r.grupos(codigo),
+        contenedores: [],
+      };
+      locales.set(clave, l);
     }
     const fila: ContenedorSeguimiento = {
       contenedor: c.contenedor,
       hoja: c.hoja,
+      tipo: esSurtido(c.hoja) ? "SURTIDO" : "NORMAL",
       origen: c.origen,
       unidades: c.unidades,
       observacion: c.observacion,
@@ -135,7 +150,7 @@ export async function leerVista(
     importaciones,
     actual,
     locales: [...locales.values()].sort((a, b) => b.contenedores.length - a.contenedores.length),
-    puedeImportar,
+    ...permisos,
   };
 }
 

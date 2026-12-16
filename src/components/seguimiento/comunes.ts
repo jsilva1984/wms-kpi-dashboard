@@ -81,7 +81,7 @@ const norm = (s: string): string =>
 
 /**
  * Aplica búsqueda (local o contenedor), grupo y estado. Si la búsqueda coincide con el local
- * (ENVIAR A, código o nombre del cliente) entran todos sus contenedores; si no, solo los
+ * (destino, ENVIAR A, código o nombre del cliente) entran todos sus contenedores; si no, solo los
  * contenedores cuyo número coincide. Orden: contenedores desc, luego nombre.
  */
 export function filtrarLocales(locales: readonly LocalSeguimiento[], f: Filtros): LocalFiltrado[] {
@@ -94,6 +94,7 @@ export function filtrarLocales(locales: readonly LocalSeguimiento[], f: Filtros)
     }
     const coincideLocal =
       q === "" ||
+      norm(local.destino).includes(q) ||
       norm(local.enviarA).includes(q) ||
       (local.clienteCodigo !== null && local.clienteCodigo.includes(q)) ||
       (local.clienteNombre !== null && norm(local.clienteNombre).includes(q));
@@ -107,7 +108,7 @@ export function filtrarLocales(locales: readonly LocalSeguimiento[], f: Filtros)
   }
   salida.sort(
     (a, b) =>
-      b.conteo.contenedores - a.conteo.contenedores || a.local.enviarA.localeCompare(b.local.enviarA, LOCALE)
+      b.conteo.contenedores - a.conteo.contenedores || a.local.destino.localeCompare(b.local.destino, LOCALE)
   );
   return salida;
 }

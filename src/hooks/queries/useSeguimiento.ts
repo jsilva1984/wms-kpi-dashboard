@@ -172,6 +172,29 @@ export function useActualizarEstados(opciones: OpcionesMutacion = {}) {
   });
 }
 
+/**
+ * Elimina una importación (con sus contenedores; las equivalencias de locales se conservan).
+ * La respuesta es la vista de la última que queda: se guarda como "última" y `onEliminada` vuelve a ella.
+ */
+export function useEliminarImportacion(opciones: { onEliminada?: () => void } = {}) {
+  const qc = useQueryClient();
+  return useMutation<SeguimientoResponse, SeguimientoApiError, string>({
+    mutationFn: (importacion) =>
+      pedir(
+        `${SEGUIMIENTO_API.base}?${new URLSearchParams({ importacion }).toString()}`,
+        { method: "DELETE" },
+        SeguimientoResponseSchema,
+        "eliminar importaciones de Seguimiento"
+      ),
+    onSuccess: (data, importacion) => {
+      qc.removeQueries({ queryKey: seguimientoKeys.vista(importacion) });
+      qc.setQueryData(seguimientoKeys.vista(null), data);
+      void qc.invalidateQueries({ queryKey: VISTAS, predicate: (q) => q.queryKey[2] !== "ultima" });
+      opciones.onEliminada?.();
+    },
+  });
+}
+
 /** Asocia un texto de ENVIAR A con un código de cliente (se guarda y se reutiliza). */
 export function useAsociarLocal(opciones: OpcionesMutacion = {}) {
   const qc = useQueryClient();
