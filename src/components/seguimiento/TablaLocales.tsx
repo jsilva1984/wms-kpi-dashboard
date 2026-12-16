@@ -18,7 +18,7 @@ import { FILA_CLASS, TABLA_CLASS, Th } from "@/components/noecom/TablaMetricas";
 import { cn } from "@/lib/utils";
 import type { ContenedorSeguimiento, EstadoSeguimiento, LocalSeguimiento } from "@/schemas/seguimiento/seguimiento";
 
-const COLUMNAS = 6;
+const COLUMNAS = 5;
 
 /* ---------------- Piezas ---------------- */
 
@@ -125,12 +125,11 @@ function CeldaGuia({ c }: { c: ContenedorSeguimiento }) {
 function Detalle({ contenedores }: { contenedores: readonly ContenedorSeguimiento[] }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-card">
-      <table className="w-full min-w-[620px] border-collapse text-xs">
+      <table className="w-full min-w-[560px] border-collapse text-xs">
         <thead>
           <tr>
             <Th>Contenedor</Th>
             <Th>Tipo</Th>
-            <Th numerico>Uds.</Th>
             <Th>Estado</Th>
             <Th>Guía</Th>
             <Th className="w-8">
@@ -157,7 +156,6 @@ function Detalle({ contenedores }: { contenedores: readonly ContenedorSeguimient
                     {c.tipo === "SURTIDO" ? "Surtido" : "Normal"}
                   </span>
                 </td>
-                <td className={cn(NUM, "px-3 py-1.5 text-right text-foreground")}>{entero(c.unidades)}</td>
                 <td className="px-3 py-1.5">
                   <PillEstado estado={c.estado} />
                 </td>
@@ -195,7 +193,6 @@ export function TablaLocales({ filas }: { filas: readonly LocalFiltrado[] }) {
           <Th>Destino</Th>
           <Th>Grupo</Th>
           <Th numerico>Cont.</Th>
-          <Th numerico>Uds.</Th>
           <Th>Estado</Th>
           <Th className="w-10">
             <span className="sr-only">Detalle</span>
@@ -242,7 +239,6 @@ export function TablaLocales({ filas }: { filas: readonly LocalFiltrado[] }) {
                 <td className={cn(NUM, "px-3 py-2 text-right font-semibold text-foreground")}>
                   {entero(conteo.contenedores)}
                 </td>
-                <td className={cn(NUM, "px-3 py-2 text-right text-foreground")}>{entero(conteo.unidades)}</td>
                 <td className="px-3 py-2">
                   <BarraEstados conteo={conteo} />
                 </td>

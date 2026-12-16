@@ -92,11 +92,13 @@ export function filtrarLocales(locales: readonly LocalSeguimiento[], f: Filtros)
       norm(local.enviarA).includes(q) ||
       (local.clienteCodigo !== null && local.clienteCodigo.includes(q)) ||
       (local.clienteNombre !== null && norm(local.clienteNombre).includes(q));
-    const contenedores = local.contenedores.filter(
-      (c) =>
-        (f.estado === "" || c.estado === f.estado) &&
-        (coincideLocal || norm(c.contenedor).includes(q))
-    );
+    const contenedores = local.contenedores
+      .filter(
+        (c) =>
+          (f.estado === "" || c.estado === f.estado) &&
+          (coincideLocal || norm(c.contenedor).includes(q))
+      )
+      .sort((a, b) => ORDEN_DETALLE[a.estado] - ORDEN_DETALLE[b.estado] || a.contenedor.localeCompare(b.contenedor, LOCALE));
     if (contenedores.length === 0) continue;
     salida.push({ local, contenedores, conteo: contar(contenedores) });
   }
@@ -106,6 +108,9 @@ export function filtrarLocales(locales: readonly LocalSeguimiento[], f: Filtros)
   );
   return salida;
 }
+
+/** Orden del detalle de cada local: primero lo pendiente (sin predespacho) y al final lo despachado. */
+const ORDEN_DETALLE: Record<EstadoSeguimiento, number> = { SIN: 0, OK: 1, ENV: 2, DESP: 3 };
 
 /** Unión ordenada de los grupos de todos los locales. */
 export function gruposDe(locales: readonly LocalSeguimiento[]): string[] {

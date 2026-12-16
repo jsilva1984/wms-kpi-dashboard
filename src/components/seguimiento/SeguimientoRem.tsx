@@ -51,7 +51,6 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
       "Código cliente",
       "Grupos",
       "Contenedores",
-      "Unidades",
       ...ESTADOS.map((e) => ETIQUETA_ESTADO[e]),
     ],
   ];
@@ -62,7 +61,6 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
       "Grupos",
       "Contenedor",
       "Tipo",
-      "Unidades",
       "Estado",
       "Guía",
       "Estado guía",
@@ -78,7 +76,6 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
       local.clienteCodigo,
       grupos,
       conteo.contenedores,
-      conteo.unidades,
       ...ESTADOS.map((e) => conteo[e]),
     ]);
     for (const c of contenedores) {
@@ -88,7 +85,6 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
         grupos,
         c.contenedor,
         c.tipo === "SURTIDO" ? "Surtido" : "Normal",
-        c.unidades,
         ETIQUETA_ESTADO[c.estado],
         c.guia,
         c.guiaEstado,
@@ -99,11 +95,11 @@ function construirHojas(filas: readonly LocalFiltrado[]): Hoja[] {
     }
   }
   return [
-    { nombre: "Resumen por local", filas: resumen, anchos: [36, 14, 24, 14, 12, 13, 13, 13, 13, 16], autofiltro: true },
+    { nombre: "Resumen por local", filas: resumen, anchos: [36, 14, 24, 14, 16, 16, 16, 16], autofiltro: true },
     {
       nombre: "Detalle",
       filas: detalle,
-      anchos: [36, 14, 24, 18, 10, 10, 16, 12, 22, 12, 24, 40],
+      anchos: [36, 14, 24, 18, 10, 16, 12, 22, 12, 24, 40],
       autofiltro: true,
     },
   ];
@@ -264,7 +260,6 @@ function Tablero({
           value={entero(total.contenedores)}
           icon={Boxes}
           status="neutral"
-          detalle={`${entero(total.unidades)} unidades`}
         />
         <KpiCard
           title={ETIQUETA_ESTADO.DESP}
