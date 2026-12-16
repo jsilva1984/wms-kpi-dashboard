@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  ArrowLeftRight,
   Boxes,
   FileSpreadsheet,
   Link2,
@@ -259,7 +258,7 @@ function Tablero({
         </Aviso>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         <KpiCard
           title="Contenedores"
           value={entero(total.contenedores)}
@@ -287,13 +286,6 @@ function Tablero({
           icon={PackageSearch}
           status="neutral"
           detalle={pctDe(total.OK)}
-        />
-        <KpiCard
-          title={ETIQUETA_ESTADO.OTRO}
-          value={entero(total.OTRO)}
-          icon={ArrowLeftRight}
-          status="warning"
-          detalle={pctDe(total.OTRO)}
         />
         <KpiCard
           title={ETIQUETA_ESTADO.SIN}

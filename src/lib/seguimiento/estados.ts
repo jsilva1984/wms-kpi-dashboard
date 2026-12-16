@@ -13,18 +13,18 @@ export function codigoInicial(texto: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** Estado del contenedor: el despacho más reciente manda; si no hay, el Pre despacho. */
+/**
+ * Estado del contenedor: el despacho más reciente manda; si no hay, el Pre despacho. El cliente del WMS no
+ * cuenta: el destino es el del archivo (las cajas se reasignan a otro local).
+ */
 export function estadoContenedor(
   despachos: readonly DespachoWms[],
   pre: readonly PreWms[],
-  clienteDestino: string | null,
 ): { estado: EstadoSeguimiento; despacho: DespachoWms | null; pre: PreWms | null } {
   const desp = [...despachos].sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? ""))[0] ?? null;
   if (desp) return { estado: desp.estado && DESPACHADO.has(desp.estado) ? "DESP" : "ENV", despacho: desp, pre: pre[0] ?? null };
   const p = pre[0] ?? null;
-  if (!p) return { estado: "SIN", despacho: null, pre: null };
-  const cod = codigoInicial(p.cliente);
-  return { estado: !clienteDestino || cod === clienteDestino ? "OK" : "OTRO", despacho: null, pre: p };
+  return p ? { estado: "OK", despacho: null, pre: p } : { estado: "SIN", despacho: null, pre: null };
 }
 
 /* ---------------- Local destino → cliente ---------------- */

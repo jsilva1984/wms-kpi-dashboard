@@ -37,14 +37,12 @@ describe("filasDesdeLibro", () => {
 describe("estadoContenedor", () => {
   const pre = [{ cliente: "1112 - CBA. PASEO LIBERTAD-CHEEK S.A.", remito: null }];
   it("despacho manda sobre el predespacho", () => {
-    expect(estadoContenedor([{ guia: 1, estado: "DP_COT_OK", fecha: "2026-12-15", transporte: null }], pre, "1112").estado).toBe("DESP");
-    expect(estadoContenedor([{ guia: 1, estado: "DP_INICIADO", fecha: "2026-12-15", transporte: null }], [], "1112").estado).toBe("ENV");
+    expect(estadoContenedor([{ guia: 1, estado: "DP_COT_OK", fecha: "2026-12-15", transporte: null }], pre).estado).toBe("DESP");
+    expect(estadoContenedor([{ guia: 1, estado: "DP_INICIADO", fecha: "2026-12-15", transporte: null }], []).estado).toBe("ENV");
   });
-  it("predespacho al local, a otro local o sin predespacho", () => {
-    expect(estadoContenedor([], pre, "1112").estado).toBe("OK");
-    expect(estadoContenedor([], pre, "1200").estado).toBe("OTRO");
-    expect(estadoContenedor([], pre, null).estado).toBe("OK");
-    expect(estadoContenedor([], [], "1112").estado).toBe("SIN");
+  it("predespacho a cualquier cliente cuenta como predespacho", () => {
+    expect(estadoContenedor([], pre).estado).toBe("OK");
+    expect(estadoContenedor([], []).estado).toBe("SIN");
   });
   it("código inicial con o sin guión", () => {
     expect(codigoInicial("7464 AW-ALTO PALERMO")).toBe("7464");

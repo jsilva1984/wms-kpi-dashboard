@@ -200,12 +200,11 @@ export async function actualizarEstados(supabase: SupabaseClient, importacionId:
   if (!imp) throw new Error("NO_ENCONTRADA");
   const { data: conts, error: e2 } = await supabase
     .from("seguimiento_contenedores")
-    .select("contenedor, enviar_a")
+    .select("contenedor")
     .eq("importacion_id", importacionId)
     .limit(5000);
   if (e2) throw new ErrorSupabase("leer seguimiento_contenedores", e2);
-  const lista = z.array(z.object({ contenedor: z.string(), enviar_a: z.string() })).parse(conts ?? []);
-  const r = crearResolutor(await leerMaestro(supabase));
+  const lista = z.array(z.object({ contenedor: z.string() })).parse(conts ?? []);
 
   const hoy = hoyArgentina();
   const importado = new Date(String(imp.importado_en)).toISOString().slice(0, 10);
@@ -220,7 +219,7 @@ export async function actualizarEstados(supabase: SupabaseClient, importacionId:
     while (i < lista.length) {
       const c = lista[i++];
       const { despachos, pres } = await consultar(sesion, c.contenedor, desde, hasta, preDesde);
-      const e = estadoContenedor(despachos, pres, r.codigo(c.enviar_a));
+      const e = estadoContenedor(despachos, pres);
       estados.push({
         contenedor: c.contenedor,
         estado: e.estado,

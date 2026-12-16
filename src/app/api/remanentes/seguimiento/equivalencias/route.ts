@@ -27,7 +27,7 @@ export const GET = conSesion(async (req, { sesion, supabase }) => {
 
 /**
  * POST `AsociarLocalBody` → guarda la equivalencia ENVIAR A → cliente (vale para todas las importaciones) y responde
- * la vista de `importacion` (o la última). Los estados "A otro local" se recalculan con "Actualizar estados".
+ * la vista de `importacion` (o la última).
  */
 export const POST = conPermiso("remanentes.seguimiento_importar", async (req, { sesion, supabase }) => {
   await connection();
