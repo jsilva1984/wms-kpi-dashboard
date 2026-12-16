@@ -2,8 +2,9 @@
 // No importar desde componentes cliente.
 
 /**
- * Cliente HTTP de solo lectura contra el WMS (Spring + ExtJS, login por formulario,
- * cookie de sesión, sin CSRF). Nunca loguear la contraseña ni las cookies.
+ * Cliente HTTP contra el WMS (Spring + ExtJS, login por formulario, cookie de sesión, sin CSRF).
+ * Lecturas por allowlist; las únicas escrituras son las de `ENDPOINTS_WMS_ESCRITURA` (sin reintentos).
+ * Nunca loguear la contraseña ni las cookies.
  */
 
 /** Endpoints permitidos (todos GET de lectura). Cualquier otro no compila. */
@@ -22,6 +23,10 @@ export const ENDPOINTS_WMS = [
   "carga_inicial/find_all",
   // Seguimiento de Remanentes: despachos (guía) de un contenedor.
   "despacho/find_by_cab",
+  // Predespacho de Remanentes: clientes (id interno), lugares de entrega y datos editables del contenedor.
+  "cliente/find_all",
+  "sucursal/find_by",
+  "pallet/find_by_paginated",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 
@@ -36,6 +41,22 @@ export const ENDPOINTS_WMS_CSV = [
   "carga_inicial/findResumen_byToCSV",
 ] as const;
 export type EndpointWmsCsv = (typeof ENDPOINTS_WMS_CSV)[number];
+
+/**
+ * ESCRITURAS en el WMS (Predespacho de Remanentes). Un solo intento, nunca se reintentan: un reintento podría
+ * reasignar dos veces o generar remitos duplicados. Cualquier otro no compila.
+ */
+export const ENDPOINTS_WMS_ESCRITURA = [
+  // Contenedores › Editar: validación previa (JSON {palletId}) y guardado (formulario).
+  "pallet/validar_edicion",
+  "pallet/actualizar",
+  // Pre despacho › Imprimir remito › Descargar PDF: genera los remitos y devuelve el PDF.
+  "despacho/imprimir_pre_remito_pdf",
+] as const;
+export type EndpointWmsEscritura = (typeof ENDPOINTS_WMS_ESCRITURA)[number];
+
+/** Archivo binario devuelto por el WMS (PDF). */
+export type ArchivoWms = { contentType: string; bytes: Uint8Array };
 
 export type CodigoWmsError = "FALTA_CONFIG_WMS" | "WMS_LOGIN" | "WMS_ERROR" | "SIN_DATOS";
 
@@ -54,6 +75,12 @@ export interface SesionWms {
   getJson(endpoint: EndpointWms, params: URLSearchParams): Promise<unknown>;
   /** POST de formulario a una exportación CSV permitida; devuelve el texto (decodificado por charset). */
   postCsv(endpoint: EndpointWmsCsv, form: URLSearchParams): Promise<string>;
+  /** ESCRITURA: POST con cuerpo JSON → respuesta JSON. Un solo intento. */
+  escribirJson(endpoint: EndpointWmsEscritura, cuerpo: Record<string, unknown>): Promise<unknown>;
+  /** ESCRITURA: POST de formulario → respuesta JSON. Un solo intento. */
+  escribirForm(endpoint: EndpointWmsEscritura, form: URLSearchParams): Promise<unknown>;
+  /** ESCRITURA: POST de formulario → archivo (PDF). Un solo intento. */
+  escribirFormArchivo(endpoint: EndpointWmsEscritura, form: URLSearchParams): Promise<ArchivoWms>;
 }
 
 const TIMEOUT_LOGIN_MS = 30_000;
@@ -228,6 +255,10 @@ export async function abrirSesionWms(): Promise<SesionWms> {
         const texto = await intentoLeer(base, jar, endpoint, { method: "POST", form }, "texto");
         return texto as string;
       }),
+    escribirJson: (endpoint, cuerpo) => intentoLeer(base, jar, endpoint, { method: "POST", json: cuerpo }, "json"),
+    escribirForm: (endpoint, form) => intentoLeer(base, jar, endpoint, { method: "POST", form }, "json"),
+    escribirFormArchivo: async (endpoint, form) =>
+      (await intentoLeer(base, jar, endpoint, { method: "POST", form }, "archivo")) as ArchivoWms,
   };
 }
 
@@ -235,7 +266,8 @@ export async function abrirSesionWms(): Promise<SesionWms> {
 
 type Pedido =
   | { method: "GET"; params: URLSearchParams }
-  | { method: "POST"; form: URLSearchParams };
+  | { method: "POST"; form: URLSearchParams }
+  | { method: "POST"; json: Record<string, unknown> };
 
 /** Charset del Content-Type ("text/csv;charset=ISO-8859-1" → "iso-8859-1"); utf-8 por defecto. */
 function charsetDe(contentType: string): string {
@@ -244,15 +276,15 @@ function charsetDe(contentType: string): string {
 }
 
 /**
- * Un intento de lectura (GET JSON o POST de formulario que devuelve texto).
+ * Un intento (GET JSON, POST de formulario o JSON) que devuelve JSON, texto o un archivo.
  * Lanza WmsError con el código que corresponda.
  */
 async function intentoLeer(
   base: string,
   jar: CookieJar,
-  endpoint: EndpointWms | EndpointWmsCsv,
+  endpoint: EndpointWms | EndpointWmsCsv | EndpointWmsEscritura,
   pedido: Pedido,
-  como: "json" | "texto",
+  como: "json" | "texto" | "archivo",
 ): Promise<unknown> {
   const url =
     pedido.method === "GET"
@@ -264,11 +296,13 @@ async function intentoLeer(
       method: pedido.method,
       redirect: "manual",
       cache: "no-store",
-      ...(pedido.method === "POST" ? { body: pedido.form.toString() } : {}),
+      ...("form" in pedido ? { body: pedido.form.toString() } : {}),
+      ...("json" in pedido ? { body: JSON.stringify(pedido.json) } : {}),
       headers: jar.conCookie({
         "X-Requested-With": "XMLHttpRequest",
-        Accept: como === "json" ? "application/json" : "text/csv, text/plain, */*",
-        ...(pedido.method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+        Accept: como === "json" ? "application/json" : como === "archivo" ? "application/pdf, */*" : "text/csv, text/plain, */*",
+        ...("form" in pedido ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
+        ...("json" in pedido ? { "Content-Type": "application/json" } : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_LECTURA_MS),
     });
@@ -307,6 +341,13 @@ async function intentoLeer(
     throw new WmsError("WMS_LOGIN", "La sesión del WMS no es válida (devolvió una página HTML).");
   }
 
+  if (como === "archivo") {
+    try {
+      return { contentType: tipo, bytes: new Uint8Array(await res.arrayBuffer()) } satisfies ArchivoWms;
+    } catch (err) {
+      throw new WmsError("WMS_ERROR", `${endpoint}: no se pudo leer el archivo del WMS.`, { cause: err });
+    }
+  }
   if (como === "texto") {
     try {
       const bytes = await res.arrayBuffer();

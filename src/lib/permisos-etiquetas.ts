@@ -48,6 +48,8 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "remanentes.seguimiento": "Seguimiento",
   "remanentes.seguimiento_importar": "Seguimiento: importar Excel y asociar locales",
   "remanentes.seguimiento_eliminar": "Seguimiento: eliminar importaciones",
+  "remanentes.predespacho": "Predespacho: armar planes",
+  "remanentes.predespacho_ejecutar": "Predespacho: predespachar en el WMS",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -87,4 +89,6 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "remanentes.seguimiento": "Status Remanentes · Seguimiento",
   "remanentes.seguimiento_importar": "Status Remanentes · Seguimiento: importar Excel y asociar locales",
   "remanentes.seguimiento_eliminar": "Status Remanentes · Seguimiento: eliminar importaciones",
+  "remanentes.predespacho": "Status Remanentes · Predespacho: armar planes",
+  "remanentes.predespacho_ejecutar": "Status Remanentes · Predespacho: predespachar en el WMS",
 };

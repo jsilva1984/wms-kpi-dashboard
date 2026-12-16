@@ -13,6 +13,7 @@ import {
   PackageSearch,
   Recycle,
   Route,
+  ClipboardCheck,
   ShoppingCart,
   Store,
   Tags,
@@ -203,6 +204,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Route,
         accent: "emerald",
         permiso: "remanentes.seguimiento",
+      },
+      {
+        href: "/remanentes/predespacho",
+        label: "Predespacho",
+        icon: ClipboardCheck,
+        accent: "emerald",
+        permiso: "remanentes.predespacho",
       },
       {
         href: "/remanentes/datos",
