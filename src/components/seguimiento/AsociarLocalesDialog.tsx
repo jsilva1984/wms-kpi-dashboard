@@ -46,7 +46,6 @@ function FilaAsociar({
 
   const codigoLimpio = codigo.trim();
   const codigoValido = CODIGO_RE.test(codigoLimpio);
-  const unidades = local.contenedores.reduce((s, c) => s + c.unidades, 0);
 
   const enviar = () => {
     if (!codigoValido || asociar.isPending) return;
@@ -63,7 +62,7 @@ function FilaAsociar({
         <p className="font-semibold text-foreground">{local.enviarA}</p>
         <p className="text-xs text-muted-foreground">
           <span className={cn(NUM, "font-semibold text-foreground")}>{entero(local.contenedores.length)}</span>{" "}
-          cont. · <span className={cn(NUM, "font-semibold text-foreground")}>{entero(unidades)}</span> uds.
+          contenedores
         </p>
       </div>
 
