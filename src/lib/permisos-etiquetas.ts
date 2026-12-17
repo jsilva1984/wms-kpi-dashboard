@@ -9,6 +9,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   despacho: "Pendiente de Despacho",
   carga_inicial: "Status Carga Inicial",
   remanentes: "Status Remanentes",
+  exportaciones: "Exportaciones",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -56,6 +57,9 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "remanentes.seguimiento_eliminar": "Seguimiento: eliminar importaciones",
   "remanentes.predespacho": "Predespacho: armar planes",
   "remanentes.predespacho_ejecutar": "Predespacho: predespachar en el WMS",
+  "exportaciones.pl": "Crear PL",
+  "exportaciones.rotulos": "Crear rótulos",
+  "exportaciones.clientes": "Clientes: editar",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -103,4 +107,7 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "remanentes.seguimiento_eliminar": "Status Remanentes · Seguimiento: eliminar importaciones",
   "remanentes.predespacho": "Status Remanentes · Predespacho: armar planes",
   "remanentes.predespacho_ejecutar": "Status Remanentes · Predespacho: predespachar en el WMS",
+  "exportaciones.pl": "Exportaciones · Crear PL",
+  "exportaciones.rotulos": "Exportaciones · Crear rótulos",
+  "exportaciones.clientes": "Exportaciones · Clientes: editar",
 };

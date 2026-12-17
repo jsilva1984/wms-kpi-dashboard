@@ -202,6 +202,9 @@ export const PLANTILLAS_ROL = [
       "remanentes.seguimiento_eliminar",
       "remanentes.predespacho",
       "remanentes.predespacho_ejecutar",
+      "exportaciones.pl",
+      "exportaciones.rotulos",
+      "exportaciones.clientes",
     ],
   },
   {
@@ -233,6 +236,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Status Remanentes",
     descripcion: "Resumen de Remanentes y actualizar desde el WMS.",
     permisos: ["remanentes.resumen", "remanentes.avance", "remanentes.seguimiento", "remanentes.actualizar"],
+  },
+  {
+    id: "exportaciones",
+    nombre: "Exportaciones",
+    descripcion: "Crear PL y rótulos de exportación (los clientes por país los edita un supervisor).",
+    permisos: ["exportaciones.pl", "exportaciones.rotulos"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

@@ -1,5 +1,8 @@
 import {
+  Building2,
   CalendarDays,
+  FileSpreadsheet,
+  Printer,
   ClipboardList,
   Database,
   Factory,
@@ -274,6 +277,34 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ClipboardCheck,
         accent: "emerald",
         permiso: "despacho.predespacho",
+      },
+    ],
+  },
+  {
+    id: "exportaciones",
+    title: "Exportaciones",
+    items: [
+      {
+        href: "/exportaciones/pl",
+        label: "Crear PL",
+        icon: FileSpreadsheet,
+        // El tema del módulo es indigo; no existe en NavAccent y violet es la variante más cercana.
+        accent: "violet",
+        permiso: "exportaciones.pl",
+      },
+      {
+        href: "/exportaciones/rotulos",
+        label: "Crear rótulos",
+        icon: Printer,
+        accent: "violet",
+        permiso: "exportaciones.rotulos",
+      },
+      {
+        href: "/exportaciones/clientes",
+        label: "Clientes",
+        icon: Building2,
+        accent: "violet",
+        permiso: "exportaciones.clientes",
       },
     ],
   },
