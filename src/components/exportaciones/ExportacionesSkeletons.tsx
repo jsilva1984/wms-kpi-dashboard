@@ -99,6 +99,17 @@ export function CrearRotulosSkeleton() {
         </div>
         <BarraAccion />
       </div>
+      {/* Imprimir en Zebra: controles + vista previa 10×15 (832×1206) */}
+      <div className="flex flex-col gap-4 rounded-xl border border-border/70 border-t-2 border-t-indigo-500 bg-card p-5">
+        <Encabezado icono="bg-indigo-500/15" />
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <div className="flex flex-1 flex-col gap-3">
+            <div className="h-4 w-80 max-w-full animate-pulse rounded bg-muted/70" />
+            <div className="h-10 w-52 animate-pulse rounded-lg bg-indigo-500/25" />
+          </div>
+          <div className="aspect-[832/1206] w-[220px] shrink-0 animate-pulse self-center rounded-md bg-muted sm:self-start" />
+        </div>
+      </div>
     </div>
   );
 }
