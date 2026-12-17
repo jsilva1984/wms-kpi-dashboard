@@ -19,6 +19,7 @@ import {
   SubirExcel,
   TARJETA,
 } from "@/components/exportaciones/comunes";
+import { ImprimirZebra } from "@/components/exportaciones/ImprimirZebra";
 import { KpiCard } from "@/components/kpis/KpiCard";
 import { useClientesExportacion } from "@/hooks/queries/useExportaciones";
 import { type ResultadoPl } from "@/lib/exportaciones/pl";
@@ -274,6 +275,9 @@ export function CrearRotulos() {
           </button>
         </div>
       </section>
+
+      {/* 4. Imprimir en Zebra (alternativa al PDF, vía Zebra Browser Print) */}
+      <ImprimirZebra rotulos={resultado.ok ? resultado.rotulos : null} />
     </div>
   );
 }
