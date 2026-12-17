@@ -159,7 +159,7 @@ export function PlanificarPedidos() {
 
   const planes = useMemo(() => planesQ.data?.planes ?? [], [planesQ.data]);
   const abiertos = useMemo(() => planes.filter((p) => p.estado === "cerrado" || p.estado === "pendiente"), [planes]);
-  const ejecutados = useMemo(() => planes.filter((p) => p.estado === "ok" || p.estado === "error" || p.estado === "omitida"), [planes]);
+  const ejecutados = useMemo(() => planes.filter((p) => p.estado === "ok" || p.estado === "sin_stock" || p.estado === "error" || p.estado === "omitida"), [planes]);
   const corridas = corridasQ.data ?? [];
   const hayEnCurso = corridas.some((c) => c.estado === "en_curso");
 
@@ -173,7 +173,7 @@ export function PlanificarPedidos() {
       const tono = c.estado === "completa" && c.planesError === 0 ? "emerald" : c.estado === "cancelada" ? "amber" : "rose";
       notificar({
         tono,
-        titulo: `Corrida #${c.id} terminada: ${entero(c.planesOk)} OK, ${entero(c.planesError)} con error, ${entero(c.planesOmitidos)} omitidos.`,
+        titulo: `Corrida #${c.id} terminada: ${entero(c.planesOk)} OK, ${entero(c.planesSinStock)} sin stock, ${entero(c.planesError)} con error, ${entero(c.planesOmitidos)} omitidos.`,
         detalle: c.mensaje ?? undefined,
       });
     }

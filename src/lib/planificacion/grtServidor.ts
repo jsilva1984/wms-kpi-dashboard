@@ -7,8 +7,8 @@ import { z } from "zod";
 import { cargarMaestros } from "@/lib/maestros/cargar";
 import { leerPaginado, llamarRpc } from "@/lib/maestros/supabase";
 import { esMarcaAwada, subolaAwada } from "@/lib/planificacion/grtAwada";
-import { ejecutarOlasAwada, type PlanAwadaEjecutable } from "@/lib/planificacion/grtEjecucionAwada";
-import { aLineaWms, ejecutarPlan, esPendiente, type DepsEjecucion, type LineaWms, type PlanEjecutable } from "@/lib/planificacion/grtEjecucion";
+import { ejecutarOlasAwada, PROGRESO_VACIO, type PlanAwadaEjecutable, type ProgresoAwada } from "@/lib/planificacion/grtEjecucionAwada";
+import { aLineaWms, ejecutarPlan, type ResultadoPlan, esPendiente, type DepsEjecucion, type LineaWms, type PlanEjecutable } from "@/lib/planificacion/grtEjecucion";
 import {
   claveLinea,
   emparejarConLineasVigentes,
@@ -261,8 +261,8 @@ const PlanRowSchema = z.object({
   subolas: z.array(z.object({ subola: z.string(), lineas: z.number().int(), unidades: z.number().int(), olas: z.number().int().optional() })),
   unidades_por_ola: z.number().int().nullable(),
   olas: z.array(TrozoAwadaSchema).nullable(),
-  sin_surtir: z.record(z.string(), z.number().int()),
-  estado: z.enum(["cerrado", "pendiente", "ok", "error", "omitida"]),
+  progreso: z.unknown(),
+  estado: z.enum(["cerrado", "pendiente", "ok", "sin_stock", "error", "omitida"]),
   mensaje: z.string().nullable(),
   corrida_id: z.number().int().nullable(),
   creado_por_email: z.string().nullable(),
@@ -271,7 +271,7 @@ const PlanRowSchema = z.object({
 });
 type PlanRow = z.infer<typeof PlanRowSchema>;
 const COLUMNAS_PLAN =
-  "id, nombre, nombre_cal_perf, una_sola_ola, tipo_orden, es_pes, retira, marca_id, seller, sector_id, sector_nombre, picker_id, picker_sso, lineas, cantidad_lineas, cantidad_subolas, unidades, subolas, unidades_por_ola, olas, sin_surtir, estado, mensaje, corrida_id, creado_por_email, creado_en, ejecutado_en";
+  "id, nombre, nombre_cal_perf, una_sola_ola, tipo_orden, es_pes, retira, marca_id, seller, sector_id, sector_nombre, picker_id, picker_sso, lineas, cantidad_lineas, cantidad_subolas, unidades, subolas, unidades_por_ola, olas, progreso, estado, mensaje, corrida_id, creado_por_email, creado_en, ejecutado_en";
 
 const iso = (v: string) => new Date(v).toISOString();
 const aPlan = (r: PlanRow): PlanGrt => ({
@@ -410,6 +410,7 @@ async function aCorridas(supabase: SupabaseClient, filas: CorridaRow[]): Promise
     pausaSeg: c.pausa_seg,
     planesPedidos: c.planes_pedidos,
     planesOk: contar(c.id, "ok"),
+    planesSinStock: contar(c.id, "sin_stock"),
     planesError: contar(c.id, "error"),
     planesOmitidos: contar(c.id, "omitida"),
     planesPendientes: contar(c.id, "pendiente"),
@@ -454,6 +455,21 @@ export async function cancelarCorrida(supabase: SupabaseClient, id: number): Pro
  */
 const LIMITE_TRAMO_AWADA_MS = 180_000;
 
+/** Progreso guardado de un plan AWADA en curso; vacío o ilegible = empezar de cero (lo seguro: no da nada por hecho). */
+const ProgresoAwadaSchema = z.object({
+  sinSurtir: z.record(z.string(), z.number().int().min(0)).default({}),
+  conFalla: z.array(z.string()).default([]),
+  enviadas: z.array(z.string()).default([]),
+  fallas: z.number().int().min(0).default(0),
+  detalle: z.array(z.string()).default([]),
+  avisos: z.array(z.string()).default([]),
+  sinStock: z.array(z.string()).default([]),
+});
+function progresoDe(valor: unknown): ProgresoAwada {
+  const r = ProgresoAwadaSchema.safeParse(valor ?? {});
+  return r.success ? r.data : PROGRESO_VACIO;
+}
+
 const TomarRowSchema = z.array(z.object({ plan_id: z.number().int().nullable(), ocupado: z.boolean(), fallas_seguidas: z.number().int() }));
 
 /** Deps reales contra el WMS (cuenta de planificación). El único envío es el submit de "Planificar picking consolidado". */
@@ -481,7 +497,7 @@ export async function ejecutarSiguiente(supabase: SupabaseClient, corridaId: num
   // Las fallas seguidas de planes anteriores cuentan para cortar a mitad de este plan.
   const enviados: ("ok" | "error")[] = Array.from({ length: tomado.fallas_seguidas }, () => "error" as const);
   const previos = enviados.length;
-  let r: { resultado: "ok" | "error" | "omitida" | "parcial"; mensaje: string; planificadas: ClaveLinea[]; envios: number; sinSurtir?: Record<string, number> };
+  let r: { resultado: ResultadoPlan | "parcial"; mensaje: string; planificadas: ClaveLinea[]; envios: number; progreso?: ProgresoAwada };
   try {
     const sesion = await abrirSesionPlanificacion();
     const deps = depsWms(sesion);
@@ -500,7 +516,7 @@ export async function ejecutarSiguiente(supabase: SupabaseClient, corridaId: num
         enviados,
         pausaSeg: antes.pausaSeg,
         limiteMs: LIMITE_TRAMO_AWADA_MS,
-        sinSurtir: row.sin_surtir,
+        progreso: progresoDe(row.progreso),
       });
     } else {
       const plan: PlanEjecutable = {
@@ -525,7 +541,7 @@ export async function ejecutarSiguiente(supabase: SupabaseClient, corridaId: num
       p_plan: row.id,
       p_mensaje: r.mensaje,
       p_envios: enviados.slice(previos),
-      p_sin_surtir: r.sinSurtir ?? {},
+      p_progreso: r.progreso ?? {},
     });
   } else {
     await llamarRpc(supabase, "planificar_grt_resultado", {

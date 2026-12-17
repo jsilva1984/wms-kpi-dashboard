@@ -68,6 +68,7 @@ export const ESTILO_ESTADO_PLAN: Record<EstadoPlanGrt, { texto: string; clase: s
   cerrado: { texto: "Cerrado", clase: TONO.blue, borde: "border-l-blue-500" },
   pendiente: { texto: "En corrida", clase: TONO.violet, borde: "border-l-violet-500" },
   ok: { texto: "OK", clase: TONO.emerald, borde: "border-l-emerald-500" },
+  sin_stock: { texto: "Planificado · sin stock", clase: TONO.amber, borde: "border-l-amber-500" },
   error: { texto: "Error", clase: TONO.rose, borde: "border-l-rose-500" },
   omitida: { texto: "Omitida", clase: TONO.amber, borde: "border-l-amber-500" },
 };

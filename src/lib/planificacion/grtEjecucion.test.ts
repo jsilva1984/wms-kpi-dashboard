@@ -6,7 +6,7 @@ import {
   FALLAS_SEGUIDAS_PARA_CORTAR,
   aLineaWms,
   advertenciaDePlanGenerado,
-  debeCortar,
+  soloSinStock,
   desdeDelPlan,
   ejecutarPlan,
   esPendiente,
@@ -29,6 +29,15 @@ const ADVERTENCIA = JSON.stringify({
     "<b>PLAN GENERADO</b>",
     "@El SKU V2711201%024 no puede surtirse porque no hay stock en el sector indicado",
     "@El SKU V2710461%026 se surtirá parcialmente. SOLICITADO: 3 | DISPONIBLE: 1",
+  ],
+});
+
+// ADVERTENCIA sin plan generado y con solo faltantes de stock: no había nada para planificar (respuesta real del WMS).
+const SIN_STOCK = JSON.stringify({
+  resultado: "ADVERTENCIA",
+  mensajes: [
+    "@El SKU V2711251%95U no puede surtirse porque no hay stock en el sector indicado",
+    "@El SKU V2708671%95U no puede surtirse porque no hay stock en el sector indicado",
   ],
 });
 
@@ -309,13 +318,19 @@ describe("formularioDe, subolasDe y desdeDelPlan", () => {
     }
   });
 
-  it("debeCortar: tres errores seguidos", () => {
+  it("soloSinStock: ADVERTENCIA de solo 'no hay stock en el sector indicado' (sin plan generado)", () => {
     expect(FALLAS_SEGUIDAS_PARA_CORTAR).toBe(3);
-    expect(debeCortar([])).toBe(false);
-    expect(debeCortar(["error", "error"])).toBe(false);
-    expect(debeCortar(["error", "error", "error"])).toBe(true);
-    expect(debeCortar(["ok", "error", "error", "error"])).toBe(true);
-    expect(debeCortar(["error", "ok", "error", "error"])).toBe(false);
+    expect(soloSinStock(SIN_STOCK)).toEqual([
+      "El SKU V2711251%95U no puede surtirse porque no hay stock en el sector indicado",
+      "El SKU V2708671%95U no puede surtirse porque no hay stock en el sector indicado",
+    ]);
+    // Con PLAN GENERADO es una ADVERTENCIA con plan (advertenciaDePlanGenerado), no "sin stock".
+    expect(soloSinStock(ADVERTENCIA)).toBeNull();
+    // Cualquier otro mensaje en la ADVERTENCIA la vuelve una falla.
+    const mezcla = JSON.stringify({ resultado: "ADVERTENCIA", mensajes: ["@El SKU X no puede surtirse porque no hay stock en el sector indicado", "Faltan datos"] });
+    for (const otro of [EXITO, ERROR, mezcla, "no es json", "{}", JSON.stringify({ resultado: "ADVERTENCIA", mensajes: [] })]) {
+      expect(soloSinStock(otro), otro).toBeNull();
+    }
   });
 });
 
@@ -646,7 +661,7 @@ describe("ejecutarPlan", () => {
     }
   });
 
-  it("tres envíos seguidos con error cortan dentro del plan: el resto de las subolas no se envía", async () => {
+  it("un plan nunca se corta a la mitad: con todas las olas en error se envían igual las 5", async () => {
     const wms = crearWms({ responder: () => ({ status: 200, cuerpo: ERROR, planifica: false }) });
     const lineas = ["A", "B", "C", "D", "E"].map((g) => lp("P1", g, "T-1"));
     const plan = planDe(1, { lineas });
@@ -654,20 +669,43 @@ describe("ejecutarPlan", () => {
     const enviados: ("ok" | "error")[] = [];
     const r = await correr(plan, wms.deps, { enviados });
     expect(r.resultado).toBe("error");
-    expect(wms.envios).toHaveLength(3);
-    expect(r.mensaje).toMatch(/se cortó antes de D, E/);
-    expect(enviados).toEqual(["error", "error", "error"]);
-    expect(debeCortar(enviados)).toBe(true);
+    expect(wms.envios).toHaveLength(5);
+    expect(r.mensaje).not.toMatch(/se cortó/);
+    expect(enviados).toEqual(["error", "error", "error", "error", "error"]);
   });
 
-  it("si la corrida ya viene con tres fallas seguidas el plan no envía nada", async () => {
+  it("aunque la corrida venga con tres fallas seguidas, el plan que se tomó se envía entero", async () => {
     const wms = crearWms();
     const plan = planDe(1);
     wms.marcar(plan.lineas, "OD_PENDIENTE");
     const r = await correr(plan, wms.deps, { enviados: ["error", "error", "error"] });
-    expect(r).toMatchObject({ resultado: "omitida", envios: 0 });
-    expect(r.mensaje).toBe("se cortó antes de BUZOS, REMERAS");
-    expect(wms.envios).toHaveLength(0);
+    expect(r).toMatchObject({ resultado: "ok", envios: 2 });
+    expect(wms.envios).toHaveLength(2);
+  });
+
+  it("una ola sin stock (ADVERTENCIA de solo faltantes) no es error: el plan queda 'sin_stock' y la otra ola se planifica", async () => {
+    // Envío 1 (BUZOS) sin stock: el WMS no planifica nada. Envío 2 (REMERAS) EXITO.
+    const wms = crearWms({ responder: (n) => (n === 1 ? { status: 200, cuerpo: SIN_STOCK, planifica: false } : { status: 200, cuerpo: EXITO }) });
+    const plan = planDe(1);
+    wms.marcar(plan.lineas, "OD_PENDIENTE");
+    const enviados: ("ok" | "error")[] = [];
+    const r = await correr(plan, wms.deps, { enviados });
+    expect(r.resultado).toBe("sin_stock");
+    expect(r.envios).toBe(2);
+    expect(r.mensaje).toMatch(/^EXITO en 1 ola · Sin stock en 1 ola \(quedan pendientes en el WMS\): BUZOS: El SKU V2711251%95U/);
+    // Las líneas sin stock siguen pendientes (vuelven al árbol); las de REMERAS quedan planificadas.
+    expect(r.planificadas.map((c) => c.grupo).sort()).toEqual(["REMERAS", "REMERAS"]);
+    // No cuenta como falla para cortar la corrida.
+    expect(enviados).toEqual(["ok", "ok"]);
+  });
+
+  it("todo sin stock: 'sin_stock' sin líneas planificadas", async () => {
+    const wms = crearWms({ responder: () => ({ status: 200, cuerpo: SIN_STOCK, planifica: false }) });
+    const plan = planDe(1, { lineas: [lp("P1", "ACCESORIOS", "9983", "RESTO")] });
+    wms.marcar(plan.lineas, "OD_PENDIENTE");
+    const r = await correr(plan, wms.deps, { enviados: [] });
+    expect(r).toMatchObject({ resultado: "sin_stock", envios: 1, planificadas: [] });
+    expect(r.mensaje).toMatch(/^Sin stock en 1 ola \(quedan pendientes en el WMS\): RESTO: /);
   });
 
   it("una ADVERTENCIA con plan generado cuenta como planificado aunque queden unidades sin surtir, e informa los avisos", async () => {

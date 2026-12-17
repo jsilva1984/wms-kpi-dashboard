@@ -11,12 +11,16 @@
 //  - estadoDeTrozos descuenta bien las unidades sin surtir: hecho = total − (pendiente − sinSurtir). El Panel restaba
 //    sinSurtir (signo invertido): tras un faltante de stock en una ola, las olas siguientes de esa línea quedaban
 //    "medias" y no se enviaban.
-//  - `sinSurtir` entra y sale (opciones.sinSurtir / resultado.sinSurtir) para que el próximo tramo lo siga teniendo.
+//  - El progreso (sin surtir, líneas con falla, olas enviadas, fallas, detalle, avisos) entra y sale
+//    (opciones.progreso / resultado.progreso) para que el tramo siguiente lo siga teniendo.
+//  - Un plan NUNCA se corta a la mitad (pedido del usuario): ni por fallas seguidas ni por no poder verificar una ola.
+//    Lo único que no se manda son las olas siguientes de una línea cuya ola anterior falló (no se sabe cuánto de esa
+//    línea quedó planificado); las olas de las demás líneas siguen.
+//  - Una ADVERTENCIA de solo "no hay stock en el sector indicado" (sin PLAN GENERADO) es "sin stock", no una falla: lo
+//    que no se surtió queda pendiente y las olas siguientes de la línea se envían igual.
 //  - TIEMPO POR TRAMO: una llamada corre como mucho `limiteMs` (medido con deps.ahora()). Antes de enviar cada ola, si
-//    en esta llamada ya se hizo al menos un envío y se pasó el límite, se deja de enviar:
-//      · sin fallas ni olas no enviadas en este tramo → resultado "parcial" ("Avance: X de Y olas planificadas; sigue en
-//        el próximo tramo."), para que quien llama vuelva a llamar con el mismo plan;
-//      · con fallas → "error" con el detalle y cuántas olas quedaron sin enviar por tiempo (no se reintenta nada).
+//    en esta llamada ya se hizo al menos un envío y se pasó el límite, devuelve "parcial" con el progreso y quien llama
+//    vuelve a llamar con el mismo plan.
 //    Al retomar (otra llamada) se relee el WMS y estadoDeTrozos marca como "hecho" los trozos que ya se planificaron
 //    (lo planificado de cada línea siempre es un prefijo de sus trozos): esas olas se saltean y no se repite nada.
 
@@ -25,7 +29,6 @@ import type { ClaveLinea, TipoGrt, TrozoAwada } from "@/schemas/planificacion/gr
 import {
   ESPERA_ASENTAR_MS,
   advertenciaDePlanGenerado,
-  debeCortar,
   desdeDelPlan,
   estaPlanificada,
   formularioDe,
@@ -33,6 +36,7 @@ import {
   mensajeDe,
   recortar,
   resultadoDe,
+  soloSinStock,
   type DepsEjecucion,
   type LineaWms,
 } from "./grtEjecucion";
@@ -58,13 +62,31 @@ export type DepsAwada = DepsEjecucion & {
 
 export type EstadoTrozo = "hecho" | "pendiente" | "medias" | "excede";
 
+/**
+ * Lo que un tramo le deja al siguiente (se guarda en planificar_grt_planes.progreso): unidades sin surtir por línea,
+ * líneas con una ola fallida (sus olas siguientes no se envían), olas ya enviadas por esta corrida, fallas, detalle y
+ * avisos. Así el resultado final cuenta todo el plan y no solo el último tramo.
+ */
+export type ProgresoAwada = {
+  sinSurtir: Record<string, number>;
+  conFalla: string[];
+  enviadas: string[];
+  fallas: number;
+  detalle: string[];
+  avisos: string[];
+  sinStock: string[];
+};
+
+export const PROGRESO_VACIO: ProgresoAwada = { sinSurtir: {}, conFalla: [], enviadas: [], fallas: 0, detalle: [], avisos: [], sinStock: [] };
+
 export type ResultadoAwada = {
-  resultado: "ok" | "error" | "omitida" | "parcial";
+  /** `sin_stock` = todo enviado, sin fallas, y alguna ola no tenía stock (no es una falla). */
+  resultado: "ok" | "sin_stock" | "error" | "omitida" | "parcial";
   mensaje: string;
   planificadas: ClaveLinea[];
+  /** Envíos de ESTE tramo. */
   envios: number;
-  /** Unidades que el WMS dejó sin planificar por falta de stock, por línea (claveLinea). Se pasa al tramo siguiente. */
-  sinSurtir: Record<string, number>;
+  progreso: ProgresoAwada;
 };
 
 type EstadoLinea = Pick<LineaWms, "estado" | "uniPend">;
@@ -147,113 +169,114 @@ export function estadoDeTrozos(
 
 /**
  * Planifica un plan de AWADA: una ola del WMS por (subola, ola), cada una con el nombre del plan y, por línea, el trozo
- * como punto de picking. A diferencia de ejecutarPlan, se lee la grilla del WMS antes de la primera ola y otra vez
- * después de cada envío: una misma línea aparece en varias olas y cada envío cambia sus unidades pendientes, así que hay
- * que confirmar que bajaron EXACTAMENTE el trozo. Reglas:
- *  - Antes de enviar: cada trozo de la ola tiene que figurar pendiente según el WMS de AHORA y la línea tiene que tener
- *    al menos esas unidades. Si la ola ya estaba planificada se saltea (reanudar una corrida cortada, o el tramo
- *    siguiente, no repite nada); si el WMS tiene algo a medias no se envía.
- *  - Después de enviar: las unidades pendientes de cada línea tienen que haber bajado exactamente el trozo (una línea
- *    que llega a 0 queda planificada). Con una ADVERTENCIA de "PLAN GENERADO" (faltante de stock) puede haber quedado
- *    menos planificado de lo pedido; eso se informa pero no es una falla.
- *  - Si una ola falla (o no se puede verificar) las olas siguientes de esas mismas líneas no se envían: así lo
- *    planificado de cada línea siempre es un prefijo de sus trozos y se puede retomar sin dudas.
- *  - `enviados` es la lista compartida de la corrida ("ok"/"error"): con ella se corta por fallas seguidas (debeCortar).
- *  - Tiempo por tramo (`limiteMs`): ver el comentario de arriba del archivo.
+ * como punto de picking. Se lee la grilla del WMS antes de la primera ola y otra vez después de cada envío: una misma
+ * línea aparece en varias olas y cada envío cambia sus unidades pendientes, así que hay que confirmar que bajaron
+ * EXACTAMENTE el trozo (o menos, si el WMS avisó faltante de stock). Ver el comentario de arriba del archivo.
  */
 export async function ejecutarOlasAwada(
   plan: PlanAwadaEjecutable,
   deps: DepsAwada,
-  opciones: { enviados: ("ok" | "error")[]; pausaSeg: number; limiteMs: number; sinSurtir?: Readonly<Record<string, number>> },
+  opciones: { enviados: ("ok" | "error")[]; pausaSeg: number; limiteMs: number; progreso?: ProgresoAwada },
 ): Promise<ResultadoAwada> {
   const inicio = deps.ahora();
   const { enviados, pausaSeg, limiteMs } = opciones;
+  const previo = opciones.progreso ?? PROGRESO_VACIO;
+  const sinSurtir = new Map<string, number>(Object.entries(previo.sinSurtir));
+  const lineasConFalla = new Set<string>(previo.conFalla);
+  const enviadas = new Set<string>(previo.enviadas);
+  const detalle = [...previo.detalle];
+  const avisosDeStock = [...previo.avisos];
+  const olasSinStock = [...previo.sinStock];
+  let fallas = previo.fallas;
+  const progreso = (): ProgresoAwada => ({
+    sinSurtir: Object.fromEntries(sinSurtir),
+    conFalla: [...lineasConFalla],
+    enviadas: [...enviadas],
+    fallas,
+    detalle,
+    avisos: avisosDeStock,
+    sinStock: olasSinStock,
+  });
+  const fin = (r: Omit<ResultadoAwada, "progreso">): ResultadoAwada => ({ ...r, progreso: progreso() });
 
   const problema = problemaDePlanAwada(plan);
-  const sinSurtir = new Map<string, number>(Object.entries(opciones.sinSurtir ?? {}));
-  const conSurtir = (r: Omit<ResultadoAwada, "sinSurtir">): ResultadoAwada => ({ ...r, sinSurtir: Object.fromEntries(sinSurtir) });
-  if (problema) return conSurtir({ resultado: "error", mensaje: `${problema} No se envió el plan.`, planificadas: [], envios: 0 });
+  if (problema) return fin({ resultado: "error", mensaje: `${problema} No se envió el plan.`, planificadas: [], envios: 0 });
 
   const desde = desdeDelPlan(plan);
   let estadoInicial: LineaWms[];
   try {
     estadoInicial = await leerEstado(deps, desde, plan.lineas, plan.tipo);
   } catch (err) {
-    return conSurtir({ resultado: "error", mensaje: `No pude verificar el estado de los pedidos en el WMS (${mensajeDe(err)}): no se envió el plan.`, planificadas: [], envios: 0 });
+    // Antes de enviar nada en este tramo: el plan queda como estaba. Si es la primera vez, error sin envíos; si viene de
+    // un tramo anterior, se vuelve a intentar en el próximo tramo.
+    if (enviadas.size > 0) {
+      return fin({ resultado: "parcial", mensaje: `No pude leer el WMS (${mensajeDe(err)}); sigue en el próximo tramo.`, planificadas: [], envios: 0 });
+    }
+    return fin({ resultado: "error", mensaje: `No pude verificar el estado de los pedidos en el WMS (${mensajeDe(err)}): no se envió el plan.`, planificadas: [], envios: 0 });
   }
 
   const olas = olasDe(plan);
   const estado = new Map<string, LineaWms>(estadoInicial.map((l) => [claveLinea(l), l] as const));
-  const lineasConFalla = new Set<string>();
   const hechas = new Set<string>();
-  const detalle: string[] = [];
-  const avisosDeStock: string[] = [];
+  const sinEnviarAhora: string[] = [];
+  // Una ola que no se envía queda en el detalle en su lugar (sin repetirla si ya la anotó un tramo anterior).
+  const noEnviada = (texto: string) => {
+    sinEnviarAhora.push(texto);
+    if (!detalle.includes(texto)) detalle.push(texto);
+  };
   let salteadas = 0;
-  let sinEnviar = 0;
-  let fallas = 0;
-  let cortada = false;
   let envios = 0;
-  let interrumpida = false;
 
-  // Líneas con todos sus trozos en olas ya planificadas (enviadas en este tramo o salteadas por ya planificadas).
+  // Líneas con todos sus trozos en olas ya planificadas (enviadas o salteadas por ya planificadas).
   const planificadas = (): ClaveLinea[] =>
     plan.lineas
       .filter((l) => plan.olas.filter((t) => claveLinea(t) === claveLinea(l)).every((t) => hechas.has(idOla(t))))
       .map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda }));
 
-  for (const [i, o] of olas.entries()) {
+  for (const o of olas) {
     const etiqueta = `${o.subola} ola ${o.ola}`;
-    if (debeCortar(enviados)) {
-      cortada = true;
-      sinEnviar += olas.length - i;
-      detalle.push(`se cortó antes de ${etiqueta}`);
-      break;
-    }
     const claves = o.trozos.map(claveLinea);
+    if (enviadas.has(o.id)) {
+      // Ya se envió en un tramo anterior (bien, sin stock o con falla): nunca se reenvía ni se vuelve a anotar.
+      if (o.trozos.every((t) => estadoDeTrozos(plan, estado, sinSurtir).get(t) === "hecho")) hechas.add(o.id);
+      continue;
+    }
     if (claves.some((c) => lineasConFalla.has(c))) {
-      sinEnviar++;
-      detalle.push(`${etiqueta}: no se envió porque una de sus líneas falló en una ola anterior`);
+      noEnviada(`${etiqueta}: no se envió porque una de sus líneas falló en una ola anterior`);
       continue;
     }
     const estadosTrozos = estadoDeTrozos(plan, estado, sinSurtir);
     const estados = o.trozos.map((t) => estadosTrozos.get(t));
     if (estados.every((e) => e === "hecho")) {
-      salteadas++;
       hechas.add(o.id);
-      detalle.push(`${etiqueta}: ya estaba planificada`);
+      if (!enviadas.has(o.id)) {
+        salteadas++;
+        detalle.push(`${etiqueta}: ya estaba planificada`);
+      }
       continue;
     }
     const corto = o.trozos.find((t) => unidadesPend(estado.get(claveLinea(t)) ?? { estado: "", uniPend: 0 }) < t.unidades);
     const todasPendientes = estados.every((e) => e === "pendiente");
     if (!todasPendientes || corto) {
-      sinEnviar++;
       for (const c of claves) lineasConFalla.add(c);
       const causa =
         corto && todasPendientes
           ? `la línea ${corto.pedido} · ${corto.grupo} tiene menos unidades pendientes en el WMS que las del trozo (${corto.unidades})`
           : "el WMS muestra estas líneas planificadas a medias o con otras cantidades que las del plan";
-      detalle.push(`${etiqueta}: ${causa}, no se envió`);
+      noEnviada(`${etiqueta}: ${causa}, no se envió`);
       continue;
     }
 
-    // Tiempo del tramo: con al menos un envío hecho en esta llamada y el límite cumplido, no se envía más.
+    // Tiempo del tramo: con al menos un envío hecho en esta llamada y el límite cumplido, sigue en el próximo tramo.
     if (envios > 0 && deps.ahora() - inicio >= limiteMs) {
-      if (fallas === 0 && sinEnviar === 0) {
-        const avisos = avisosDeStock.length > 0 ? ` Avisos del WMS en este tramo: ${avisosDeStock.join(" | ")}` : "";
-        return conSurtir({
-          resultado: "parcial",
-          mensaje: `Avance: ${hechas.size} de ${olas.length} olas planificadas; sigue en el próximo tramo.${avisos}`,
-          planificadas: planificadas(),
-          envios,
-        });
-      }
-      const quedan = olas.length - i;
-      sinEnviar += quedan;
-      detalle.push(quedan === 1 ? "quedó 1 ola sin enviar por tiempo" : `quedaron ${quedan} olas sin enviar por tiempo`);
-      break;
+      return fin({
+        resultado: "parcial",
+        mensaje: `Avance: ${hechas.size} de ${olas.length} olas planificadas; sigue en el próximo tramo.`,
+        planificadas: planificadas(),
+        envios,
+      });
     }
 
-    // Se verificó arriba que todas las líneas de la ola están en `estado` (si no, `corto` las frena).
     const antes = new Map(o.trozos.map((t) => [claveLinea(t), unidadesPend(estado.get(claveLinea(t)) ?? { estado: "", uniPend: 0 })] as const));
     if (envios > 0 && pausaSeg > 0) await deps.esperar(pausaSeg * 1000);
     const lineasEnvio = o.trozos.map((t) => ({ pedido: t.pedido, grupo: t.grupo, tienda: t.tienda, puntoPicking: String(t.unidades) }));
@@ -268,6 +291,7 @@ export async function ejecutarOlasAwada(
     const resultadoWms = respuesta ? resultadoDe(respuesta.cuerpo) : null;
     const avisos = respuesta && resultadoWms === "ADVERTENCIA" ? advertenciaDePlanGenerado(respuesta.cuerpo) : null;
     const exito = resultadoWms === "EXITO" || avisos !== null;
+    const sinStock = respuesta && !exito ? soloSinStock(respuesta.cuerpo) : null;
 
     // Se relee el WMS aunque haya fallado el envío: una respuesta perdida no significa que no se haya planificado.
     await deps.esperar(ESPERA_ASENTAR_MS);
@@ -275,34 +299,42 @@ export async function ejecutarOlasAwada(
     try {
       despues = await leerEstado(deps, desde, o.trozos, plan.tipo);
     } catch (err) {
+      // No se sabe cuánto quedó planificado de estas líneas: no se mandan sus olas siguientes, pero el plan sigue.
       fallas++;
       enviados.push("error");
+      enviadas.add(o.id);
       for (const c of claves) lineasConFalla.add(c);
       detalle.push(`${etiqueta}: se envió pero no pude verificar el resultado (${mensajeDe(err)}); revisá en el WMS antes de repetir`);
-      interrumpida = true;
-      sinEnviar += olas.length - i - 1;
-      break;
+      continue;
     }
     const despuesPorClave = new Map(despues.map((l) => [claveLinea(l), l] as const));
+    // Con faltante de stock (avisos o sin stock) puede haber quedado menos planificado que el trozo: se acepta entre
+    // "nada" y "todo el trozo" y lo que sobra se anota como sin surtir.
+    const tolerante = avisos !== null || sinStock !== null;
     let verificada = true;
     const sobrantes: { c: string; sobran: number }[] = [];
     for (const t of o.trozos) {
       const c = claveLinea(t);
       const v = despuesPorClave.get(c);
       if (v) estado.set(c, v);
-      const previo = antes.get(c) ?? 0;
-      const esperado = previo - t.unidades;
+      const previoU = antes.get(c) ?? 0;
+      const esperado = previoU - t.unidades;
       const ahora = v ? unidadesPend(v) : null;
-      if (ahora === null || (avisos ? ahora < esperado || ahora > previo : ahora !== esperado)) verificada = false;
+      if (ahora === null || (tolerante ? ahora < esperado || ahora > previoU : ahora !== esperado)) verificada = false;
       else if (ahora > esperado) sobrantes.push({ c, sobran: ahora - esperado });
     }
 
-    enviados.push(exito && verificada ? "ok" : "error");
-    if (exito && verificada) {
+    const bien = (exito || sinStock !== null) && verificada;
+    enviados.push(bien ? "ok" : "error");
+    enviadas.add(o.id);
+    if (bien) {
       hechas.add(o.id);
-      for (const s of sobrantes) sinSurtir.set(s.c, (sinSurtir.get(s.c) ?? 0) + s.sobran);
-      if (avisos) {
-        const quedaron = sobrantes.length > 0 ? ` (quedaron ${sobrantes.reduce((a, s) => a + s.sobran, 0)} u. sin planificar)` : "";
+      for (const x of sobrantes) sinSurtir.set(x.c, (sinSurtir.get(x.c) ?? 0) + x.sobran);
+      if (sinStock) {
+        olasSinStock.push(`${etiqueta}: ${recortar(sinStock.join(" · "))}`);
+        detalle.push(`${etiqueta}: sin stock`);
+      } else if (avisos) {
+        const quedaron = sobrantes.length > 0 ? ` (quedaron ${sobrantes.reduce((a, x) => a + x.sobran, 0)} u. sin planificar)` : "";
         avisosDeStock.push(`${etiqueta}: ${recortar(avisos.join(" · "))}${quedaron}`);
         detalle.push(`${etiqueta}: EXITO con avisos de stock`);
       } else {
@@ -315,18 +347,33 @@ export async function ejecutarOlasAwada(
     const causa =
       falloEnvio !== null
         ? `el envío falló (${recortar(falloEnvio)})`
-        : !exito
+        : !exito && !sinStock
           ? `el WMS respondió ${resultadoWms || "algo inesperado"} (HTTP ${respuesta?.status ?? "?"}): ${recortar(respuesta?.cuerpo)}`
-          : "el WMS respondió EXITO pero las unidades pendientes no bajaron exactamente lo enviado (revisá en el WMS antes de repetir)";
+          : sinStock
+            ? "el WMS respondió sin stock pero las unidades pendientes cambiaron (revisá en el WMS antes de repetir)"
+            : "el WMS respondió EXITO pero las unidades pendientes no bajaron exactamente lo enviado (revisá en el WMS antes de repetir)";
     detalle.push(`${etiqueta}: ${causa}`);
   }
 
-  if (envios === 0) return conSurtir({ resultado: "omitida", mensaje: detalle.join(" | ") || "No había nada para planificar.", planificadas: planificadas(), envios });
-  const completo = fallas === 0 && sinEnviar === 0 && !cortada && !interrumpida;
-  if (completo) {
+  if (enviadas.size === 0 && envios === 0) {
+    return fin({ resultado: "omitida", mensaje: detalle.join(" | ") || "No había nada para planificar.", planificadas: planificadas(), envios });
+  }
+  if (fallas === 0 && sinEnviarAhora.length === 0) {
+    const total = enviadas.size;
     const nota = salteadas > 0 ? ` (${salteadas} ya estaban planificadas)` : "";
     const avisos = avisosDeStock.length > 0 ? ` · con avisos del WMS (SKU sin stock o con surtido parcial): ${avisosDeStock.join(" | ")}` : "";
-    return conSurtir({ resultado: "ok", mensaje: `EXITO en ${envios} ${envios === 1 ? "ola" : "olas"}${nota}${avisos}`, planificadas: planificadas(), envios });
+    if (olasSinStock.length > 0) {
+      const conStock = total - olasSinStock.length;
+      const inicioMsj = conStock > 0 ? `EXITO en ${conStock} ${conStock === 1 ? "ola" : "olas"}${nota} · ` : "";
+      return fin({
+        resultado: "sin_stock",
+        mensaje: `${inicioMsj}Sin stock en ${olasSinStock.length} ${olasSinStock.length === 1 ? "ola" : "olas"} (quedan pendientes en el WMS): ${olasSinStock.join(" | ")}${avisos}`,
+        planificadas: planificadas(),
+        envios,
+      });
+    }
+    return fin({ resultado: "ok", mensaje: `EXITO en ${total} ${total === 1 ? "ola" : "olas"}${nota}${avisos}`, planificadas: planificadas(), envios });
   }
-  return conSurtir({ resultado: "error", mensaje: detalle.join(" | "), planificadas: planificadas(), envios });
+  if (olasSinStock.length > 0) detalle.push(`sin stock: ${olasSinStock.join(" | ")}`);
+  return fin({ resultado: "error", mensaje: detalle.join(" | "), planificadas: planificadas(), envios });
 }

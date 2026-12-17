@@ -12,7 +12,10 @@
 //    que mezcla pendientes y planificadas no se envía. Nunca se planifica dos veces la misma línea.
 //  - Una subola cuenta como planificada solo si el WMS respondió EXITO y sus líneas quedaron sin pendiente. Una
 //    ADVERTENCIA con "PLAN GENERADO" (algún SKU sin stock o con surtido parcial) también cuenta: el WMS armó la ola.
-//  - Si fallan FALLAS_SEGUIDAS_PARA_CORTAR envíos seguidos se corta: lo más probable es que se cayó la sesión o el WMS.
+//  - Una ADVERTENCIA de solo "no hay stock en el sector indicado" (sin PLAN GENERADO) no es falla: el plan queda
+//    "sin_stock" y esas líneas siguen pendientes en el WMS.
+//  - Un plan nunca se corta a la mitad: se mandan todas sus olas aunque alguna falle. Si fallan FALLAS_SEGUIDAS_PARA_CORTAR
+//    envíos seguidos se corta la corrida ENTRE planes (planificar_grt_resultado): probablemente se cayó la sesión o el WMS.
 //  - Hay una pausa entre dos envíos para no apilar planificaciones sobre el WMS.
 
 import type { ClaveLinea, TipoGrt } from "@/schemas/planificacion/grt";
@@ -125,12 +128,6 @@ export const estaPlanificada = (l: Pick<LineaWms, "estado" | "uniPend">): boolea
 // Ejecución
 // ---------------------------------------------------------------------------------------------
 
-/** true si los últimos FALLAS_SEGUIDAS_PARA_CORTAR envíos de la corrida fallaron. */
-export function debeCortar(enviados: ("ok" | "error")[]): boolean {
-  if (enviados.length < FALLAS_SEGUIDAS_PARA_CORTAR) return false;
-  return enviados.slice(-FALLAS_SEGUIDAS_PARA_CORTAR).every((r) => r === "error");
-}
-
 export type PlanEjecutable = {
   nombre: string;
   nombreCalPerf: string | null;
@@ -235,6 +232,33 @@ export function advertenciaDePlanGenerado(cuerpo: string): string[] | null {
     .filter(Boolean);
 }
 
+const SIN_STOCK = /no puede surtirse porque no hay stock/i;
+
+/**
+ * Respuesta ADVERTENCIA SIN "PLAN GENERADO" cuyos mensajes son todos "El SKU … no puede surtirse porque no hay stock en el
+ * sector indicado": no había nada con stock para planificar. Es el resultado normal de planificar algo sin stock (por
+ * ejemplo las unidades que quedaron pendientes de un plan anterior), no una falla: la línea sigue pendiente en el WMS.
+ * Devuelve los avisos limpios, o null si la respuesta es otra cosa.
+ */
+export function soloSinStock(cuerpo: string): string[] | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(cuerpo);
+  } catch {
+    return null;
+  }
+  if (!esObjeto(json) || json.resultado !== "ADVERTENCIA" || !Array.isArray(json.mensajes)) return null;
+  const mensajes = (json.mensajes as unknown[])
+    .filter((m): m is string => typeof m === "string")
+    .map((m) => m.replace(/<[^>]*>/g, "").replace(/^@/, "").trim())
+    .filter(Boolean);
+  if (mensajes.length === 0 || mensajes.some((m) => /PLAN GENERADO/i.test(m) || !SIN_STOCK.test(m))) return null;
+  return mensajes;
+}
+
+/** Resultado de un plan. `sin_stock` = planificado lo que se pudo y alguna ola no tenía stock (no es una falla). */
+export type ResultadoPlan = "ok" | "sin_stock" | "error" | "omitida";
+
 export type DepsEjecucion = {
   /** Líneas de la grilla del WMS (solo del tipo pedido) desde `desde` (YYYY-MM-DD) o del período completo si es null. */
   estadoLineas(desde: string | null, tipo: TipoGrt): Promise<LineaWms[]>;
@@ -267,6 +291,8 @@ type Mandada = {
   falloEnvio: string | null;
   resultadoWms: string | null;
   avisos: string[] | null;
+  /** La ola no tenía nada con stock (ver soloSinStock). */
+  sinStock: string[] | null;
 };
 
 /**
@@ -280,7 +306,7 @@ export async function ejecutarPlan(
   plan: PlanEjecutable,
   deps: DepsEjecucion,
   opciones: { enviados: ("ok" | "error")[]; pausaSeg: number }
-): Promise<{ resultado: "ok" | "error" | "omitida"; mensaje: string; planificadas: ClaveLinea[]; envios: number }> {
+): Promise<{ resultado: ResultadoPlan; mensaje: string; planificadas: ClaveLinea[]; envios: number }> {
   const { enviados, pausaSeg } = opciones;
   const sinEnvio = (resultado: "error" | "omitida", mensaje: string) => ({ resultado, mensaje, planificadas: [], envios: 0 });
   const desde = desdeDelPlan(plan);
@@ -322,15 +348,10 @@ export async function ejecutarPlan(
   const mandadas: Mandada[] = [];
   let salteadas = 0;
   let sinEnviar = 0;
-  let cortada = false;
 
-  for (const [i, s] of subolas.entries()) {
-    if (debeCortar(enviados)) {
-      cortada = true;
-      sinEnviar += subolas.length - i;
-      detalle.push(`se cortó antes de ${subolas.slice(i).map((x) => x.subola).join(", ")}`);
-      break;
-    }
+  // Un plan nunca se corta a la mitad: aunque una ola falle se mandan las demás (el corte por fallas seguidas es entre
+  // planes de la corrida, ver planificar_grt_resultado).
+  for (const s of subolas) {
     const actuales = s.lineas.map(enWms);
     const yaPlanificadas = actuales.filter(estaPlanificada).length;
     if (yaPlanificadas === actuales.length) {
@@ -371,8 +392,9 @@ export async function ejecutarPlan(
     // ADVERTENCIA con plan generado (faltantes de stock) es un envío bien hecho: ver advertenciaDePlanGenerado.
     const avisos = respuesta && resultadoWms === "ADVERTENCIA" ? advertenciaDePlanGenerado(respuesta.cuerpo) : null;
     const exito = resultadoWms === "EXITO" || avisos !== null;
-    enviados.push(exito ? "ok" : "error");
-    mandadas.push({ s, exito, respuesta, falloEnvio, resultadoWms, avisos });
+    const sinStock = respuesta && !exito ? soloSinStock(respuesta.cuerpo) : null;
+    enviados.push(exito || sinStock ? "ok" : "error");
+    mandadas.push({ s, exito, respuesta, falloEnvio, resultadoWms, avisos, sinStock });
   }
 
   const envios = mandadas.length;
@@ -393,11 +415,19 @@ export async function ejecutarPlan(
   const despuesPorClave = new Map(despues.map((l) => [claveLinea(l), l] as const));
   let fallas = 0;
   const avisosDeStock: string[] = [];
+  const olasSinStock: string[] = [];
   for (const m of mandadas) {
     const hechas = m.s.lineas.every((l) => {
       const v = despuesPorClave.get(claveLinea(l));
       return v !== undefined && estaPlanificada(v);
     });
+    if (m.sinStock) {
+      // No había nada con stock: las líneas siguen pendientes (vuelven al árbol) y no es una falla.
+      if (hechas) planificadas.push(...clavesDe(m.s.lineas));
+      olasSinStock.push(`${m.s.subola}: ${recortar(m.sinStock.join(" · "))}`);
+      detalle.push(`${m.s.subola}: sin stock`);
+      continue;
+    }
     // Con avisos de stock el WMS puede dejar unidades sin surtir en la línea: no se exige que figure toda planificada.
     if (m.exito && (hechas || m.avisos)) {
       planificadas.push(...clavesDe(m.s.lineas));
@@ -420,11 +450,22 @@ export async function ejecutarPlan(
     if (hechas) planificadas.push(...clavesDe(m.s.lineas));
   }
 
-  const completo = fallas === 0 && sinEnviar === 0 && !cortada;
+  const completo = fallas === 0 && sinEnviar === 0;
   if (completo) {
     const nota = salteadas > 0 ? ` (${salteadas} ya estaban planificadas)` : "";
     const avisos = avisosDeStock.length > 0 ? ` · con avisos del WMS (SKU sin stock o con surtido parcial): ${avisosDeStock.join(" | ")}` : "";
+    if (olasSinStock.length > 0) {
+      const conStock = envios - olasSinStock.length;
+      const inicio = conStock > 0 ? `EXITO en ${conStock} ${conStock === 1 ? "ola" : "olas"}${nota} · ` : "";
+      return {
+        resultado: "sin_stock",
+        mensaje: `${inicio}Sin stock en ${olasSinStock.length} ${olasSinStock.length === 1 ? "ola" : "olas"} (quedan pendientes en el WMS): ${olasSinStock.join(" | ")}${avisos}`,
+        planificadas,
+        envios,
+      };
+    }
     return { resultado: "ok", mensaje: `EXITO en ${envios} ${envios === 1 ? "ola" : "olas"}${nota}${avisos}`, planificadas, envios };
   }
+  if (olasSinStock.length > 0) detalle.push(`sin stock: ${olasSinStock.join(" | ")}`);
   return { resultado: "error", mensaje: detalle.join(" | "), planificadas, envios };
 }
