@@ -4,11 +4,13 @@ import { z } from "zod";
 
 import { EnteroPgSchema } from "@/lib/noecom/mapear";
 import type {
+  FilaPendienteEcom,
   FilaPorFechaEcom,
   FilaPorPedidoEcom,
   ResumenEcomCanalResponse,
   ResumenEcomResponse,
 } from "@/schemas/ecom/ecom";
+import { EtapaEcomSchema } from "@/schemas/ecom/ecom";
 import { CanalEcomSchema } from "@/schemas/ingesta/ingesta";
 
 /**
@@ -118,6 +120,44 @@ export const PorPedidoEcomRowSchema = z
       sector: r.sector,
       fecha: r.fecha,
       uni: r.uni,
+      pick: r.pick,
+      sep: r.sep,
+    }),
+  );
+
+/* ---------------- ecom_pendientes ---------------- */
+
+export const PendienteEcomRowSchema = z
+  .object({
+    pedido: z.string(),
+    nombre_pedido: z.string().nullable(),
+    marca_id: z.uuid(),
+    canal: CanalEcomSchema,
+    sector: textoO("SIN SECTOR"),
+    piso: textoO("-"),
+    same_day: z.boolean().nullable(),
+    fecha: FechaPgSchema,
+    dias: z.number().int().nullable(),
+    etapa: EtapaEcomSchema,
+    estado: z.string(),
+    plan: EnteroPgSchema,
+    ...sumas,
+  })
+  .transform(
+    (r): FilaPendienteEcom => ({
+      pedido: r.pedido,
+      nombrePedido: r.nombre_pedido,
+      marcaId: r.marca_id,
+      canal: r.canal,
+      sector: r.sector,
+      piso: r.piso,
+      sameDay: r.same_day === true,
+      fecha: r.fecha,
+      dias: r.dias,
+      etapa: r.etapa,
+      estado: r.estado,
+      uni: r.uni,
+      plan: r.plan,
       pick: r.pick,
       sep: r.sep,
     }),

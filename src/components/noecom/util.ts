@@ -78,3 +78,34 @@ export const etiquetaGrupoCliente = (g: string | null): string => g ?? "Clientes
 export const GRUPO_CLIENTE_NULO = "\u0000sin-grupo";
 
 export const claveGrupoCliente = (g: string | null): string => g ?? GRUPO_CLIENTE_NULO;
+
+/* ---------------- Antigüedad (Pendientes No Ecom / Ecom) ---------------- */
+
+/** Color de una antigüedad en días: 0–1 normal, 2–3 atención (#F59E0B), ≥ 4 crítico (#F43F5E). null → atenuado. */
+export function claseDias(dias: number | null): string {
+  if (dias === null) return "text-muted-foreground";
+  if (dias >= 4) return "font-semibold text-rose-600 dark:text-rose-400";
+  if (dias >= 2) return "font-semibold text-amber-600 dark:text-amber-400";
+  return "text-foreground";
+}
+
+/** Estado KPI de una antigüedad (mismos cortes que `claseDias`). */
+export function estadoDias(dias: number | null): KpiStatus {
+  if (dias === null) return "neutral";
+  if (dias >= 4) return "critical";
+  if (dias >= 2) return "warning";
+  return "optimal";
+}
+
+/** Opciones del filtro de antigüedad ("" = todos; el resto = mínimo de días). */
+export const OPCIONES_ANTIGUEDAD: readonly { valor: string; etiqueta: string }[] = [
+  { valor: "1", etiqueta: "≥ 1 día" },
+  { valor: "3", etiqueta: "≥ 3 días" },
+  { valor: "7", etiqueta: "≥ 7 días" },
+];
+
+/** ¿`dias` cumple el filtro de antigüedad? ("" = todos; sin fecha solo pasa con "todos"). */
+export function cumpleAntiguedad(dias: number | null, filtro: string): boolean {
+  if (filtro === "") return true;
+  return dias !== null && dias >= Number(filtro);
+}

@@ -99,6 +99,50 @@ export const PorPedidosEcomResponseSchema = z.object({
 });
 export type PorPedidosEcomResponse = z.infer<typeof PorPedidosEcomResponseSchema>;
 
+/* ---------------- Pendientes (doc resto §12.6) ---------------- */
+
+/** Etapa en la que está frenado un pedido Ecom no terminado. */
+export const ETAPAS_ECOM = ["planificar", "pickear", "separar"] as const;
+export const EtapaEcomSchema = z.enum(ETAPAS_ECOM);
+export type EtapaEcom = z.infer<typeof EtapaEcomSchema>;
+
+/**
+ * Un pedido Ecom no cancelado frenado en una etapa:
+ * OD_PENDIENTE → planificar · OD_PLANIFICADA / OD_PICKEADA_PARCIAL → pickear · OD_PICKEADA / OD_EN_SEPARACION → separar.
+ */
+export const FilaPendienteEcomSchema = z.object({
+  pedido: z.string(),
+  nombrePedido: z.string().nullable(),
+  marcaId: z.uuid(),
+  canal: CanalEcomSchema,
+  /** "SIN SECTOR" si vacío. */
+  sector: z.string(),
+  /** "-" si vacío. */
+  piso: z.string(),
+  /** Campo "SD?" del WMS (1/true/si/sí/s = sí). */
+  sameDay: z.boolean(),
+  fecha: fecha.nullable(),
+  /** Días corridos desde la creación hasta hoy (hora AR). null si no hay fecha. */
+  dias: z.number().int().nullable(),
+  etapa: EtapaEcomSchema,
+  /** estado_pedido del WMS (OD_…). */
+  estado: z.string(),
+  uni: z.number().int(),
+  plan: z.number().int(),
+  pick: z.number().int(),
+  sep: z.number().int(),
+});
+export type FilaPendienteEcom = z.infer<typeof FilaPendienteEcomSchema>;
+
+/** GET /api/ecom/pendientes[?marca] — orden: fecha más vieja primero (sin fecha al final), pedido. */
+export const PendientesEcomResponseSchema = z.object({
+  filas: z.array(FilaPendienteEcomSchema),
+  /** Hoy en hora AR (YYYY-MM-DD). */
+  hoy: fecha,
+  puedeExportar: z.boolean(),
+});
+export type PendientesEcomResponse = z.infer<typeof PendientesEcomResponseSchema>;
+
 /* ---------------- Endpoints y keys ---------------- */
 // Errores: mismo formato que No Ecom (`{ error, mensaje }`; 401/403 de conPermiso).
 

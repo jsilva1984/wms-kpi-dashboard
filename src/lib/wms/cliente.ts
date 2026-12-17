@@ -27,6 +27,10 @@ export const ENDPOINTS_WMS = [
   "cliente/find_all",
   "sucursal/find_by",
   "pallet/find_by_paginated",
+  // Planeamiento (No Ecom GR&T y Olas Ecom): sectores y pickers de la ventana "Planificar picking consolidado".
+  "almacen/sectores_disponibles",
+  "almacen/sectores_prioridad_picking",
+  "usuario/find_all",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 
@@ -96,14 +100,25 @@ const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 type ConfigWms = { base: string; usuario: string; password: string };
 
-function leerConfig(): ConfigWms {
+/**
+ * Cuenta del WMS con la que se abre la sesión:
+ *  - "tablero": usuario dedicado del tablero (WMS_USER / WMS_PASSWORD), para todo lo demás.
+ *  - "planificacion": usuario personal de quien planifica (WMS_PLANIF_USER / WMS_PLANIF_PASSWORD), para que
+ *    las olas queden a su nombre en el WMS. Sin respaldo: si faltan, falla (nunca planifica como "tablero").
+ */
+export type CuentaWms = "tablero" | "planificacion";
+
+function leerConfig(cuenta: CuentaWms): ConfigWms {
   const base = process.env.WMS_BASE_URL?.trim();
-  const usuario = process.env.WMS_USER?.trim();
-  const password = process.env.WMS_PASSWORD;
+  const planif = cuenta === "planificacion";
+  const usuario = (planif ? process.env.WMS_PLANIF_USER : process.env.WMS_USER)?.trim();
+  const password = planif ? process.env.WMS_PLANIF_PASSWORD : process.env.WMS_PASSWORD;
   if (!base || !usuario || !password) {
     throw new WmsError(
       "FALTA_CONFIG_WMS",
-      "Falta configurar el acceso al WMS (WMS_BASE_URL, WMS_USER, WMS_PASSWORD).",
+      planif
+        ? "Falta configurar el usuario de planificación del WMS (WMS_BASE_URL, WMS_PLANIF_USER, WMS_PLANIF_PASSWORD)."
+        : "Falta configurar el acceso al WMS (WMS_BASE_URL, WMS_USER, WMS_PASSWORD).",
     );
   }
   // Sin barra final: las URLs se arman como `${base}/${ruta}`.
@@ -204,9 +219,9 @@ async function seguirRedirecciones(
 
 /* ---------------- Login ---------------- */
 
-/** Abre una sesión nueva en el WMS (login por formulario). */
-export async function abrirSesionWms(): Promise<SesionWms> {
-  const { base, usuario, password } = leerConfig();
+/** Abre una sesión nueva en el WMS (login por formulario) con la cuenta indicada ("tablero" por defecto). */
+export async function abrirSesionWms(cuenta: CuentaWms = "tablero"): Promise<SesionWms> {
+  const { base, usuario, password } = leerConfig(cuenta);
   const jar = new CookieJar();
 
   let urlBase: URL;

@@ -178,6 +178,34 @@ export function PorClientesNoEcomSkeleton() {
   );
 }
 
+export function PendientesNoEcomSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Cargando pendientes de planificar">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpisSkeletonFila cantidad={4} />
+      </div>
+      <FiltrosSkeletonSimple campos={8} />
+      <TablaSkeleton filas={12} columnas={12} />
+    </div>
+  );
+}
+
+/** Barra de filtros sin selector de rango de fechas (Pendientes). */
+export function FiltrosSkeletonSimple({ campos }: { campos: number }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-border/70 border-l-4 border-l-violet-500 bg-card p-4">
+      <div className="flex flex-wrap items-end gap-3">
+        {Array.from({ length: campos }, (_, i) => (
+          <div key={i} className="flex flex-col gap-1">
+            <div className="h-3 w-20 animate-pulse rounded bg-muted" />
+            <div className="h-9 w-40 animate-pulse rounded-lg bg-muted" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Tarjetas KPI sueltas (el grid lo pone el contenedor). */
 export function KpisSkeletonFila({ cantidad }: { cantidad: number }) {
   return (
