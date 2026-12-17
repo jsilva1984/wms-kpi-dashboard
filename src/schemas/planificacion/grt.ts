@@ -25,6 +25,14 @@ export const MAX_PLANES_POR_CORRIDA = 30;
 export const PAUSA_SEG_POR_DEFECTO = 1;
 export const CONFIRMACION_CORRIDA = "GUARDAR";
 export const SUBOLA_CAL_PERF = "CAL/PERF";
+/** Ola del resto de la mercadería (todo lo que no es CAL/PERF). */
+export const OLA_RESTO = "RESTO";
+/** Ola única de un plan con `unaSolaOla` (CAL/PERF y resto juntos). */
+export const OLA_TODOS = "TODOS";
+/** Límite del WMS: ninguna ola puede pasar de estas unidades. Una ola más grande se parte en olas consecutivas. */
+export const MAX_UNIDADES_POR_OLA = 3000;
+/** Mínimo sugerido de unidades de la ola de Resto de una tanda (solo marca las tandas que quedan abajo). */
+export const MIN_UNIDADES_RESTO_POR_DEFECTO = 2400;
 export const SIN_GRUPO_CLIENTE = "Sin grupo de clientes";
 
 const fecha = z.iso.date();

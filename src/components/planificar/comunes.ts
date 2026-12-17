@@ -89,5 +89,8 @@ export function textoTipoPlan(p: Pick<PlanGrt, "tipo" | "esPes" | "retira">): st
   return partes.join(" · ");
 }
 
-/** Olas del WMS que genera un plan: una por subola, o una sola si `unaSolaOla`. */
-export const olasDePlan = (p: Pick<PlanGrt, "unaSolaOla" | "cantidadSubolas">): number => (p.unaSolaOla ? 1 : p.cantidadSubolas);
+/**
+ * Olas del WMS que genera un plan. `cantidadSubolas` ya es la cantidad real de olas (CAL/PERF, RESTO o TODOS, partidas
+ * cada MAX_UNIDADES_POR_OLA), así que no depende de `unaSolaOla`; se mantiene en la firma por compatibilidad.
+ */
+export const olasDePlan = (p: Pick<PlanGrt, "unaSolaOla" | "cantidadSubolas">): number => p.cantidadSubolas;

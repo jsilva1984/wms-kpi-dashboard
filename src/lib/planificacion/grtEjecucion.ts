@@ -5,8 +5,9 @@
 // ESCRITURA: el único punto que escribe en el WMS es deps.enviar (POST wms/planificar_picking_grupo_tienda, el mismo
 // submit que la ventana "Planificar picking consolidado" del menú Reposición / B2B).
 //
-// Un plan se planifica como una OLA POR SUBOLA (calzado y accesorios de cosmética juntos como CAL/PERF) y cada subola
-// es un envío al WMS, todos con el nombre del plan (CAL/PERF puede llevar el suyo). Reglas:
+// Un plan se planifica como una OLA POR SUBOLA: la ola que el cierre le asignó a cada línea (CAL/PERF, RESTO o TODOS,
+// partidas en A, B… para no pasar de 3.000 u.). Cada subola es un envío al WMS con el nombre del plan (CAL/PERF puede
+// llevar el suyo; las partidas agregan su letra). Reglas:
 //  - Antes de enviar se verifica que las líneas sigan pendientes en el WMS. Una subola toda planificada se saltea; una
 //    que mezcla pendientes y planificadas no se envía. Nunca se planifica dos veces la misma línea.
 //  - Una subola cuenta como planificada solo si el WMS respondió EXITO y sus líneas quedaron sin pendiente. Una
@@ -167,10 +168,10 @@ export function formularioDe(
 
 /**
  * Separa las líneas de un plan por subola, en orden alfabético (así el orden de los envíos es siempre el mismo). Una
- * línea sin subola va por su grupo. Con `unaSolaOla` el plan completo es una sola subola ("TODOS LOS GRUPOS").
+ * línea sin subola va por su grupo. La subola de cada línea es la ola del WMS que le asignó el cierre del plan
+ * (olasDelPlan: CAL/PERF, RESTO o TODOS, partidas en A, B… para no pasar del límite de unidades del WMS).
  */
-export function subolasDe<L extends { grupo: string; subola: string }>(plan: { unaSolaOla: boolean; lineas: L[] }): { subola: string; lineas: L[] }[] {
-  if (plan.unaSolaOla) return [{ subola: "TODOS LOS GRUPOS", lineas: plan.lineas }];
+export function subolasDe<L extends { grupo: string; subola: string }>(plan: { lineas: L[] }): { subola: string; lineas: L[] }[] {
   const porSubola = new Map<string, L[]>();
   for (const l of plan.lineas) {
     const subola = l.subola || l.grupo;

@@ -7,6 +7,8 @@ import {
   abreviaturaMarca,
   armarArbol,
   claveLinea,
+  compararTiendas,
+  dividirEnTandas,
   emparejarConLineasVigentes,
   esGrupoPlanificable,
   esMarcaAwada,
@@ -15,7 +17,9 @@ import {
   gruposDeMercaderia,
   marcasDisponibles,
   nombreDeOla,
+  nombreDeTanda,
   nombresSugeridosDePlan,
+  olasDelPlan,
   pasaFiltroGrupos,
   resumenPlan,
   subolaDeLinea,
@@ -354,7 +358,8 @@ describe("emparejarConLineasVigentes", () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.unidades).toBe(15);
     expect(r.seller).toBe("CHEEKY");
-    expect(r.lineas.map((x) => x.subola)).toEqual(["REMERAS", "REMERAS", "CAL/PERF", "CAL/PERF"]);
+    // CAL/PERF y el resto en olas separadas; dentro de cada una, por número de tienda.
+    expect(r.lineas.map((x) => `${x.subola}/${x.grupo}/${x.tienda}`)).toEqual(["CAL/PERF/SHOES/T-1", "CAL/PERF/ACCESORIOS/T-1", "RESTO/REMERAS/T-1", "RESTO/REMERAS/T-2"]);
     // Cada línea guarda la fecha de su pedido: se lee el WMS solo desde la del más viejo para verificar.
     expect(r.lineas.map((x) => x.fecha)).toEqual(["2026-10-26", "2026-10-26", "2026-10-26", "2026-10-26"]);
     expect(r.cantidadSubolas).toBe(2);
@@ -370,8 +375,7 @@ describe("emparejarConLineasVigentes", () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.cantidadSubolas).toBe(1);
     expect(r.nombreCalPerf).toBeNull();
-    // Las líneas conservan su subola (para mostrar el desglose), aunque se manden juntas.
-    expect(r.lineas.map((x) => x.subola)).toEqual(["CAL/PERF", "REMERAS", "CAL/PERF"]);
+    expect(r.lineas.map((x) => x.subola)).toEqual(["TODOS", "TODOS", "TODOS"]);
 
     const porGrupo = emparejarConLineasVigentes(plan(lineas, { nombre: "MIE CHK", nombreCalPerf: "MIE C/P CHK" }), vigentes);
     expect(porGrupo.ok && [porGrupo.cantidadSubolas, porGrupo.nombreCalPerf]).toEqual([2, "MIE C/P CHK"]);
@@ -421,5 +425,107 @@ describe("emparejarConLineasVigentes", () => {
   it("con la lectura vacía no hay nada que planificar", () => {
     const r = emparejarConLineasVigentes(plan([{ pedido: "P1", grupo: "REMERAS", tienda: "T-1" }]), new Map());
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("olas de hasta 3.000 u. y tandas de tiendas", () => {
+  // Línea con unidades: CAL/PERF si el grupo es SHOES, si no va al Resto.
+  const u = (tienda: string, uniPend: number, grupo = "REMERAS", pedido = "P1") => ({ pedido, grupo, tienda, subola: grupo === "SHOES" ? "CAL/PERF" : grupo, uniPend });
+
+  it("ordena tiendas por número, no como texto", () => {
+    expect(["1648", "998", "1562", "10"].sort(compararTiendas)).toEqual(["10", "998", "1562", "1648"]);
+  });
+
+  it("separa CAL/PERF del resto y no parte lo que entra en una ola", () => {
+    const r = olasDelPlan([u("1579", 800), u("1562", 900, "SHOES"), u("1562", 1200, "BUZOS")], false);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.olas.map((o) => [o.ola, o.unidades, o.lineas.map((l) => l.tienda)])).toEqual([
+      ["CAL/PERF", 900, ["1562"]],
+      ["RESTO", 2000, ["1562", "1579"]],
+    ]);
+  });
+
+  it("una ola de más de 3.000 u. se parte en olas consecutivas sin cortar líneas", () => {
+    const r = olasDelPlan([u("1621", 1500, "A"), u("1621", 1400, "B"), u("1621", 1300, "C"), u("1621", 800, "D")], false);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.olas.map((o) => [o.ola, o.unidades])).toEqual([
+      ["RESTO A", 2900],
+      ["RESTO B", 2100],
+    ]);
+    expect(r.olas.every((o) => o.unidades <= 3000)).toBe(true);
+  });
+
+  it("CAL/PERF y una sola ola también respetan el límite", () => {
+    const cp = olasDelPlan([u("1", 2000, "SHOES", "P1"), u("2", 2000, "SHOES", "P2")], false);
+    expect(cp.ok && cp.olas.map((o) => o.ola)).toEqual(["CAL/PERF A", "CAL/PERF B"]);
+    const todos = olasDelPlan([u("1", 2000, "SHOES"), u("2", 2000)], true);
+    expect(todos.ok && todos.olas.map((o) => [o.ola, o.unidades])).toEqual([
+      ["TODOS A", 2000],
+      ["TODOS B", 2000],
+    ]);
+  });
+
+  it("una línea sola de más de 3.000 u. no se puede mandar", () => {
+    expect(olasDelPlan([u("1", 3200)], false)).toMatchObject({ ok: false, error: expect.stringMatching(/hasta 3000/) });
+  });
+
+  it("nombres: la ola partida agrega su letra; la tanda, su número", () => {
+    const plan = { nombre: "FRA 2 CHK 2", nombreCalPerf: "FRA 2 C/P CHK 2" };
+    expect(nombreDeOla(plan, "RESTO")).toBe("FRA 2 CHK 2");
+    expect(nombreDeOla(plan, "RESTO A")).toBe("FRA 2 CHK 2A");
+    expect(nombreDeOla(plan, "CAL/PERF B")).toBe("FRA 2 C/P CHK 2B");
+    expect(nombreDeOla({ nombre: "MIE CHK", nombreCalPerf: null }, "TODOS A")).toBe("MIE CHK A");
+    expect(nombreDeTanda("FRA 2 CHK", 3, 4)).toBe("FRA 2 CHK 3");
+    expect(nombreDeTanda("FRA 2 CHK", 1, 1)).toBe("FRA 2 CHK");
+  });
+
+  it("tandas por número de tienda: corta antes de pasar 3.000 u. de Resto; la tienda grande va sola", () => {
+    const lineas = [
+      u("1562", 900), u("1562", 300, "SHOES"),
+      u("1579", 1000),
+      u("1610", 820),
+      u("1621", 4980), // no entra en una línea: se arma en dos
+      u("1643", 1400),
+      u("1648", 1450),
+      u("1702", 1640), u("1702", 520, "SHOES"),
+    ].flatMap((l) => (l.uniPend > 3000 ? [{ ...l, grupo: "A", uniPend: 2900 }, { ...l, grupo: "B", uniPend: l.uniPend - 2900 }] : [l]));
+    const t = dividirEnTandas(lineas, { min: 2400, max: 3000 });
+    expect(t.map((x) => [x.numero, x.tiendas, x.unidadesResto, x.unidadesCalPerf, x.tiendaGrande, x.bajoMinimo])).toEqual([
+      [1, ["1562", "1579", "1610"], 2720, 300, false, false],
+      [2, ["1621"], 4980, 0, true, false],
+      [3, ["1643", "1648"], 2850, 0, false, false],
+      [4, ["1702"], 1640, 520, false, true],
+    ]);
+    // Cada tanda arma olas de hasta 3.000 u.: la tienda grande en RESTO A y RESTO B.
+    const olas = olasDelPlan(t[1].lineas, false);
+    expect(olas.ok && olas.olas.map((o) => [o.ola, o.unidades])).toEqual([
+      ["RESTO A", 2900],
+      ["RESTO B", 2080],
+    ]);
+  });
+
+  it("emparejar asigna a cada línea su ola partida", () => {
+    const CHEEKY = "8d5f2a52-6c1b-4f0e-9a51-6f0c1d2e3a4b";
+    const vigente = (uniPend: number) => ({ tipoOrden: "REP" as const, uniPend, marcaId: CHEEKY, seller: "CHEEKY", nombrePedido: "CHK", fecha: "2026-12-10", retira: null });
+    const vigentes = new Map([
+      [claveLinea({ pedido: "P1", grupo: "A", tienda: "1621" }), vigente(2000)],
+      [claveLinea({ pedido: "P1", grupo: "B", tienda: "1621" }), vigente(2000)],
+    ]);
+    const r = emparejarConLineasVigentes(
+      {
+        nombre: "FRA 2 CHK 2",
+        nombreCalPerf: null,
+        unaSolaOla: false,
+        tipo: "REP",
+        esPes: null,
+        retira: null,
+        marcaId: CHEEKY,
+        lineas: [{ pedido: "P1", grupo: "A", tienda: "1621" }, { pedido: "P1", grupo: "B", tienda: "1621" }],
+      },
+      vigentes,
+    );
+    if (!r.ok) throw new Error(r.error);
+    expect(r.lineas.map((l) => l.subola)).toEqual(["RESTO A", "RESTO B"]);
+    expect(r.cantidadSubolas).toBe(2);
   });
 });
