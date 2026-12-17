@@ -13,6 +13,7 @@ function sesionCon(respuestas: Record<string, unknown>): SesionWms {
     escribirJson: nunca,
     escribirForm: nunca,
     escribirFormArchivo: nunca,
+    escribirFormTexto: nunca,
   };
 }
 

@@ -10,6 +10,7 @@ import {
   Hourglass,
   Layers,
   LayoutDashboard,
+  ListChecks,
   PackageOpen,
   PackageSearch,
   Recycle,
@@ -123,6 +124,19 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Hourglass,
         accent: "violet",
         permiso: "ecom.pendientes",
+      },
+    ],
+  },
+  {
+    id: "planeamiento",
+    title: "Planeamiento",
+    items: [
+      {
+        href: "/planificar/pedidos",
+        label: "Planificar pedidos",
+        icon: ListChecks,
+        accent: "blue",
+        permiso: "noecom.planificar",
       },
     ],
   },

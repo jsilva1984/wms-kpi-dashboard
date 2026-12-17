@@ -24,6 +24,8 @@ export const PERMISOS = [
   "noecom.por_pedidos",
   "noecom.por_clientes",
   "noecom.pendientes",
+  "noecom.planificar",
+  "noecom.planificar_ejecutar",
   "noecom.actualizar",
   "noecom.exportar",
   "ecom.resumen",

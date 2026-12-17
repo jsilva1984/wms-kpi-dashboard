@@ -56,6 +56,8 @@ export const ENDPOINTS_WMS_ESCRITURA = [
   "pallet/actualizar",
   // Pre despacho › Imprimir remito › Descargar PDF: genera los remitos y devuelve el PDF.
   "despacho/imprimir_pre_remito_pdf",
+  // Planificar pedidos No Ecom: submit de la ventana "Planificar picking consolidado" (Reposición / B2B).
+  "wms/planificar_picking_grupo_tienda",
 ] as const;
 export type EndpointWmsEscritura = (typeof ENDPOINTS_WMS_ESCRITURA)[number];
 
@@ -85,6 +87,8 @@ export interface SesionWms {
   escribirForm(endpoint: EndpointWmsEscritura, form: URLSearchParams): Promise<unknown>;
   /** ESCRITURA: POST de formulario → archivo (PDF). Un solo intento. */
   escribirFormArchivo(endpoint: EndpointWmsEscritura, form: URLSearchParams): Promise<ArchivoWms>;
+  /** ESCRITURA: POST de formulario → cuerpo de la respuesta como texto (el que lo llama lo interpreta). Un solo intento. */
+  escribirFormTexto(endpoint: EndpointWmsEscritura, form: URLSearchParams): Promise<string>;
 }
 
 const TIMEOUT_LOGIN_MS = 30_000;
@@ -274,6 +278,8 @@ export async function abrirSesionWms(cuenta: CuentaWms = "tablero"): Promise<Ses
     escribirForm: (endpoint, form) => intentoLeer(base, jar, endpoint, { method: "POST", form }, "json"),
     escribirFormArchivo: async (endpoint, form) =>
       (await intentoLeer(base, jar, endpoint, { method: "POST", form }, "archivo")) as ArchivoWms,
+    escribirFormTexto: async (endpoint, form) =>
+      (await intentoLeer(base, jar, endpoint, { method: "POST", form }, "texto")) as string,
   };
 }
 

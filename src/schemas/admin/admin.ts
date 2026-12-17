@@ -165,6 +165,7 @@ export const PLANTILLAS_ROL = [
       "noecom.por_pedidos",
       "noecom.por_clientes",
       "noecom.pendientes",
+      "noecom.planificar",
       "noecom.actualizar",
       "noecom.exportar",
       "ecom.resumen",
