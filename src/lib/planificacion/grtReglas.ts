@@ -14,7 +14,11 @@ import {
   OLA_TODOS,
   SIN_GRUPO_CLIENTE,
   SUBOLA_CAL_PERF,
-  type CerrarPlanBody, type ClaveLinea, type LineaGrt, type TipoGrt } from "@/schemas/planificacion/grt";
+  type CerrarPlanBody,
+  type ModoGrt,
+  type TrozoAwada, type ClaveLinea, type LineaGrt, type TipoGrt } from "@/schemas/planificacion/grt";
+
+import { armarOlasAwada, cantidadOlas, esMarcaAwada, resumenAwada, subolaAwada, verificarTrozos } from "./grtAwada";
 
 /** Clave única de una línea del WMS (pedido + grupo + tienda). */
 export const claveLinea = (l: { pedido: string; grupo: string; tienda: string }): string => `${l.pedido}\u0001${l.grupo}\u0001${l.tienda}`;
@@ -44,8 +48,11 @@ export const esPedidoCos = (nombrePedido: string | null | undefined): boolean =>
 /** true si el pedido es de tipo PES: el número empieza con PES y sigue una numeración (por ejemplo PES0000003253). */
 export const esPedidoPes = (pedido: string | null | undefined): boolean => /^PES\d+$/i.test((pedido ?? "").trim());
 
-/** true si el seller es AWADA: se planifica desde su propio modo (F4) y esta pantalla la excluye. */
-export const esMarcaAwada = (seller: string | null | undefined): boolean => (seller ?? "").trim().toUpperCase() === "AWADA";
+/** true si el seller es AWADA: se planifica en su propio modo (F4, ver grtAwada.ts), nunca mezclado con otras marcas. */
+export { esMarcaAwada };
+
+/** En modo "awada" solo cuentan las líneas de AWADA; en "otras", todas menos AWADA. */
+const esDelModo = (seller: string, modo: ModoGrt): boolean => esMarcaAwada(seller) === (modo === "awada");
 
 /**
  * Subola (grupo de la ola del WMS) de una línea: CAL/PERF para calzado y para los accesorios de los pedidos de
@@ -283,10 +290,15 @@ export interface NodoGrupoCliente {
  * Marcas que tienen líneas del tipo (y de la modalidad B2B) pedidos, con cuántas líneas tiene cada una, de la que más
  * tiene a la que menos. Se agrupa por marcaId; el seller es el texto a mostrar. AWADA no aparece (tiene su propio modo).
  */
-export function marcasDisponibles(lineas: LineaGrt[], tipo: TipoGrt, b2b: FiltroB2b | null): { seller: string; marcaId: string; lineas: number }[] {
+export function marcasDisponibles(
+  lineas: LineaGrt[],
+  tipo: TipoGrt,
+  b2b: FiltroB2b | null,
+  modo: ModoGrt = "otras",
+): { seller: string; marcaId: string; lineas: number }[] {
   const cuenta = new Map<string, { seller: string; marcaId: string; lineas: number }>();
   for (const l of lineas) {
-    if (!pasaTipoYModalidad(l, tipo, b2b) || esMarcaAwada(l.seller)) continue;
+    if (!pasaTipoYModalidad(l, tipo, b2b) || !esDelModo(l.seller, modo)) continue;
     const actual = cuenta.get(l.marcaId);
     if (actual) actual.lineas++;
     else cuenta.set(l.marcaId, { seller: l.seller, marcaId: l.marcaId, lineas: 1 });
@@ -301,10 +313,16 @@ export function marcasDisponibles(lineas: LineaGrt[], tipo: TipoGrt, b2b: Filtro
  * líneas que pasan este filtro, así que filtrar por marca sería circular), pero sí deja afuera AWADA, que esta pantalla
  * no muestra.
  */
-export function gruposDeMercaderia(lineas: LineaGrt[], tipo: TipoGrt, b2b: FiltroB2b | null, enPlan: ReadonlySet<string>): { grupo: string; lineas: number }[] {
+export function gruposDeMercaderia(
+  lineas: LineaGrt[],
+  tipo: TipoGrt,
+  b2b: FiltroB2b | null,
+  enPlan: ReadonlySet<string>,
+  modo: ModoGrt = "otras",
+): { grupo: string; lineas: number }[] {
   const cuenta = new Map<string, number>();
   for (const l of lineas) {
-    if (l.subola === SUBOLA_CAL_PERF || !pasaTipoYModalidad(l, tipo, b2b) || esMarcaAwada(l.seller) || enPlan.has(claveLinea(l))) continue;
+    if (l.subola === SUBOLA_CAL_PERF || !pasaTipoYModalidad(l, tipo, b2b) || !esDelModo(l.seller, modo) || enPlan.has(claveLinea(l))) continue;
     cuenta.set(l.grupo, (cuenta.get(l.grupo) ?? 0) + 1);
   }
   return [...cuenta.entries()].map(([grupo, n]) => ({ grupo, lineas: n })).sort((a, b) => b.lineas - a.lineas || a.grupo.localeCompare(b.grupo));
@@ -322,10 +340,17 @@ export const pasaFiltroGrupos = (l: Pick<LineaGrt, "grupo" | "subola">, elegidos
  * clientes en orden alfabético (SIN_GRUPO_CLIENTE al final), tiendas por nombre y, dentro de cada tienda, de lo más
  * viejo a lo más nuevo (las líneas sin fecha al final).
  */
-export function armarArbol(lineas: LineaGrt[], tipo: TipoGrt, marcaId: string, enPlan: ReadonlySet<string>, b2b: FiltroB2b | null): NodoGrupoCliente[] {
+export function armarArbol(
+  lineas: LineaGrt[],
+  tipo: TipoGrt,
+  marcaId: string,
+  enPlan: ReadonlySet<string>,
+  b2b: FiltroB2b | null,
+  modo: ModoGrt = "otras",
+): NodoGrupoCliente[] {
   const grupos = new Map<string, Map<string, NodoTienda>>();
   for (const l of lineas) {
-    if (l.marcaId !== marcaId || esMarcaAwada(l.seller) || !pasaTipoYModalidad(l, tipo, b2b) || enPlan.has(claveLinea(l))) continue;
+    if (l.marcaId !== marcaId || !esDelModo(l.seller, modo) || !pasaTipoYModalidad(l, tipo, b2b) || enPlan.has(claveLinea(l))) continue;
     const tiendas = grupos.get(l.grupoCliente) ?? new Map<string, NodoTienda>();
     grupos.set(l.grupoCliente, tiendas);
     const nodo = tiendas.get(l.tienda) ?? { tienda: l.tienda, nombre: l.tiendaNombre, lineas: [], uniPend: 0 };
@@ -396,7 +421,9 @@ export type LineaVigente = {
  */
 export type LineaPlan = ClaveLinea & { subola: string; fecha: string | null };
 
-type PlanACerrar = Pick<CerrarPlanBody, "nombre" | "nombreCalPerf" | "unaSolaOla" | "tipo" | "esPes" | "retira" | "marcaId" | "lineas">;
+type PlanACerrar = Pick<CerrarPlanBody, "nombre" | "nombreCalPerf" | "unaSolaOla" | "tipo" | "esPes" | "retira" | "marcaId" | "lineas"> & {
+  awada?: CerrarPlanBody["awada"];
+};
 
 /**
  * Cada línea del plan tiene que seguir pendiente en la última lectura y ser del tipo y de la marca del plan: así solo
@@ -408,7 +435,17 @@ export function emparejarConLineasVigentes(
   plan: PlanACerrar,
   vigentes: ReadonlyMap<string, LineaVigente>
 ):
-  | { ok: true; lineas: LineaPlan[]; unidades: number; cantidadSubolas: number; nombreCalPerf: string | null; seller: string }
+  | {
+      ok: true;
+      lineas: LineaPlan[];
+      unidades: number;
+      cantidadSubolas: number;
+      nombreCalPerf: string | null;
+      seller: string;
+      /** Solo AWADA: el reparto en olas (trozos) y el resumen por grupo con sus olas. */
+      olas: TrozoAwada[] | null;
+      subolas: { subola: string; lineas: number; unidades: number; olas?: number }[];
+    }
   | { ok: false; error: string } {
   const p = plan;
   if (p.lineas.length === 0) return { ok: false, error: `El plan "${p.nombre}" no tiene líneas.` };
@@ -435,8 +472,13 @@ export function emparejarConLineasVigentes(
     if (v.marcaId !== p.marcaId) {
       return { ok: false, error: `El plan "${p.nombre}" mezcla marcas: la línea ${l.pedido} · ${l.grupo} es de ${v.seller} y el plan es de ${sellerDelPlan ?? "otra marca"}.` };
     }
-    if (esMarcaAwada(v.seller)) {
-      return { ok: false, error: "AWADA se planifica desde el modo AWADA (olas de a N unidades): no se mezcla con las otras marcas." };
+    if (esMarcaAwada(v.seller) !== (p.awada != null)) {
+      return {
+        ok: false,
+        error: p.awada
+          ? `El plan "${p.nombre}" es de AWADA y la línea ${l.pedido} · ${l.grupo} es de ${v.seller}: no se mezclan.`
+          : "AWADA se planifica desde el modo AWADA (olas de a N unidades): no se mezcla con las otras marcas.",
+      };
     }
     // B2B: un plan es todo PES o todo no PES, y todo Retira o todo Transporte (sin dato de retira cuenta como Transporte).
     if (p.tipo === "B2B") {
@@ -448,7 +490,26 @@ export function emparejarConLineasVigentes(
       }
     }
     unidades += v.uniPend;
-    base.push({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: subolaDeLinea(l.grupo, v.nombrePedido), fecha: v.fecha, uniPend: v.uniPend });
+    const subola = p.awada ? subolaAwada(l.grupo) : subolaDeLinea(l.grupo, v.nombrePedido);
+    base.push({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola, fecha: v.fecha, uniPend: v.uniPend });
+  }
+  // AWADA: olas de a N unidades partiendo líneas. Los trozos tienen que sumar exactamente lo pendiente de cada línea.
+  if (p.awada) {
+    const a = armarOlasAwada(base, p.awada.unidadesPorOla, p.awada.unificar);
+    if (!a.ok) return { ok: false, error: `El plan "${p.nombre}": ${a.error}` };
+    const problema = verificarTrozos(a.trozos, new Map(base.map((l) => [claveLinea(l), l.uniPend])));
+    if (problema) return { ok: false, error: `El plan "${p.nombre}": ${problema}` };
+    const r = resumenAwada(a.trozos);
+    return {
+      ok: true,
+      lineas: base.map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: l.subola, fecha: l.fecha })),
+      unidades,
+      cantidadSubolas: cantidadOlas(a.trozos),
+      nombreCalPerf: null,
+      seller: sellerDelPlan ?? "",
+      olas: a.trozos,
+      subolas: r.grupos.map((g) => ({ subola: g.subola, lineas: g.lineas, unidades: g.unidades, olas: g.olas })),
+    };
   }
   // Cada línea queda con la ola del WMS en la que se planifica (CAL/PERF, RESTO o TODOS, partidas en A, B… para no
   // pasar de MAX_UNIDADES_POR_OLA): la ejecución manda una ola por valor distinto, en orden alfabético.
@@ -464,6 +525,8 @@ export function emparejarConLineasVigentes(
     unidades,
     cantidadSubolas: o.olas.length,
     nombreCalPerf: tieneCalPerf ? p.nombreCalPerf : null,
+    olas: null,
+    subolas: o.olas.map((ola) => ({ subola: ola.ola, lineas: ola.lineas.length, unidades: ola.unidades })),
     // Todas las líneas son de la misma marcaId: sellerDelPlan siempre quedó asignado.
     seller: sellerDelPlan ?? "",
   };

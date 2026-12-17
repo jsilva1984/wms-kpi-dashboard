@@ -16,6 +16,7 @@ import {
   type FiltroB2b,
   type Tanda,
 } from "@/lib/planificacion/grtReglas";
+import { armarOlasAwada, nombreSugeridoAwada, resumenAwada, unidadesPorOlaValidas } from "@/lib/planificacion/grtAwada";
 import { cn } from "@/lib/utils";
 import {
   CerrarPlanBodySchema,
@@ -24,8 +25,12 @@ import {
   MAX_LINEAS_POR_PLAN,
   MAX_UNIDADES_POR_OLA,
   MIN_UNIDADES_RESTO_POR_DEFECTO,
+  PICKER_AWADA,
+  SECTOR_AWADA,
   SUBOLA_CAL_PERF,
+  UNIDADES_POR_OLA_AWADA_DEFECTO,
   type LineaGrt,
+  type ModoGrt,
   type OpcionesGrtResponse,
   type TipoGrt,
 } from "@/schemas/planificacion/grt";
@@ -58,6 +63,83 @@ function unidadesDeInput(texto: string, porDefecto: number): number {
   const n = Number.parseInt(texto, 10);
   if (!Number.isFinite(n)) return porDefecto;
   return Math.min(MAX_UNIDADES_POR_OLA, Math.max(1, n));
+}
+
+/** Unidades por ola de AWADA desde el input: entero 1..MAX_UNIDADES_POR_OLA o null si es inválido. */
+function unidadesAwadaDeInput(texto: string): number | null {
+  const t = texto.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = Number(t);
+  return unidadesPorOlaValidas(n) ? n : null;
+}
+
+/** Tabla por grupo de un plan AWADA: líneas, unidades, olas, unidades de la última ola y líneas partidas. */
+function TablaAwada({ resumen }: { resumen: ReturnType<typeof resumenAwada> }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border/70">
+      <table className="w-full text-sm">
+        <caption className="sr-only">Olas del plan AWADA por grupo</caption>
+        <thead className="bg-muted/40 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+          <tr>
+            <th scope="col" className="px-2.5 py-1.5 text-left">
+              Grupo
+            </th>
+            <th scope="col" className="px-2 py-1.5 text-right">
+              Líneas
+            </th>
+            <th scope="col" className="px-2 py-1.5 text-right">
+              Unidades
+            </th>
+            <th scope="col" className="px-2 py-1.5 text-right">
+              Olas
+            </th>
+            <th scope="col" className="px-2 py-1.5 text-right">
+              Últ. ola (u.)
+            </th>
+            <th scope="col" className="px-2.5 py-1.5 text-right">
+              Partidas
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {resumen.grupos.map((g) => (
+            <tr key={g.subola}>
+              <th scope="row" className="px-2.5 py-1.5 text-left font-normal">
+                <span className={cn(PILL, TONO.amber)}>{g.subola}</span>
+              </th>
+              <td className={cn(NUM, "px-2 py-1.5 text-right text-foreground")}>{entero(g.lineas)}</td>
+              <td className={cn(NUM, "px-2 py-1.5 text-right font-semibold text-blue-700 dark:text-blue-300")}>{entero(g.unidades)}</td>
+              <td className={cn(NUM, "px-2 py-1.5 text-right font-semibold text-violet-700 dark:text-violet-300")}>{entero(g.olas)}</td>
+              <td className={cn(NUM, "px-2 py-1.5 text-right text-foreground")}>{entero(g.unidadesUltima)}</td>
+              <td
+                className={cn(
+                  NUM,
+                  "px-2.5 py-1.5 text-right",
+                  g.partidas > 0 ? "font-semibold text-amber-700 dark:text-amber-300" : "text-muted-foreground"
+                )}
+              >
+                {entero(g.partidas)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="border-t-2 border-border bg-muted/30 font-semibold">
+          <tr>
+            <th scope="row" className="px-2.5 py-1.5 text-left text-xs tracking-wide text-muted-foreground uppercase">
+              Total
+            </th>
+            <td className={cn(NUM, "px-2 py-1.5 text-right text-foreground")}>{entero(resumen.lineas)}</td>
+            <td className={cn(NUM, "px-2 py-1.5 text-right text-blue-700 dark:text-blue-300")}>{entero(resumen.unidades)}</td>
+            <td className={cn(NUM, "px-2 py-1.5 text-right text-violet-700 dark:text-violet-300")}>{entero(resumen.olas)}</td>
+            <td className="px-2 py-1.5 text-right text-muted-foreground">—</td>
+            <td className={cn(NUM, "px-2.5 py-1.5 text-right", resumen.partidas > 0 ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+              {entero(resumen.partidas)}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
 }
 
 /** Lista de olas del WMS de un plan (o de una tanda) con el nombre con que se mandan. */
@@ -195,6 +277,7 @@ function SelectorPicker({
 
 /** Columna derecha: resumen del plan en armado, nombres, sector, picker y "Cerrar plan" (no toca el WMS). */
 export function ArmarPlan({
+  modo,
   lineas,
   tipo,
   filtro,
@@ -204,6 +287,8 @@ export function ArmarPlan({
   notificar,
   deshabilitado,
 }: {
+  /** "otras" = tandas / un solo plan (como siempre); "awada" = un plan con olas de a N unidades por grupo o unificadas. */
+  modo: ModoGrt;
   /** Líneas elegidas (vigentes en la última lectura). */
   lineas: readonly LineaGrt[];
   tipo: TipoGrt;
@@ -225,8 +310,19 @@ export function ArmarPlan({
   const idModo = useId();
   const idMin = useId();
   const idMax = useId();
+  const idUnificar = useId();
+  const idUnidadesAw = useId();
+  const idErrorAw = useId();
 
-  const [modo, setModo] = useState<Modo>("tandas");
+  const esAwada = modo === "awada";
+  const [forma, setForma] = useState<Modo>("tandas");
+  /* AWADA: olas de a N unidades, por grupo o unificadas; sector y picker propios (preseleccionados por nombre). */
+  const [unidadesAwTexto, setUnidadesAwTexto] = useState(String(UNIDADES_POR_OLA_AWADA_DEFECTO));
+  const [unificar, setUnificar] = useState(false);
+  /** "defecto" = el sector SECTOR_AWADA de las opciones del WMS. */
+  const [sectorAwadaSel, setSectorAwadaSel] = useState<number | "defecto">("defecto");
+  /** "defecto" = el picker PICKER_AWADA; null = sin picker (lo quitó el usuario). */
+  const [pickerAwadaSel, setPickerAwadaSel] = useState<Picker | null | "defecto">("defecto");
   const [minTexto, setMinTexto] = useState(String(MIN_UNIDADES_RESTO_POR_DEFECTO));
   const [maxTexto, setMaxTexto] = useState(String(MAX_UNIDADES_POR_OLA));
   const [nombre, setNombre] = useState<string | null>(null);
@@ -238,7 +334,7 @@ export function ArmarPlan({
   /** Cierre en curso: cuántos planes van cerrados de cuántos. */
   const [progreso, setProgreso] = useState<{ hechos: number; total: number } | null>(null);
 
-  const enTandas = modo === "tandas";
+  const enTandas = !esAwada && forma === "tandas";
   const maxResto = unidadesDeInput(maxTexto, MAX_UNIDADES_POR_OLA);
   const minResto = Math.min(unidadesDeInput(minTexto, MIN_UNIDADES_RESTO_POR_DEFECTO), maxResto);
 
@@ -249,10 +345,26 @@ export function ArmarPlan({
     for (const l of lineas) if (!m.has(l.tienda)) m.set(l.tienda, l.tiendaNombre);
     return m;
   }, [lineas]);
-  const sugerido = marca ? nombresSugeridosDePlan(gruposCliente, marca.seller, filtro) : { nombre: "", nombreCalPerf: "" };
+  const sugerido = !marca
+    ? { nombre: "", nombreCalPerf: "" }
+    : esAwada
+      ? { nombre: lineas.length > 0 ? nombreSugeridoAwada(gruposCliente) : "", nombreCalPerf: "" }
+      : nombresSugeridosDePlan(gruposCliente, marca.seller, filtro);
   const valorNombre = nombre ?? sugerido.nombre;
   const valorCalPerf = nombreCalPerf ?? sugerido.nombreCalPerf;
-  const tieneCalPerf = !unaSolaOla && lineas.some((l) => l.subola === SUBOLA_CAL_PERF);
+  const tieneCalPerf = !esAwada && !unaSolaOla && lineas.some((l) => l.subola === SUBOLA_CAL_PERF);
+
+  // AWADA: reparto en olas de a N unidades (el servidor lo vuelve a armar al cerrar).
+  const unidadesAw = unidadesAwadaDeInput(unidadesAwTexto);
+  const armadoAwada = useMemo(() => {
+    if (!esAwada || unidadesAw === null || lineas.length === 0) return null;
+    const r = armarOlasAwada(
+      lineas.map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: l.subola, fecha: l.fecha, uniPend: l.uniPend })),
+      unidadesAw,
+      unificar
+    );
+    return r.ok ? { ok: true as const, resumen: resumenAwada(r.trozos) } : r;
+  }, [esAwada, unidadesAw, unificar, lineas]);
 
   const olasUnico = useMemo(() => olasDelPlan([...lineas], unaSolaOla), [lineas, unaSolaOla]);
   const tandas = useMemo<{ tanda: Tanda<LineaGrt>; olas: ResultadoOlas }[]>(
@@ -268,19 +380,42 @@ export function ArmarPlan({
     nombreCalPerf: valorCalPerf.trim() !== "" ? nombreDeTanda(valorCalPerf, numero, cantidadTandas) : null,
   });
 
-  const olas = enTandas
-    ? tandas.reduce((s, t) => s + (t.olas.ok ? t.olas.olas.length : 0), 0)
-    : olasUnico.ok
-      ? olasUnico.olas.length
-      : 0;
+  const olas = esAwada
+    ? armadoAwada?.ok
+      ? armadoAwada.resumen.olas
+      : 0
+    : enTandas
+      ? tandas.reduce((s, t) => s + (t.olas.ok ? t.olas.olas.length : 0), 0)
+      : olasUnico.ok
+        ? olasUnico.olas.length
+        : 0;
 
   const sectores = opciones.data?.sectores ?? [];
   const idsSugeridos = opciones.data?.sugeridos ?? [];
   const sugeridos = sectores.filter((s) => idsSugeridos.includes(s.id));
-  const sector = sectores.find((s) => s.id === sectorId) ?? null;
+  const sectorDeAwada = sectores.find((s) => s.nombre.trim().toUpperCase() === SECTOR_AWADA) ?? null;
+  /** Opciones cargadas y el WMS no tiene el sector de AWADA (o no se pudieron cargar). */
+  const faltaSectorAwada = esAwada && !opciones.isPending && sectorDeAwada === null;
+  const sector = esAwada
+    ? faltaSectorAwada
+      ? null
+      : sectorAwadaSel === "defecto"
+        ? sectorDeAwada
+        : (sectores.find((s) => s.id === sectorAwadaSel) ?? null)
+    : (sectores.find((s) => s.id === sectorId) ?? null);
+  const pickers = opciones.data?.pickers ?? [];
+  const pickerVigente = !esAwada
+    ? picker
+    : pickerAwadaSel === "defecto"
+      ? (pickers.find((p) => p.ssoId.trim().toUpperCase() === PICKER_AWADA) ?? null)
+      : pickerAwadaSel;
 
-  const excedido = !enTandas && resumen.lineas > MAX_LINEAS_POR_PLAN;
-  const olasValidas = enTandas ? cantidadTandas > 0 && tandas.every((t) => t.olas.ok) : olasUnico.ok;
+  const excedido = (esAwada || !enTandas) && resumen.lineas > MAX_LINEAS_POR_PLAN;
+  const olasValidas = esAwada
+    ? armadoAwada !== null && armadoAwada.ok
+    : enTandas
+      ? cantidadTandas > 0 && tandas.every((t) => t.olas.ok)
+      : olasUnico.ok;
   const cerrando = progreso !== null;
   const ocupado = deshabilitado || cerrando || cerrar.isPending;
   const puedeCerrar =
@@ -290,8 +425,9 @@ export function ArmarPlan({
     !excedido &&
     olasValidas &&
     valorNombre.trim() !== "" &&
-    (tipo !== "B2B" || filtro !== null);
-  const cantidadPlanes = enTandas ? cantidadTandas : 1;
+    (tipo !== "B2B" || filtro !== null) &&
+    (!esAwada || (unidadesAw !== null && sector !== null && !faltaSectorAwada));
+  const cantidadPlanes = esAwada || !enTandas ? 1 : cantidadTandas;
 
   const limpiarCampos = () => {
     setNombre(null);
@@ -302,18 +438,22 @@ export function ArmarPlan({
 
   const onCerrar = async () => {
     if (!puedeCerrar || marca === null) return;
+    if (esAwada && unidadesAw === null) return;
     const comun = {
-      unaSolaOla,
+      unaSolaOla: esAwada ? false : unaSolaOla,
       tipo,
       esPes: tipo === "B2B" && filtro ? filtro.esPes : null,
       retira: tipo === "B2B" && filtro ? filtro.retira : null,
       marcaId: marca.marcaId,
       sector: sector ? { id: sector.id, nombre: sector.nombre } : null,
-      picker: picker ? { id: picker.id, ssoId: picker.ssoId } : null,
+      picker: pickerVigente ? { id: pickerVigente.id, ssoId: pickerVigente.ssoId } : null,
+      awada: esAwada && unidadesAw !== null ? { unidadesPorOla: unidadesAw, unificar } : null,
     } satisfies Omit<CerrarPlanEntrada, "nombre" | "nombreCalPerf" | "lineas">;
     const aClave = (ls: readonly LineaGrt[]) => ls.map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda }));
 
-    const bodies: CerrarPlanEntrada[] = enTandas
+    const bodies: CerrarPlanEntrada[] = esAwada
+      ? [{ ...comun, nombre: valorNombre.trim(), nombreCalPerf: null, lineas: aClave(lineas) }]
+      : enTandas
       ? tandas.map(({ tanda, olas: o }) => {
           const n = nombresDeTanda(tanda.numero);
           const conCalPerf = o.ok && o.olas.some((ola) => esOlaCalPerf(ola.ola));
@@ -443,6 +583,79 @@ export function ArmarPlan({
         </div>
       ) : (
         <>
+          {esAwada ? (
+            <>
+              <div className="flex flex-col gap-1">
+                <span id={idUnificar} className={ETIQUETA}>
+                  Olas
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-labelledby={idUnificar}
+                  className="grid grid-cols-2 gap-1 rounded-lg border border-border/70 bg-muted/30 p-1"
+                >
+                  {(
+                    [
+                      [false, "Por grupo", Layers, "Una o más olas por grupo"],
+                      [true, "Unificado", Package, "Los grupos comparten olas llenas hasta N"],
+                    ] as const
+                  ).map(([valor, texto, Icono, ayuda]) => {
+                    const activo = unificar === valor;
+                    return (
+                      <button
+                        key={texto}
+                        type="button"
+                        role="radio"
+                        aria-checked={activo}
+                        title={ayuda}
+                        onClick={() => setUnificar(valor)}
+                        disabled={ocupado}
+                        className={cn(
+                          "inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-semibold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50",
+                          activo
+                            ? "bg-amber-500 text-white shadow-sm shadow-amber-500/30"
+                            : "text-muted-foreground hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300"
+                        )}
+                      >
+                        <Icono aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {texto}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {unificar ? "Los grupos comparten olas llenas hasta N unidades." : "Cada grupo va en una o más olas propias."}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label htmlFor={idUnidadesAw} className={ETIQUETA}>
+                  Unidades por ola{" "}
+                  <span className={cn(NUM, "font-normal normal-case")}>(1 a {entero(MAX_UNIDADES_POR_OLA)})</span>
+                </label>
+                <input
+                  id={idUnidadesAw}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_UNIDADES_POR_OLA}
+                  step={1}
+                  value={unidadesAwTexto}
+                  onChange={(e) => setUnidadesAwTexto(e.target.value)}
+                  aria-invalid={unidadesAw === null}
+                  aria-describedby={unidadesAw === null ? idErrorAw : undefined}
+                  disabled={ocupado}
+                  className={cn(INPUT_CLASS, NUM, unidadesAw === null && "border-rose-500 focus-visible:ring-rose-500")}
+                />
+                {unidadesAw === null && (
+                  <p id={idErrorAw} role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    Tiene que ser un entero de <span className={NUM}>1</span> a <span className={NUM}>{entero(MAX_UNIDADES_POR_OLA)}</span>{" "}
+                    (límite del WMS).
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
           <div className="flex flex-col gap-1">
             <span id={idModo} className={ETIQUETA}>
               Cómo cerrar
@@ -454,13 +667,13 @@ export function ArmarPlan({
                   ["unico", "Un solo plan", Package],
                 ] as const
               ).map(([valor, texto, Icono]) => {
-                const activo = modo === valor;
+                const activo = forma === valor;
                 return (
                   <button
                     key={valor}
                     type="button"
                     aria-pressed={activo}
-                    onClick={() => setModo(valor)}
+                    onClick={() => setForma(valor)}
                     disabled={ocupado}
                     className={cn(
                       "inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-semibold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50",
@@ -476,6 +689,7 @@ export function ArmarPlan({
               })}
             </div>
           </div>
+          )}
 
           <dl className="grid grid-cols-4 gap-2">
             {(
@@ -501,10 +715,38 @@ export function ArmarPlan({
           {excedido && (
             <Aviso tono="rose" role="alert">
               Un plan lleva hasta <span className={NUM}>{entero(MAX_LINEAS_POR_PLAN)}</span> líneas: quitá{" "}
-              <span className={NUM}>{entero(resumen.lineas - MAX_LINEAS_POR_PLAN)}</span> o dividí en tandas.
+              <span className={NUM}>{entero(resumen.lineas - MAX_LINEAS_POR_PLAN)}</span>
+              {esAwada ? "." : " o dividí en tandas."}
             </Aviso>
           )}
 
+          {esAwada ? (
+            <div className="flex flex-col gap-1">
+              <span className={ETIQUETA}>Olas en el WMS</span>
+              {armadoAwada === null ? (
+                <p className="text-xs text-muted-foreground">Revisá las unidades por ola para ver el reparto.</p>
+              ) : armadoAwada.ok ? (
+                <>
+                  <TablaAwada resumen={armadoAwada.resumen} />
+                  <p className="text-xs text-muted-foreground">
+                    {armadoAwada.resumen.partidas === 0 ? (
+                      "Ninguna línea se parte entre olas."
+                    ) : (
+                      <>
+                        <span className={cn(NUM, "font-semibold text-amber-700 dark:text-amber-300")}>{entero(armadoAwada.resumen.partidas)}</span>{" "}
+                        {armadoAwada.resumen.partidas === 1 ? "línea se parte" : "líneas se parten"} entre olas.
+                      </>
+                    )}
+                  </p>
+                </>
+              ) : (
+                <Aviso tono="rose" role="alert">
+                  {armadoAwada.error}
+                </Aviso>
+              )}
+            </div>
+          ) : (
+          <>
           <label htmlFor={idUna} className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
             <input
               id={idUna}
@@ -644,6 +886,8 @@ export function ArmarPlan({
               )}
             </div>
           )}
+          </>
+          )}
         </>
       )}
 
@@ -652,6 +896,9 @@ export function ArmarPlan({
           Nombre del plan
         </label>
         {enTandas && resumen.lineas > 0 && <p className="text-xs text-muted-foreground">Nombre base: a cada tanda se le agrega su número.</p>}
+        {esAwada && resumen.lineas > 0 && (
+          <p className="text-xs text-muted-foreground">Todas las olas llevan el mismo nombre; las distingue el número de plan del WMS.</p>
+        )}
         <input
           id={idNombre}
           value={valorNombre}
@@ -691,36 +938,80 @@ export function ArmarPlan({
         </div>
       )}
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={idSector} className={ETIQUETA}>
-          Sector
-        </label>
-        <select
-          id={idSector}
-          value={sectorId === null ? "" : String(sectorId)}
-          onChange={(e) => setSectorId(e.target.value === "" ? null : Number(e.target.value))}
-          disabled={ocupado || opciones.isPending}
-          className={INPUT_CLASS}
-        >
-          <option value="">
-            {opciones.isPending
-              ? "Cargando sectores…"
-              : sugeridos.length > 0
-                ? `Sugerido por el WMS (${sugeridos.map((s) => s.nombre).join(", ")})`
-                : "Sugerido por el WMS"}
-          </option>
-          {sectores.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.nombre}
-              {idsSugeridos.includes(s.id) ? " · sugerido" : ""}
+      {esAwada ? (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={idSector} className={ETIQUETA}>
+            Sector <span className="font-normal normal-case">(obligatorio en AWADA)</span>
+          </label>
+          <select
+            id={idSector}
+            value={sector === null ? "" : String(sector.id)}
+            onChange={(e) => {
+              if (e.target.value !== "") setSectorAwadaSel(Number(e.target.value));
+            }}
+            disabled={ocupado || opciones.isPending || faltaSectorAwada}
+            required
+            aria-invalid={faltaSectorAwada}
+            className={cn(INPUT_CLASS, sector !== null && sector.nombre.trim().toUpperCase() === SECTOR_AWADA && "border-amber-500/50")}
+          >
+            {sector === null && (
+              <option value="" disabled>
+                {opciones.isPending ? "Cargando sectores…" : `Sin ${SECTOR_AWADA}`}
+              </option>
+            )}
+            {sectores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.nombre}
+                {s.id === sectorDeAwada?.id ? " · AWADA" : ""}
+              </option>
+            ))}
+          </select>
+          {faltaSectorAwada && (
+            <Aviso tono="rose" role="alert">
+              {opciones.error
+                ? `No se pudieron cargar los sectores del WMS (${opciones.error.message}).`
+                : `El WMS no tiene el sector ${SECTOR_AWADA}.`}{" "}
+              Un plan de AWADA necesita ese sector (el que sugiere el WMS no es el de AWADA): no se puede cerrar.
+            </Aviso>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={idSector} className={ETIQUETA}>
+            Sector
+          </label>
+          <select
+            id={idSector}
+            value={sectorId === null ? "" : String(sectorId)}
+            onChange={(e) => setSectorId(e.target.value === "" ? null : Number(e.target.value))}
+            disabled={ocupado || opciones.isPending}
+            className={INPUT_CLASS}
+          >
+            <option value="">
+              {opciones.isPending
+                ? "Cargando sectores…"
+                : sugeridos.length > 0
+                  ? `Sugerido por el WMS (${sugeridos.map((s) => s.nombre).join(", ")})`
+                  : "Sugerido por el WMS"}
             </option>
-          ))}
-        </select>
-      </div>
+            {sectores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.nombre}
+                {idsSugeridos.includes(s.id) ? " · sugerido" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
-      <SelectorPicker pickers={opciones.data?.pickers ?? []} valor={picker} onCambiar={setPicker} deshabilitado={ocupado || opciones.isPending} />
+      <SelectorPicker
+        pickers={pickers}
+        valor={pickerVigente}
+        onCambiar={esAwada ? setPickerAwadaSel : setPicker}
+        deshabilitado={ocupado || opciones.isPending}
+      />
 
-      {opciones.error && (
+      {opciones.error && !esAwada && (
         <Aviso tono="amber" role="status">
           No se pudieron cargar sectores y pickers del WMS ({opciones.error.message}). Podés cerrar el plan con el sector
           sugerido y sin picker.

@@ -15,7 +15,15 @@ import {
   type NodoTienda,
 } from "@/lib/planificacion/grtReglas";
 import { cn } from "@/lib/utils";
-import { ETIQUETA_TIPO_GRT, SUBOLA_CAL_PERF, TIPOS_GRT, type LineaGrt, type TipoGrt } from "@/schemas/planificacion/grt";
+import {
+  ETIQUETA_TIPO_GRT,
+  MARCA_AWADA,
+  SUBOLA_CAL_PERF,
+  TIPOS_GRT,
+  type LineaGrt,
+  type ModoGrt,
+  type TipoGrt,
+} from "@/schemas/planificacion/grt";
 
 /** Modalidad B2B en la pantalla: los dos toggles arrancan sin elegir (son obligatorios). */
 export type ModalidadB2b = { esPes: boolean | null; retira: boolean | null };
@@ -305,6 +313,7 @@ function NodoGrupoVista({
  * Las líneas elegidas siguen visibles en el árbol (tildadas) para poder quitarlas desde acá.
  */
 export function ArbolLineas({
+  modo,
   lineas,
   tipo,
   onTipo,
@@ -318,6 +327,8 @@ export function ArbolLineas({
   onElegir,
   deshabilitado,
 }: {
+  /** "otras" = todas las marcas menos AWADA; "awada" = solo AWADA (marca fija). */
+  modo: ModoGrt;
   lineas: readonly LineaGrt[];
   tipo: TipoGrt;
   onTipo: (t: TipoGrt) => void;
@@ -340,17 +351,21 @@ export function ArbolLineas({
   const filtro = useMemo(() => filtroDeModalidad(tipo, { esPes, retira }), [tipo, esPes, retira]);
   const faltaModalidad = tipo === "B2B" && filtro === null;
 
-  const marcas = useMemo(() => (faltaModalidad ? [] : marcasDisponibles(lista, tipo, filtro)), [lista, tipo, filtro, faltaModalidad]);
+  const esAwada = modo === "awada";
+  const marcas = useMemo(
+    () => (faltaModalidad ? [] : marcasDisponibles(lista, tipo, filtro, modo)),
+    [lista, tipo, filtro, faltaModalidad, modo]
+  );
   const marcaVigente = marcas.some((m) => m.marcaId === marcaId) ? marcaId : null;
   const gruposMerc = useMemo(
-    () => (faltaModalidad ? [] : gruposDeMercaderia(lista, tipo, filtro, VACIO)),
-    [lista, tipo, filtro, faltaModalidad]
+    () => (faltaModalidad ? [] : gruposDeMercaderia(lista, tipo, filtro, VACIO, modo)),
+    [lista, tipo, filtro, faltaModalidad, modo]
   );
   const arbol = useMemo(() => {
     if (marcaVigente === null || faltaModalidad) return [];
     const visibles = lista.filter((l) => pasaFiltroGrupos(l, grupos));
-    return armarArbol(visibles, tipo, marcaVigente, VACIO, filtro);
-  }, [lista, grupos, tipo, marcaVigente, filtro, faltaModalidad]);
+    return armarArbol(visibles, tipo, marcaVigente, VACIO, filtro, modo);
+  }, [lista, grupos, tipo, marcaVigente, filtro, faltaModalidad, modo]);
 
   const alternar = (set: ReadonlySet<string>, clave: string): ReadonlySet<string> => {
     const n = new Set(set);
@@ -375,7 +390,9 @@ export function ArbolLineas({
             Líneas pendientes
           </h2>
           <p className="text-sm text-muted-foreground">
-            Un plan es de una sola marca y un solo tipo. Tildá grupos, tiendas o líneas para sumarlas al plan.
+            {esAwada
+              ? "Plan de AWADA, de un solo tipo. Tildá grupos, tiendas o líneas para sumarlas al plan."
+              : "Un plan es de una sola marca y un solo tipo. Tildá grupos, tiendas o líneas para sumarlas al plan."}
           </p>
         </div>
       </div>
@@ -423,7 +440,17 @@ export function ArbolLineas({
           <div className="flex flex-col gap-1">
             <span className={ETIQUETA}>Marca</span>
             {marcas.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No hay líneas pendientes de este tipo.</p>
+              <p className="text-sm text-muted-foreground">
+                {esAwada ? `No hay líneas pendientes de ${MARCA_AWADA} de este tipo.` : "No hay líneas pendientes de este tipo."}
+              </p>
+            ) : esAwada ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="inline-flex items-center gap-2 rounded-lg border border-amber-500/60 bg-amber-500/10 px-3 py-1.5 font-semibold text-amber-800 dark:text-amber-300">
+                  {MARCA_AWADA}
+                  <span className={cn(NUM, "rounded bg-amber-500/15 px-1 text-xs")}>{entero(marcas.reduce((s, m) => s + m.lineas, 0))}</span>
+                </span>
+                <span className="text-xs text-muted-foreground">Marca fija en este modo.</span>
+              </p>
             ) : (
               <div role="radiogroup" aria-label="Marca" className="flex flex-wrap gap-2">
                 {marcas.map((m) => {
@@ -494,7 +521,7 @@ export function ArbolLineas({
                   );
                 })}
               </div>
-              <p className="text-xs text-muted-foreground">Las líneas de {SUBOLA_CAL_PERF} se muestran siempre.</p>
+              {!esAwada && <p className="text-xs text-muted-foreground">Las líneas de {SUBOLA_CAL_PERF} se muestran siempre.</p>}
             </div>
           )}
 
