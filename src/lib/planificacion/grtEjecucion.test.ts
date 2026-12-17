@@ -140,6 +140,9 @@ const planDe = (n: number, o: Partial<PlanEjecutable> = {}): PlanEjecutable => (
   ...o,
 });
 
+// Plan con todas las líneas en la ola TODOS (lo que asigna el cierre con "una sola ola").
+const todasJuntas = (plan: PlanEjecutable): PlanEjecutable => ({ ...plan, unaSolaOla: true, lineas: plan.lineas.map((l) => ({ ...l, subola: "TODOS" })) });
+
 const correr = (plan: PlanEjecutable, deps: DepsEjecucion, o: { enviados?: ("ok" | "error")[]; pausaSeg?: number } = {}) =>
   ejecutarPlan(plan, deps, { enviados: o.enviados ?? [], pausaSeg: o.pausaSeg ?? 0 });
 
@@ -259,7 +262,6 @@ describe("formularioDe, subolasDe y desdeDelPlan", () => {
 
   it("subolasDe separa por subola en orden alfabético y CAL/PERF junta grupos distintos", () => {
     const s = subolasDe({
-      unaSolaOla: false,
       lineas: [lp("A", "SHOES", "T-1", "CAL/PERF"), lp("B", "ACCESORIOS", "T-2", "CAL/PERF"), lp("C", "BUZOS", "T-1"), lp("D", "ACCESORIOS", "T-1", "")],
     });
     // Una línea sin subola va por su grupo.
@@ -270,10 +272,10 @@ describe("formularioDe, subolasDe y desdeDelPlan", () => {
     ]);
   });
 
-  it("subolasDe con una sola ola devuelve un único grupo con todas las líneas", () => {
-    const s = subolasDe(planDe(1, { unaSolaOla: true }));
+  it("subolasDe agrupa por la ola asignada al cerrar: con una sola ola, todo en TODOS", () => {
+    const s = subolasDe(todasJuntas(planDe(1)));
     expect(s).toHaveLength(1);
-    expect(s[0].subola).toBe("TODOS LOS GRUPOS");
+    expect(s[0].subola).toBe("TODOS");
     expect(s[0].lineas).toHaveLength(4);
     expect(subolasDe(planDe(1))).toHaveLength(2);
   });
@@ -426,7 +428,7 @@ describe("ejecutarPlan", () => {
 
   it("una sola ola: todos los grupos van en un único envío con el nombre del plan, y se verifica igual", async () => {
     const wms = crearWms();
-    const lineas = [lp("P1", "SHOES", "T-1", "CAL/PERF"), lp("P2", "ACCESORIOS", "T-2", "CAL/PERF"), lp("P1", "BUZOS", "T-1"), lp("P1", "REMERAS", "T-2")];
+    const lineas = [lp("P1", "SHOES", "T-1", "CAL/PERF"), lp("P2", "ACCESORIOS", "T-2", "CAL/PERF"), lp("P1", "BUZOS", "T-1"), lp("P1", "REMERAS", "T-2")].map((l) => ({ ...l, subola: "TODOS" }));
     const plan = planDe(1, { nombre: "MIE CHK", nombreCalPerf: "MIE C/P CHK", unaSolaOla: true, lineas });
     wms.marcar(lineas, "OD_PENDIENTE");
     const r = await correr(plan, wms.deps, { pausaSeg: 1 });
@@ -443,11 +445,11 @@ describe("ejecutarPlan", () => {
 
   it("una sola ola: si el WMS la rechaza el plan queda con error y no se da nada por planificado", async () => {
     const wms = crearWms({ responder: () => ({ status: 200, cuerpo: ERROR, planifica: false }) });
-    const plan = planDe(1, { unaSolaOla: true });
+    const plan = todasJuntas(planDe(1));
     wms.marcar(plan.lineas, "OD_PENDIENTE");
     const r = await correr(plan, wms.deps);
     expect(r.resultado).toBe("error");
-    expect(r.mensaje).toMatch(/TODOS LOS GRUPOS: el WMS respondió ERROR \(HTTP 200\)/);
+    expect(r.mensaje).toMatch(/TODOS: el WMS respondió ERROR \(HTTP 200\)/);
     expect(r.planificadas).toHaveLength(0);
     expect(wms.envios).toHaveLength(1);
   });
@@ -686,7 +688,7 @@ describe("ejecutarPlan", () => {
   it("una ADVERTENCIA sin plan generado sigue siendo una falla", async () => {
     const sinPlan = JSON.stringify({ resultado: "ADVERTENCIA", mensajes: ["Faltan datos del pedido"] });
     const wms = crearWms({ responder: () => ({ status: 200, cuerpo: sinPlan, planifica: false }) });
-    const plan = planDe(1, { unaSolaOla: true });
+    const plan = todasJuntas(planDe(1));
     wms.marcar(plan.lineas, "OD_PENDIENTE");
     const enviados: ("ok" | "error")[] = [];
     const r = await correr(plan, wms.deps, { enviados });

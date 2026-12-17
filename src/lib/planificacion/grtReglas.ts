@@ -2,10 +2,19 @@
 // pantalla. Port de applogistica/dashboard-logistico/src/lib/planificarGrt.ts SIN lo de AWADA (F4) ni lo de pedidos
 // en revisión (F2). Nada de acá toca la base ni el WMS: se puede usar en el navegador.
 //
-// Un plan es de UNA sola marca y UN solo tipo; se planifica en el WMS como una ola por subola (grupo de producto),
-// todas con el nombre del plan, salvo la de CAL/PERF que puede llevar su propio nombre.
+// Un plan es de UNA sola marca y UN solo tipo; se planifica en el WMS con CAL/PERF y el resto en olas separadas (o todo
+// junto con "una sola ola"), ninguna de más de MAX_UNIDADES_POR_OLA unidades (las más grandes se parten en A, B…). Las
+// líneas elegidas se pueden dividir en tandas de tiendas (por número), una por plan.
 
-import { SIN_GRUPO_CLIENTE, SUBOLA_CAL_PERF, type CerrarPlanBody, type ClaveLinea, type LineaGrt, type TipoGrt } from "@/schemas/planificacion/grt";
+import {
+  MAX_LARGO_NOMBRE_OLA,
+  MAX_LINEAS_POR_PLAN,
+  MAX_UNIDADES_POR_OLA,
+  OLA_RESTO,
+  OLA_TODOS,
+  SIN_GRUPO_CLIENTE,
+  SUBOLA_CAL_PERF,
+  type CerrarPlanBody, type ClaveLinea, type LineaGrt, type TipoGrt } from "@/schemas/planificacion/grt";
 
 /** Clave única de una línea del WMS (pedido + grupo + tienda). */
 export const claveLinea = (l: { pedido: string; grupo: string; tienda: string }): string => `${l.pedido}\u0001${l.grupo}\u0001${l.tienda}`;
@@ -106,9 +115,141 @@ export function nombresSugeridosDePlan(
   return { nombre: `${grupos} ${m}`, nombreCalPerf: `${grupos} C/P ${m}` };
 }
 
-/** Nombre con el que se manda al WMS la ola de una subola: la de CAL/PERF puede llevar su propio nombre. */
-export const nombreDeOla = (plan: { nombre: string; nombreCalPerf: string | null }, subola: string): string =>
-  subola === SUBOLA_CAL_PERF && plan.nombreCalPerf ? plan.nombreCalPerf : plan.nombre;
+/** Agrega la letra de una ola partida al nombre: "FRA 2 CHK 2" + "A" → "FRA 2 CHK 2A"; "MIE CHK" + "A" → "MIE CHK A". */
+function conLetra(nombre: string, letra: string): string {
+  const base = nombre.slice(0, MAX_LARGO_NOMBRE_OLA - 2).trimEnd();
+  return /\d$/.test(base) ? `${base}${letra}` : `${base} ${letra}`;
+}
+
+/**
+ * Nombre con el que se manda al WMS una ola del plan. Las de CAL/PERF pueden llevar su propio nombre; una ola partida
+ * ("RESTO A", "CAL/PERF B") agrega su letra al nombre.
+ */
+export function nombreDeOla(plan: { nombre: string; nombreCalPerf: string | null }, subola: string): string {
+  const esCalPerf = subola === SUBOLA_CAL_PERF || subola.startsWith(`${SUBOLA_CAL_PERF} `);
+  const base = esCalPerf && plan.nombreCalPerf ? plan.nombreCalPerf : plan.nombre;
+  const letra = subola.match(/^(?:CAL\/PERF|RESTO|TODOS) ([A-Z])$/)?.[1];
+  return letra ? conLetra(base, letra) : base;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Olas de un plan y tandas de tiendas. Límite del WMS: ninguna ola pasa de MAX_UNIDADES_POR_OLA.
+// ---------------------------------------------------------------------------------------------
+
+/** Orden de tiendas por número ("998" antes que "1562"); los códigos no numéricos por texto. */
+export const compararTiendas = (a: string, b: string): number => a.localeCompare(b, "es", { numeric: true });
+
+const LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+type LineaConUnidades = { pedido: string; grupo: string; tienda: string; subola: string; uniPend: number };
+
+/**
+ * Olas del WMS de un plan. CAL/PERF y el resto van en olas separadas (con `unaSolaOla`, todo junto en TODOS). Las líneas
+ * van por número de tienda y, si una ola pasa de `max` unidades, se parte en olas consecutivas sin cortar líneas:
+ * "RESTO A", "RESTO B"… Una línea sola de más de `max` unidades o más de 26 partes es un error (no se puede mandar).
+ */
+export function olasDelPlan<L extends LineaConUnidades>(
+  lineas: readonly L[],
+  unaSolaOla: boolean,
+  max: number = MAX_UNIDADES_POR_OLA,
+): { ok: true; olas: { ola: string; lineas: L[]; unidades: number }[] } | { ok: false; error: string } {
+  const porTipo = new Map<string, L[]>();
+  for (const l of lineas) {
+    const tipo = unaSolaOla ? OLA_TODOS : l.subola === SUBOLA_CAL_PERF ? SUBOLA_CAL_PERF : OLA_RESTO;
+    const lista = porTipo.get(tipo) ?? [];
+    lista.push(l);
+    porTipo.set(tipo, lista);
+  }
+  const olas: { ola: string; lineas: L[]; unidades: number }[] = [];
+  for (const [tipo, delTipo] of [...porTipo.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const ordenadas = [...delTipo].sort(
+      (a, b) => compararTiendas(a.tienda, b.tienda) || a.pedido.localeCompare(b.pedido) || a.grupo.localeCompare(b.grupo),
+    );
+    const grande = ordenadas.find((l) => l.uniPend > max);
+    if (grande) {
+      return { ok: false, error: `La línea ${grande.pedido} · ${grande.grupo} (tienda ${grande.tienda}) tiene ${grande.uniPend} u.: una ola del WMS lleva hasta ${max}.` };
+    }
+    const partes: { lineas: L[]; unidades: number }[] = [];
+    let actual: { lineas: L[]; unidades: number } = { lineas: [], unidades: 0 };
+    for (const l of ordenadas) {
+      if (actual.lineas.length > 0 && actual.unidades + l.uniPend > max) {
+        partes.push(actual);
+        actual = { lineas: [], unidades: 0 };
+      }
+      actual.lineas.push(l);
+      actual.unidades += l.uniPend;
+    }
+    if (actual.lineas.length > 0) partes.push(actual);
+    if (partes.length > LETRAS.length) {
+      return { ok: false, error: `La ola ${tipo} tendría ${partes.length} partes de hasta ${max} u.: dividí el plan en planes más chicos.` };
+    }
+    partes.forEach((p, i) => olas.push({ ola: partes.length === 1 ? tipo : `${tipo} ${LETRAS[i]}`, ...p }));
+  }
+  return { ok: true, olas };
+}
+
+/** Una tanda: tiendas consecutivas (por número) que se cierran como un plan. */
+export interface Tanda<L> {
+  /** 1, 2, 3… en orden de tienda. */
+  numero: number;
+  tiendas: string[];
+  lineas: L[];
+  /** Unidades de la ola de Resto (lo que se compara con el rango). */
+  unidadesResto: number;
+  unidadesCalPerf: number;
+  /** Una sola tienda cuyo Resto pasa del máximo: se planifica en olas consecutivas dentro del mismo plan. */
+  tiendaGrande: boolean;
+  /** El Resto quedó por debajo del mínimo pedido. */
+  bajoMinimo: boolean;
+}
+
+/**
+ * Divide las líneas elegidas en tandas de tiendas: se agregan tiendas por número mientras el Resto de la tanda no pase
+ * de `max`; la tienda que lo haría pasar abre la tanda siguiente. Una tienda nunca se reparte entre tandas: si su
+ * Resto solo ya pasa de `max` va sola (y su Resto se parte en olas consecutivas). Una tanda tampoco pasa de
+ * MAX_LINEAS_POR_PLAN líneas.
+ */
+export function dividirEnTandas<L extends LineaConUnidades>(lineas: readonly L[], rango: { min: number; max: number }): Tanda<L>[] {
+  const porTienda = new Map<string, L[]>();
+  for (const l of lineas) {
+    const lista = porTienda.get(l.tienda) ?? [];
+    lista.push(l);
+    porTienda.set(l.tienda, lista);
+  }
+  const resto = (ls: readonly L[]) => ls.reduce((s, l) => s + (l.subola === SUBOLA_CAL_PERF ? 0 : l.uniPend), 0);
+  const tandas: Tanda<L>[] = [];
+  let actual: { tiendas: string[]; lineas: L[] } = { tiendas: [], lineas: [] };
+  const cerrar = () => {
+    if (actual.tiendas.length === 0) return;
+    const unidadesResto = resto(actual.lineas);
+    const total = actual.lineas.reduce((s, l) => s + l.uniPend, 0);
+    tandas.push({
+      numero: tandas.length + 1,
+      tiendas: actual.tiendas,
+      lineas: actual.lineas,
+      unidadesResto,
+      unidadesCalPerf: total - unidadesResto,
+      tiendaGrande: actual.tiendas.length === 1 && unidadesResto > rango.max,
+      bajoMinimo: unidadesResto < rango.min,
+    });
+    actual = { tiendas: [], lineas: [] };
+  };
+  for (const tienda of [...porTienda.keys()].sort(compararTiendas)) {
+    const deLaTienda = porTienda.get(tienda) ?? [];
+    const pasaResto = resto(actual.lineas) + resto(deLaTienda) > rango.max;
+    const pasaLineas = actual.lineas.length + deLaTienda.length > MAX_LINEAS_POR_PLAN;
+    if (pasaResto || pasaLineas) cerrar();
+    actual.tiendas.push(tienda);
+    actual.lineas.push(...deLaTienda);
+    if (resto(deLaTienda) > rango.max) cerrar();
+  }
+  cerrar();
+  return tandas;
+}
+
+/** Nombre del plan de una tanda: el nombre base con el número de tanda ("FRA 2 CHK" → "FRA 2 CHK 3") si hay más de una. */
+export const nombreDeTanda = (base: string, numero: number, cantidad: number): string =>
+  cantidad > 1 ? `${base.trim().slice(0, MAX_LARGO_NOMBRE_OLA - 3).trimEnd()} ${numero}` : base.trim();
 
 // ---------------------------------------------------------------------------------------------
 // Árbol de la pantalla
@@ -282,7 +423,7 @@ export function emparejarConLineasVigentes(
   }
 
   let unidades = 0;
-  const lineas: LineaPlan[] = [];
+  const base: (LineaPlan & { uniPend: number })[] = [];
   for (const l of p.lineas) {
     const v = vigentes.get(claveLinea(l));
     if (!v) {
@@ -307,17 +448,22 @@ export function emparejarConLineasVigentes(
       }
     }
     unidades += v.uniPend;
-    lineas.push({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: subolaDeLinea(l.grupo, v.nombrePedido), fecha: v.fecha });
+    base.push({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: subolaDeLinea(l.grupo, v.nombrePedido), fecha: v.fecha, uniPend: v.uniPend });
   }
-  const subolas = new Set(lineas.map((l) => l.subola));
-  // El nombre de la ola de CAL/PERF solo vale si el plan la lleva y se manda una ola por grupo. Con "una sola ola" todo
-  // el plan es una ola (cantidadSubolas = 1) y lleva el nombre del plan.
+  // Cada línea queda con la ola del WMS en la que se planifica (CAL/PERF, RESTO o TODOS, partidas en A, B… para no
+  // pasar de MAX_UNIDADES_POR_OLA): la ejecución manda una ola por valor distinto, en orden alfabético.
+  const o = olasDelPlan(base, p.unaSolaOla);
+  if (!o.ok) return { ok: false, error: `El plan "${p.nombre}": ${o.error}` };
+  const lineas: LineaPlan[] = o.olas.flatMap((ola) =>
+    ola.lineas.map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: ola.ola, fecha: l.fecha })),
+  );
+  const tieneCalPerf = o.olas.some((ola) => ola.ola.startsWith(SUBOLA_CAL_PERF));
   return {
     ok: true,
     lineas,
     unidades,
-    cantidadSubolas: p.unaSolaOla ? 1 : subolas.size,
-    nombreCalPerf: subolas.has(SUBOLA_CAL_PERF) && !p.unaSolaOla ? p.nombreCalPerf : null,
+    cantidadSubolas: o.olas.length,
+    nombreCalPerf: tieneCalPerf ? p.nombreCalPerf : null,
     // Todas las líneas son de la misma marcaId: sellerDelPlan siempre quedó asignado.
     seller: sellerDelPlan ?? "",
   };
