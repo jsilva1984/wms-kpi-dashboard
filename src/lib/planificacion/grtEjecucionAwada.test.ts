@@ -21,6 +21,12 @@ const ADVERTENCIA = JSON.stringify({
   mensajes: ["<b>PLAN GENERADO</b>", "@El SKU V2711201%024 no puede surtirse porque no hay stock en el sector indicado"],
 });
 
+// ADVERTENCIA sin plan generado y solo con faltantes: no había stock (respuesta real del WMS).
+const SIN_STOCK = JSON.stringify({
+  resultado: "ADVERTENCIA",
+  mensajes: ["@El SKU V2711251%95U no puede surtirse porque no hay stock en el sector indicado"],
+});
+
 // ---------------------------------------------------------------------------------------------
 // WMS falso
 // ---------------------------------------------------------------------------------------------
@@ -324,36 +330,60 @@ describe("ejecutarOlasAwada", () => {
     expect(r).toMatchObject({ resultado: "parcial", mensaje: "Avance: 1 de 3 olas planificadas; sigue en el próximo tramo.", envios: 1 });
   });
 
-  it("(g) tiempo agotado con una falla en el tramo: error con las olas que quedaron sin enviar", async () => {
+  it("(g) tiempo agotado con una falla: el plan no se corta, sigue en el tramo siguiente y termina con error", async () => {
     const lineas = [...LINEAS_BASE, ln("P3", "CAMPERAS", 10)];
     const wms = crearWms({ msPorEnvio: 1000, responder: (n) => (n === 1 ? { status: 200, cuerpo: ERROR, planifica: false } : { status: 200, cuerpo: EXITO }) });
     wms.cargar(lineas);
-    const r = await correr(planAwada(lineas, 30), wms.deps, { limiteMs: 500 });
-    expect(r.resultado).toBe("error");
-    expect(r.envios).toBe(1);
-    expect(wms.envios).toHaveLength(1);
-    expect(r.mensaje).toMatch(/^BUZOS ola 1: el WMS respondió ERROR/);
-    expect(r.mensaje).toMatch(/BUZOS ola 2: no se envió porque una de sus líneas falló en una ola anterior/);
-    // Quedan CAMPERAS ola 1 y REMERAS ola 1.
-    expect(r.mensaje).toMatch(/ \| quedaron 2 olas sin enviar por tiempo$/);
+    const plan = planAwada(lineas, 30);
+    const t1 = await correr(plan, wms.deps, { limiteMs: 500 });
+    expect(t1.resultado).toBe("parcial");
+    expect(t1.envios).toBe(1);
+    expect(t1.progreso.fallas).toBe(1);
+    // El tramo siguiente arranca con el progreso guardado: no reenvía BUZOS ola 1 ni la 2 (línea con falla).
+    const t2 = await ejecutarOlasAwada(plan, wms.deps, { enviados: [], pausaSeg: 0, limiteMs: 500, progreso: t1.progreso });
+    expect(t2.resultado).toBe("parcial");
+    const t3 = await ejecutarOlasAwada(plan, wms.deps, { enviados: [], pausaSeg: 0, limiteMs: 500, progreso: t2.progreso });
+    expect(t3.resultado).toBe("error");
+    expect(wms.envios.map(paquetesDe)).toEqual([["P1/BUZOS/T-1=20", "P2/BUZOS/T-1=10"], ["P3/CAMPERAS/T-1=10"], ["P1/REMERAS/T-1=30"]]);
+    // El mensaje final cuenta todo el plan, no solo el último tramo.
+    expect(t3.mensaje).toMatch(/^BUZOS ola 1: el WMS respondió ERROR/);
+    expect(t3.mensaje).toMatch(/BUZOS ola 2: no se envió porque una de sus líneas falló en una ola anterior/);
+    expect(t3.mensaje).toMatch(/CAMPERAS ola 1: EXITO/);
+    expect(t3.mensaje).toMatch(/REMERAS ola 1: EXITO/);
+    expect(t3.mensaje.match(/BUZOS ola 1/g)).toHaveLength(1);
   });
 
-  it("(h) tres fallas seguidas cortan: el resto de las olas no se envía", async () => {
+  it("(h) un plan nunca se corta a la mitad: con todas las olas en error se envían igual las 5", async () => {
     const lineas = ["A", "B", "C", "D", "E"].map((g) => ln("P1", g, 10));
     const wms = crearWms({ responder: () => ({ status: 200, cuerpo: ERROR, planifica: false }) });
     wms.cargar(lineas);
     const enviados: ("ok" | "error")[] = [];
     const r = await correr(planAwada(lineas, 30), wms.deps, { enviados });
     expect(r.resultado).toBe("error");
-    expect(wms.envios).toHaveLength(3);
-    expect(r.mensaje).toMatch(/ \| se cortó antes de D ola 1$/);
-    expect(enviados).toEqual(["error", "error", "error"]);
+    expect(wms.envios).toHaveLength(5);
+    expect(r.mensaje).not.toMatch(/se cortó/);
+    expect(enviados).toEqual(["error", "error", "error", "error", "error"]);
 
-    // Si la corrida ya viene cortada no se envía nada.
+    // Aunque la corrida venga con 3 fallas seguidas, el plan tomado se envía entero.
     const otro = crearWms();
     otro.cargar(lineas);
     const r2 = await correr(planAwada(lineas, 30), otro.deps, { enviados: ["error", "error", "error"] });
-    expect(r2).toMatchObject({ resultado: "omitida", mensaje: "se cortó antes de A ola 1", envios: 0 });
+    expect(r2).toMatchObject({ resultado: "ok", envios: 5 });
+  });
+
+  it("(h') una ola sin stock no es falla: se sigue con las demás olas (también de la misma línea) y el plan queda 'sin_stock'", async () => {
+    // Línea de 40 u. con N = 30 (30 + 10) y otra de 10. La ola 1 de REMERAS no tiene stock: el WMS no planifica nada.
+    const lineas = [ln("P1", "REMERAS", 40), ln("P2", "BUZOS", 10)];
+    const wms = crearWms({ responder: (n) => (n === 2 ? { status: 200, cuerpo: SIN_STOCK, planifica: false } : { status: 200, cuerpo: EXITO }) });
+    wms.cargar(lineas);
+    const enviados: ("ok" | "error")[] = [];
+    const r = await correr(planAwada(lineas, 30), wms.deps, { enviados });
+    expect(wms.envios.map(paquetesDe)).toEqual([["P2/BUZOS/T-1=10"], ["P1/REMERAS/T-1=30"], ["P1/REMERAS/T-1=10"]]);
+    expect(r.resultado).toBe("sin_stock");
+    expect(r.mensaje).toMatch(/^EXITO en 2 olas · Sin stock en 1 ola \(quedan pendientes en el WMS\): REMERAS ola 1: El SKU V2711251%95U/);
+    // Las 30 u. sin stock quedan pendientes en el WMS.
+    expect(wms.pend("P1", "REMERAS", "T-1")).toBe(30);
+    expect(enviados).toEqual(["ok", "ok", "ok"]);
   });
 
   it("(i) sin sector: error sin leer ni enviar", async () => {
@@ -373,11 +403,11 @@ describe("ejecutarOlasAwada", () => {
       throw new TypeError("fetch failed");
     };
     const r = await correr(planAwada(LINEAS_BASE, 30), wms.deps);
-    expect(r).toEqual({ resultado: "error", mensaje: "No pude verificar el estado de los pedidos en el WMS (fetch failed): no se envió el plan.", planificadas: [], envios: 0, sinSurtir: {} });
+    expect(r).toMatchObject({ resultado: "error", mensaje: "No pude verificar el estado de los pedidos en el WMS (fetch failed): no se envió el plan.", planificadas: [], envios: 0 });
     expect(wms.envios).toHaveLength(0);
   });
 
-  it("si no se puede verificar después de un envío se corta el plan y se pide revisar el WMS", async () => {
+  it("si no se puede verificar después de un envío no se mandan más olas de esas líneas, pero el plan sigue", async () => {
     const wms = crearWms();
     wms.cargar(LINEAS_BASE);
     const original = wms.deps.estadoLineas;
@@ -389,10 +419,11 @@ describe("ejecutarOlasAwada", () => {
     };
     const enviados: ("ok" | "error")[] = [];
     const r = await correr(planAwada(LINEAS_BASE, 30), wms.deps, { enviados });
-    expect(r).toMatchObject({ resultado: "error", envios: 1 });
-    expect(r.mensaje).toBe("BUZOS ola 1: se envió pero no pude verificar el resultado (fetch failed); revisá en el WMS antes de repetir");
-    expect(enviados).toEqual(["error"]);
-    expect(wms.envios).toHaveLength(1);
+    expect(r).toMatchObject({ resultado: "error", envios: 2 });
+    expect(r.mensaje).toMatch(/^BUZOS ola 1: se envió pero no pude verificar el resultado \(fetch failed\); revisá en el WMS antes de repetir/);
+    expect(r.mensaje).toMatch(/BUZOS ola 2: no se envió porque una de sus líneas falló en una ola anterior/);
+    expect(enviados).toEqual(["error", "ok"]);
+    expect(wms.envios.map(paquetesDe)).toEqual([["P1/BUZOS/T-1=20", "P2/BUZOS/T-1=10"], ["P1/REMERAS/T-1=30"]]);
   });
 });
 
@@ -407,7 +438,7 @@ describe("faltante de stock en una línea partida (corrección del signo del Pan
     expect(wms.envios.map(paquetesDe)).toEqual([["P1/REMERAS/T-1=30"], ["P1/REMERAS/T-1=10"]]);
     // Quedan pendientes solo las 5 u. sin stock.
     expect(wms.pend("P1", "REMERAS", "T-1")).toBe(5);
-    expect(r.sinSurtir).toEqual({ [claveLinea({ pedido: "P1", grupo: "REMERAS", tienda: "T-1" })]: 5 });
+    expect(r.progreso.sinSurtir).toEqual({ [claveLinea({ pedido: "P1", grupo: "REMERAS", tienda: "T-1" })]: 5 });
   });
 
   it("el faltante pasa al tramo siguiente: al retomar, la ola 2 se envía y la 1 no se repite", async () => {
@@ -419,9 +450,8 @@ describe("faltante de stock en una línea partida (corrección del signo del Pan
     const plan = planAwada([ln("P1", "REMERAS", 40)], 30);
     const t1 = await ejecutarOlasAwada(plan, wms.deps, { enviados: [], pausaSeg: 0, limiteMs: 50 });
     expect(t1.resultado).toBe("parcial");
-    expect(t1.mensaje).toMatch(/Avisos del WMS en este tramo/);
     expect(wms.envios).toHaveLength(1);
-    const t2 = await ejecutarOlasAwada(plan, wms.deps, { enviados: [], pausaSeg: 0, limiteMs: 50, sinSurtir: t1.sinSurtir });
+    const t2 = await ejecutarOlasAwada(plan, wms.deps, { enviados: [], pausaSeg: 0, limiteMs: 50, progreso: t1.progreso });
     expect(t2.resultado).toBe("ok");
     expect(wms.envios.map(paquetesDe)).toEqual([["P1/REMERAS/T-1=30"], ["P1/REMERAS/T-1=10"]]);
     // Sin el faltante del tramo anterior, la ola 2 se habría visto "a medias" y no se mandaba.

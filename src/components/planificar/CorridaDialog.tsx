@@ -197,7 +197,7 @@ const CAJA_TONO = {
 function ProgresoCorrida({ ejecucion, onCerrar }: { ejecucion: EjecucionCorrida; onCerrar: () => void }) {
   const c = ejecucion.corrida;
   if (!c) return null;
-  const hechos = c.planesOk + c.planesError + c.planesOmitidos;
+  const hechos = c.planesOk + c.planesSinStock + c.planesError + c.planesOmitidos;
   const fraccion = c.planesPedidos > 0 ? hechos / c.planesPedidos : 0;
   const { fase } = ejecucion;
   const final = fase === "terminada" ? textoFinal(c) : null;
@@ -225,10 +225,11 @@ function ProgresoCorrida({ ejecucion, onCerrar }: { ejecucion: EjecucionCorrida;
             style={{ transform: `scaleX(${Math.max(fraccion, 0.02)})` }}
           />
         </div>
-        <dl className="grid grid-cols-4 gap-2 text-center">
+        <dl className="grid grid-cols-5 gap-2 text-center">
           {(
             [
               ["OK", c.planesOk, "text-emerald-600 dark:text-emerald-400"],
+              ["Sin stock", c.planesSinStock, "text-amber-600 dark:text-amber-400"],
               ["Error", c.planesError, "text-rose-600 dark:text-rose-400"],
               ["Omitidos", c.planesOmitidos, "text-amber-600 dark:text-amber-400"],
               ["Pendientes", c.planesPendientes, "text-violet-600 dark:text-violet-400"],
@@ -304,7 +305,7 @@ function ProgresoCorrida({ ejecucion, onCerrar }: { ejecucion: EjecucionCorrida;
                         "text-sm break-words whitespace-pre-wrap",
                         p.estado === "error"
                           ? "text-rose-700 dark:text-rose-300"
-                          : p.estado === "omitida"
+                          : p.estado === "omitida" || p.estado === "sin_stock"
                             ? "text-amber-700 dark:text-amber-300"
                             : "text-muted-foreground"
                       )}

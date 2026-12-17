@@ -148,7 +148,8 @@ export type OpcionesGrtResponse = z.infer<typeof OpcionesGrtResponseSchema>;
 
 /* ---------------- Planes ---------------- */
 
-export const EstadoPlanGrtSchema = z.enum(["cerrado", "pendiente", "ok", "error", "omitida"]);
+/** `sin_stock` = planificado lo que se pudo; alguna ola no tenía stock (queda pendiente en el WMS). No es una falla. */
+export const EstadoPlanGrtSchema = z.enum(["cerrado", "pendiente", "ok", "sin_stock", "error", "omitida"]);
 export type EstadoPlanGrt = z.infer<typeof EstadoPlanGrtSchema>;
 
 const nombreOla = z.string().trim().min(1).max(MAX_LARGO_NOMBRE_OLA).regex(/^[^\u0000-\u001f\u007f]*$/, "Tiene caracteres inválidos.");
@@ -240,6 +241,8 @@ export const CorridaGrtSchema = z.object({
   pausaSeg: entero,
   planesPedidos: entero,
   planesOk: entero,
+  /** Planificados con alguna ola sin stock (no son error). */
+  planesSinStock: entero,
   planesError: entero,
   planesOmitidos: entero,
   /** Planes que todavía no se ejecutaron. */

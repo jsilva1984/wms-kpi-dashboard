@@ -50,6 +50,7 @@ function BannerEnCurso({
           <p className="text-violet-900/80 dark:text-violet-200/80">
             Corrida <span className={NUM}>#{c.id}</span>
             {c.creadaPor && <> de {c.creadaPor}</>} · <span className={NUM}>{entero(c.planesOk)}</span> OK ·{" "}
+            <span className={NUM}>{entero(c.planesSinStock)}</span> sin stock ·{" "}
             <span className={NUM}>{entero(c.planesError)}</span> con error ·{" "}
             <span className={NUM}>{entero(c.planesOmitidos)}</span> omitidos de{" "}
             <span className={NUM}>{entero(c.planesPedidos)}</span>
@@ -255,7 +256,7 @@ export function HistorialCorridas({
                       <p
                         className={cn(
                           "break-words whitespace-pre-wrap",
-                          p.estado === "error" ? "text-rose-700 dark:text-rose-300" : p.estado === "omitida" ? "text-amber-700 dark:text-amber-300" : "text-foreground"
+                          p.estado === "error" ? "text-rose-700 dark:text-rose-300" : p.estado === "omitida" || p.estado === "sin_stock" ? "text-amber-700 dark:text-amber-300" : "text-foreground"
                         )}
                       >
                         {p.mensaje ?? "Sin mensaje."}
