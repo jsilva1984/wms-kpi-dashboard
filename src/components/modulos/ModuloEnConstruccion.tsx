@@ -11,6 +11,7 @@ import {
   PackageCheck,
   PackageOpen,
   Recycle,
+  Ship,
 } from "lucide-react";
 import { useMarca } from "@/components/auth/MarcaProvider";
 import { colorDeMarca } from "@/components/auth/marca-color";
@@ -56,6 +57,11 @@ const TEMAS: Record<Tema, { icon: LucideIcon; iconBox: string; borde: string }> 
     icon: PackageCheck,
     iconBox: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
     borde: "border-t-sky-500",
+  },
+  exportaciones: {
+    icon: Ship,
+    iconBox: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
+    borde: "border-t-indigo-500",
   },
   admin: {
     icon: ShieldCheck,
