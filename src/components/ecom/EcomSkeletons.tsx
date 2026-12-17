@@ -5,6 +5,7 @@
 
 import {
   FiltrosSkeleton,
+  FiltrosSkeletonSimple,
   KpisSkeleton,
   KpisSkeletonFila,
   TablaSkeleton,
@@ -27,6 +28,30 @@ export function PorFechaEcomSkeleton() {
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Cargando ecom por fecha">
       <FiltrosSkeleton campos={2} />
       <TablaSkeleton filas={10} columnas={9} />
+    </div>
+  );
+}
+
+/** Bordes literales de las 3 tarjetas de etapa (planificar / pickear / separar). */
+const BORDES_ETAPA = ["border-t-blue-500", "border-t-amber-500", "border-t-violet-500"] as const;
+
+export function PendientesEcomSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Cargando pendientes ecom">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {BORDES_ETAPA.map((borde) => (
+          <div key={borde} className={`rounded-xl border border-border/70 border-t-2 bg-card p-5 ${borde}`}>
+            <div className="flex items-center justify-between">
+              <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+              <div className="h-8 w-8 animate-pulse rounded-lg bg-muted" />
+            </div>
+            <div className="mt-3 h-9 w-24 animate-pulse rounded bg-muted" />
+            <div className="mt-4 h-4 w-28 animate-pulse rounded bg-muted/70" />
+          </div>
+        ))}
+      </div>
+      <FiltrosSkeletonSimple campos={8} />
+      <TablaSkeleton filas={12} columnas={14} />
     </div>
   );
 }

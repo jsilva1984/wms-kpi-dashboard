@@ -11,6 +11,7 @@ import {
   NOECOM_API,
   PARAM_MERCADERIA,
   PedidoGruposResponseSchema,
+  PendientesNoEcomResponseSchema,
   PorClientesResponseSchema,
   PorFechaResponseSchema,
   PorPedidosResponseSchema,
@@ -248,6 +249,31 @@ export function usePedidoGrupos(pedido: string | null) {
       );
     },
     enabled: pedido !== null,
+    staleTime: STALE_TIME,
+    retry: reintentar,
+  });
+}
+
+/**
+ * Endpoint y key de Pendientes de planificar. No están en `NOECOM_API`/`noecomKeys` del contrato;
+ * la key cuelga de ["datos","noecom"] para que "Actualizar desde WMS" la invalide igual que al resto.
+ */
+const API_PENDIENTES_NOECOM = "/api/noecom/pendientes";
+const pendientesNoEcomKey = (marca: string, m: Mercaderia) =>
+  [...noecomKeys.todo, "pendientes", marca, m] as const;
+
+/** Líneas (pedido, grupo) en OD_PENDIENTE con unidades sin planificar + `hoy` + `puedeExportar`. */
+export function usePendientesNoEcom() {
+  const { marcaSeleccionada: marca } = useMarca();
+  const { mercaderia } = useMercaderia();
+  return useQuery({
+    queryKey: pendientesNoEcomKey(marca, mercaderia),
+    queryFn: ({ signal }) =>
+      noecomFetch(
+        conQuery(API_PENDIENTES_NOECOM, conMercaderia(paramsMarca(marca), mercaderia)),
+        PendientesNoEcomResponseSchema,
+        signal
+      ),
     staleTime: STALE_TIME,
     retry: reintentar,
   });

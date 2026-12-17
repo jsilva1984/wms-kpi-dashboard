@@ -7,6 +7,7 @@ import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import {
   ECOM_API,
+  PendientesEcomResponseSchema,
   PorFechaEcomResponseSchema,
   PorPedidosEcomResponseSchema,
   ResumenEcomCanalResponseSchema,
@@ -179,6 +180,29 @@ export function usePorPedidosEcom() {
       ecomFetch(
         conQuery(ECOM_API.porPedidos, paramsMarca(marca)),
         PorPedidosEcomResponseSchema,
+        signal
+      ),
+    staleTime: STALE_TIME,
+    retry: reintentar,
+  });
+}
+
+/**
+ * Endpoint y key de Pendientes. No están en `ECOM_API`/`ecomKeys` del contrato; la key cuelga
+ * de ["datos","ecom"] para que "Actualizar desde WMS" la invalide igual que al resto.
+ */
+const API_PENDIENTES_ECOM = "/api/ecom/pendientes";
+const pendientesEcomKey = (marca: string) => [...ecomKeys.todo, "pendientes", marca] as const;
+
+/** Pedidos Ecom frenados por etapa (planificar / pickear / separar) + `hoy` + `puedeExportar`. */
+export function usePendientesEcom() {
+  const { marcaSeleccionada: marca } = useMarca();
+  return useQuery({
+    queryKey: pendientesEcomKey(marca),
+    queryFn: ({ signal }) =>
+      ecomFetch(
+        conQuery(API_PENDIENTES_ECOM, paramsMarca(marca)),
+        PendientesEcomResponseSchema,
         signal
       ),
     staleTime: STALE_TIME,

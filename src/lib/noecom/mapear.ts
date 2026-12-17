@@ -7,6 +7,7 @@ import type {
   FilaMarcaResumen,
   FilaPorCliente,
   FilaPorFecha,
+  FilaPendienteNoEcom,
   FilaPorPedido,
   PedidoGruposResponse,
   ResumenCanalResponse,
@@ -199,5 +200,45 @@ export const LineaGrupoPedidoRowSchema = z
       uni: r.uni,
       pick: r.uni_pick,
       sep: r.uni_sep,
+    }),
+  );
+
+/* ---------------- noecom_pendientes ---------------- */
+
+const DiasPgSchema = z.number().int().nullable();
+
+export const PendienteNoEcomRowSchema = z
+  .object({
+    pedido: z.string(),
+    grupo: textoO("SIN GRUPO"),
+    nombre_pedido: TextoNullable,
+    codigo_tienda: textoO("SIN TIENDA"),
+    cliente: textoO("SIN CLIENTE"),
+    grupo_cliente: TextoNullable,
+    canal: textoO("SIN CANAL"),
+    tipo_pedido: TipoPedidoSchema,
+    marca_id: z.uuid(),
+    fecha: FechaPgSchema,
+    dias: DiasPgSchema,
+    uni: EnteroPgSchema,
+    plan: EnteroPgSchema,
+    pend: EnteroPgSchema,
+  })
+  .transform(
+    (r): FilaPendienteNoEcom => ({
+      pedido: r.pedido,
+      grupo: r.grupo,
+      nombrePedido: r.nombre_pedido,
+      codigoTienda: r.codigo_tienda,
+      cliente: r.cliente,
+      grupoCliente: r.grupo_cliente,
+      canal: r.canal,
+      tipoPedido: r.tipo_pedido,
+      marcaId: r.marca_id,
+      fecha: r.fecha,
+      dias: r.dias,
+      uni: r.uni,
+      plan: r.plan,
+      pend: r.pend,
     }),
   );

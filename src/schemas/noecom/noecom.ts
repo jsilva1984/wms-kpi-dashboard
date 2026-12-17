@@ -120,6 +120,44 @@ export const PorPedidosResponseSchema = z.object({
 });
 export type PorPedidosResponse = z.infer<typeof PorPedidosResponseSchema>;
 
+/* ---------------- Pendientes de planificar (doc resto §12.1) ---------------- */
+
+/**
+ * Una línea (pedido, grupo) que espera plan: estado OD_PENDIENTE y uni − plan > 0.
+ * Las líneas ya planificadas con saldo (faltante del WMS) no cuentan.
+ */
+export const FilaPendienteNoEcomSchema = z.object({
+  pedido: z.string(),
+  /** "SIN GRUPO" si vacío. */
+  grupo: z.string(),
+  nombrePedido: z.string().nullable(),
+  codigoTienda: z.string(),
+  cliente: z.string(),
+  /** null = sin grupo de clientes determinado. */
+  grupoCliente: z.string().nullable(),
+  canal: z.string(),
+  tipoPedido: TipoPedidoSchema,
+  marcaId: z.uuid(),
+  /** null = sin fecha (la UI muestra "SIN FECHA"). */
+  fecha: fecha.nullable(),
+  /** Días corridos desde la creación hasta hoy (hora AR, calculado en el servidor). null si no hay fecha. */
+  dias: entero.nullable(),
+  uni: entero,
+  plan: entero,
+  /** uni − plan (> 0). */
+  pend: entero,
+});
+export type FilaPendienteNoEcom = z.infer<typeof FilaPendienteNoEcomSchema>;
+
+/** GET /api/noecom/pendientes[?marca][&mercaderia] — orden: fecha más vieja primero (sin fecha al final), pedido, grupo. */
+export const PendientesNoEcomResponseSchema = z.object({
+  filas: z.array(FilaPendienteNoEcomSchema),
+  /** Hoy en hora AR (YYYY-MM-DD), para que la UI no lea el reloj en el render. */
+  hoy: fecha,
+  puedeExportar: z.boolean(),
+});
+export type PendientesNoEcomResponse = z.infer<typeof PendientesNoEcomResponseSchema>;
+
 /** GET /api/noecom/por-pedidos/grupos?pedido=<n> — todas las líneas del pedido, SIN exclusiones. */
 export const PedidoGruposResponseSchema = z.object({
   pedido: z.string(),
