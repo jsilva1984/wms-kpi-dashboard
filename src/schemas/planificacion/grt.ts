@@ -33,6 +33,43 @@ export const OLA_TODOS = "TODOS";
 export const MAX_UNIDADES_POR_OLA = 3000;
 /** Mínimo sugerido de unidades de la ola de Resto de una tanda (solo marca las tandas que quedan abajo). */
 export const MIN_UNIDADES_RESTO_POR_DEFECTO = 2400;
+
+/*
+ * F4 — AWADA (modo propio, no se mezcla con otras marcas). Las olas se arman por grupo de producto (o unificadas) de a
+ * N unidades PARTIENDO líneas: cada línea queda como trozos {pedido, grupo, tienda, subola, ola, unidades} que suman sus
+ * unidades pendientes. Se manda una ola del WMS por (subola, ola), con el trozo como punto de picking de cada línea.
+ */
+export const MODOS_GRT = ["otras", "awada"] as const;
+export const ModoGrtSchema = z.enum(MODOS_GRT);
+export type ModoGrt = z.infer<typeof ModoGrtSchema>;
+export const MARCA_AWADA = "AWADA";
+/** Sector y picker de AWADA (se preseleccionan por nombre; el sector que sugiere el WMS no es el de AWADA). */
+export const SECTOR_AWADA = "N3_ALMACEN";
+export const PICKER_AWADA = "APANARO";
+export const UNIDADES_POR_OLA_AWADA_DEFECTO = 30;
+/** Subola de accesorios, perfumes y deco en AWADA (AWADA no usa CAL/PERF). */
+export const SUBOLA_ACC_NEW = "ACC NEW";
+/** Subola de los trozos de un plan AWADA unificado (todos los grupos comparten olas). */
+export const SUBOLA_UNIFICADA = "TODOS LOS GRUPOS";
+
+export const TrozoAwadaSchema = z.object({
+  pedido: z.string().min(1),
+  grupo: z.string().min(1),
+  tienda: z.string().min(1),
+  subola: z.string().min(1),
+  /** Número de ola dentro de la subola, desde 1. */
+  ola: z.number().int().min(1),
+  unidades: z.number().int().min(1),
+});
+export type TrozoAwada = z.infer<typeof TrozoAwadaSchema>;
+
+/** Opciones de un plan AWADA al cerrarlo. */
+export const OpcionesAwadaSchema = z.object({
+  unidadesPorOla: z.number().int().min(1).max(MAX_UNIDADES_POR_OLA),
+  /** true = los grupos comparten olas (subola TODOS LOS GRUPOS); false = olas por grupo. */
+  unificar: z.boolean(),
+});
+export type OpcionesAwada = z.infer<typeof OpcionesAwadaSchema>;
 export const SIN_GRUPO_CLIENTE = "Sin grupo de clientes";
 
 const fecha = z.iso.date();
@@ -133,11 +170,18 @@ export const CerrarPlanBodySchema = z
     /** Picker del WMS; null = sin picker. */
     picker: z.object({ id: z.number().int().positive(), ssoId: texto }).nullable().default(null),
     lineas: z.array(ClaveLineaSchema).min(1).max(MAX_LINEAS_POR_PLAN),
+    /** Solo planes AWADA (todas sus líneas de AWADA); null = plan normal (otras marcas). */
+    awada: OpcionesAwadaSchema.nullable().default(null),
   })
   .refine((b) => b.tipo !== "B2B" || (b.esPes !== null && b.retira !== null), {
     message: "Un plan B2B tiene que indicar si es de pedidos PES y si es Retira o Transporte.",
     path: ["esPes"],
-  });
+  })
+  .refine((b) => b.awada === null || b.sector !== null, {
+    message: `Un plan de AWADA necesita sector (${SECTOR_AWADA}): el que sugiere el WMS no es el de AWADA.`,
+    path: ["sector"],
+  })
+  .refine((b) => b.awada === null || !b.unaSolaOla, { message: "AWADA arma sus olas de a N unidades: no usa \"una sola ola\".", path: ["unaSolaOla"] });
 export type CerrarPlanBody = z.infer<typeof CerrarPlanBodySchema>;
 
 export const PlanGrtSchema = z.object({
@@ -155,8 +199,10 @@ export const PlanGrtSchema = z.object({
   cantidadLineas: entero,
   cantidadSubolas: entero,
   unidades: entero,
-  /** Líneas y unidades por subola (= ola del WMS). */
-  subolas: z.array(z.object({ subola: z.string(), lineas: entero, unidades: entero })),
+  /** Líneas y unidades por subola (= ola del WMS). En AWADA, por grupo, con cuántas olas tiene cada uno. */
+  subolas: z.array(z.object({ subola: z.string(), lineas: entero, unidades: entero, olas: entero.optional() })),
+  /** Solo planes AWADA. */
+  awada: z.object({ unidadesPorOla: entero, unificado: z.boolean() }).nullable(),
   estado: EstadoPlanGrtSchema,
   mensaje: z.string().nullable(),
   corridaId: entero.nullable(),

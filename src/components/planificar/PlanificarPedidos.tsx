@@ -12,8 +12,68 @@ import { HistorialCorridas } from "@/components/planificar/HistorialCorridas";
 import { PlanesCerrados } from "@/components/planificar/PlanesCerrados";
 import { PlanificarSkeleton } from "@/components/planificar/PlanificarSkeleton";
 import { useCorridasGrt, useEjecucionCorrida, useLineasGrt, usePlanesGrt } from "@/hooks/queries/usePlanificar";
+import { esMarcaAwada } from "@/lib/planificacion/grtAwada";
 import { claveLinea } from "@/lib/planificacion/grtReglas";
-import type { CorridaGrt, LineaGrt, PlanGrt, TipoGrt } from "@/schemas/planificacion/grt";
+import { cn } from "@/lib/utils";
+import { MARCA_AWADA, type CorridaGrt, type LineaGrt, type ModoGrt, type PlanGrt, type TipoGrt } from "@/schemas/planificacion/grt";
+
+/* ---------------- Selector de modo (Otras marcas | AWADA) ---------------- */
+
+function SelectorModo({
+  modo,
+  onModo,
+  cuentas,
+}: {
+  modo: ModoGrt;
+  onModo: (m: ModoGrt) => void;
+  cuentas: Record<ModoGrt, number>;
+}) {
+  const opciones = [
+    { valor: "otras", texto: "Otras marcas", activo: "bg-blue-500 text-white shadow-sm shadow-blue-500/30", anillo: "focus-visible:ring-blue-500" },
+    { valor: "awada", texto: MARCA_AWADA, activo: "bg-amber-500 text-white shadow-sm shadow-amber-500/30", anillo: "focus-visible:ring-amber-500" },
+  ] as const;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div role="radiogroup" aria-label="Qué planificar" className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+        {opciones.map((o) => {
+          const activo = modo === o.valor;
+          return (
+            <button
+              key={o.valor}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              onClick={() => onModo(o.valor)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-semibold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2",
+                o.anillo,
+                activo ? o.activo : "text-muted-foreground hover:bg-blue-500/10 hover:text-foreground"
+              )}
+            >
+              {o.texto}
+              <span
+                className={cn(
+                  NUM,
+                  "rounded px-1 text-xs",
+                  activo
+                    ? "bg-white/20"
+                    : o.valor === "awada"
+                      ? "bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      : "bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                )}
+              >
+                {entero(cuentas[o.valor])}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {modo === "awada" && (
+        <p className="text-xs text-muted-foreground">AWADA se planifica por grupo y de a N unidades: una línea se parte entre olas.</p>
+      )}
+    </div>
+  );
+}
 
 /* ---------------- Notificaciones (toasts livianos) ---------------- */
 
@@ -59,6 +119,7 @@ export function PlanificarPedidos() {
   const ejecucion = useEjecucionCorrida();
   const { lista, notificar, quitar } = useNotificaciones();
 
+  const [modo, setModo] = useState<ModoGrt>("otras");
   const [tipo, setTipo] = useState<TipoGrt>("REP");
   const [modalidad, setModalidad] = useState<ModalidadB2b>({ esPes: null, retira: null });
   const [marcaId, setMarcaId] = useState<string | null>(null);
@@ -81,11 +142,20 @@ export function PlanificarPedidos() {
   }, [elegidas, porClave]);
 
   const filtro = useMemo(() => filtroDeModalidad(tipo, modalidad), [tipo, modalidad]);
+  // Líneas pendientes de cada modo (la lectura ya viene sin las reservadas en planes).
+  const cuentasModo = useMemo(() => {
+    let awada = 0;
+    for (const l of lineas) if (esMarcaAwada(l.seller)) awada++;
+    return { otras: lineas.length - awada, awada } satisfies Record<ModoGrt, number>;
+  }, [lineas]);
+  // En AWADA la marca es fija: la de las líneas de AWADA.
+  const marcaAwadaId = useMemo(() => lineas.find((l) => esMarcaAwada(l.seller))?.marcaId ?? null, [lineas]);
+  const marcaEfectiva = modo === "awada" ? marcaAwadaId : marcaId;
   const marca = useMemo(() => {
-    if (marcaId === null) return null;
-    const l = lineas.find((x) => x.marcaId === marcaId);
-    return l ? { marcaId, seller: l.seller } : null;
-  }, [lineas, marcaId]);
+    if (marcaEfectiva === null) return null;
+    const l = lineas.find((x) => x.marcaId === marcaEfectiva);
+    return l ? { marcaId: marcaEfectiva, seller: l.seller } : null;
+  }, [lineas, marcaEfectiva]);
 
   const planes = useMemo(() => planesQ.data?.planes ?? [], [planesQ.data]);
   const abiertos = useMemo(() => planes.filter((p) => p.estado === "cerrado" || p.estado === "pendiente"), [planes]);
@@ -166,8 +236,25 @@ export function PlanificarPedidos() {
       <CabeceraLectura datos={datos} notificar={notificar} deshabilitado={ejecucion.activa} />
 
       {datos.leidoEn !== null && (
+        <SelectorModo
+          modo={modo}
+          cuentas={cuentasModo}
+          onModo={(m) => {
+            if (m === modo) return;
+            // Cambiar de modo vacía la selección (y los filtros de grupo, que son de otras marcas o de AWADA).
+            conConfirmacion(() => {
+              setModo(m);
+              setGrupos(new Set());
+            });
+          }}
+        />
+      )}
+
+      {datos.leidoEn !== null && (
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <ArbolLineas
+            key={`arbol-${modo}`}
+            modo={modo}
             lineas={lineas}
             tipo={tipo}
             onTipo={(t) => {
@@ -175,9 +262,9 @@ export function PlanificarPedidos() {
             }}
             modalidad={modalidad}
             onModalidad={(m) => conConfirmacion(() => setModalidad(m))}
-            marcaId={marcaId}
+            marcaId={marcaEfectiva}
             onMarca={(id) => {
-              if (id !== marcaId) conConfirmacion(() => setMarcaId(id));
+              if (modo === "otras" && id !== marcaId) conConfirmacion(() => setMarcaId(id));
             }}
             grupos={grupos}
             onGrupos={setGrupos}
@@ -186,6 +273,8 @@ export function PlanificarPedidos() {
             deshabilitado={false}
           />
           <ArmarPlan
+            key={`plan-${modo}`}
+            modo={modo}
             lineas={lineasElegidas}
             tipo={tipo}
             filtro={filtro}
@@ -245,7 +334,8 @@ export function PlanificarPedidos() {
         mensaje={
           <>
             El plan en armado tiene <span className={`${NUM} font-semibold text-foreground`}>{entero(lineasElegidas.length)}</span>{" "}
-            líneas. Un plan es de una sola marca, un solo tipo y (en B2B) una sola modalidad: si cambiás, se vacía.
+            líneas. Un plan es de una sola marca, un solo tipo y (en B2B) una sola modalidad, y AWADA se planifica aparte de
+            las otras marcas: si cambiás, se vacía.
           </>
         }
         textoConfirmar="Cambiar y vaciar"

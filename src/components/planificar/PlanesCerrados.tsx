@@ -7,7 +7,7 @@ import { useAhora, type NotificacionNueva } from "@/components/planificar/Cabece
 import { entero, ESTILO_ESTADO_PLAN, fechaHora, haceTexto, NUM, olasDePlan, PILL, TONO, textoTipoPlan } from "@/components/planificar/comunes";
 import { useDeshacerPlan } from "@/hooks/queries/usePlanificar";
 import { cn } from "@/lib/utils";
-import { MAX_PLANES_POR_CORRIDA, SUBOLA_CAL_PERF, type PlanGrt } from "@/schemas/planificacion/grt";
+import { MARCA_AWADA, MAX_PLANES_POR_CORRIDA, SUBOLA_CAL_PERF, type PlanGrt } from "@/schemas/planificacion/grt";
 
 const BOTON_PLANIFICAR =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white shadow-sm shadow-violet-500/30 transition-transform duration-150 ease-out hover:-translate-y-0.5 hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-50";
@@ -74,6 +74,12 @@ function TarjetaPlan({
             </span>
           )}
           {plan.unaSolaOla && <span className={cn(PILL, TONO.violet)}>Una sola ola</span>}
+          {plan.awada && (
+            <span className={cn(PILL, TONO.amber)}>
+              {MARCA_AWADA} · <span className={NUM}>{entero(plan.awada.unidadesPorOla)}</span> u./ola
+              {plan.awada.unificado && <> · unificado</>}
+            </span>
+          )}
           {!enCorrida && (
             <button
               type="button"
@@ -103,6 +109,12 @@ function TarjetaPlan({
               title={s.subola === SUBOLA_CAL_PERF && plan.nombreCalPerf ? `Ola: ${plan.nombreCalPerf}` : undefined}
             >
               {s.subola}
+              {s.olas !== undefined && (
+                <span className="font-normal">
+                  · <span className={cn(NUM, "font-semibold text-violet-700 dark:text-violet-300")}>{entero(s.olas)}</span>{" "}
+                  {s.olas === 1 ? "ola" : "olas"}
+                </span>
+              )}
               <span className={cn(NUM, "font-normal text-muted-foreground")}>
                 {entero(s.lineas)} · {entero(s.unidades)} u.
               </span>

@@ -22,11 +22,11 @@ import { claveLinea, esGrupoPlanificable, nombreDeOla, type LineaPlan } from "./
 const TIPOS: readonly string[] = ["REP", "B2B"];
 const ESTADO_PENDIENTE = "OD_PENDIENTE";
 export const FALLAS_SEGUIDAS_PARA_CORTAR = 3;
-const ESPERA_ASENTAR_MS = 1500;
+export const ESPERA_ASENTAR_MS = 1500;
 const MAX_TEXTO = 400;
 
-const mensajeDe = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-const recortar = (texto: string | null | undefined): string => String(texto || "").replace(/\s+/g, " ").slice(0, MAX_TEXTO);
+export const mensajeDe = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+export const recortar = (texto: string | null | undefined): string => String(texto || "").replace(/\s+/g, " ").slice(0, MAX_TEXTO);
 
 // ---------------------------------------------------------------------------------------------
 // Lectura de la grilla (pedido/find_resumen_grupo_tienda_by)
@@ -249,7 +249,7 @@ export type DepsEjecucion = {
  * Estado actual de las líneas de un plan. Se lee solo desde `desde` (mucho más rápido que todo el período); si alguna
  * línea no aparece en esa ventana se relee el período completo antes de dar algo por inexistente.
  */
-async function leerEstado(deps: DepsEjecucion, desde: string | null, lineas: ClaveLinea[], tipo: TipoGrt): Promise<LineaWms[]> {
+export async function leerEstado(deps: DepsEjecucion, desde: string | null, lineas: ClaveLinea[], tipo: TipoGrt): Promise<LineaWms[]> {
   let estado = await deps.estadoLineas(desde, tipo);
   if (desde) {
     const presentes = new Set(estado.map(claveLinea));

@@ -1,4 +1,4 @@
-// Solo servidor: Planificar pedidos No Ecom (F3). Lee el WMS con la cuenta de planificación, guarda la foto de
+// Solo servidor: Planificar pedidos No Ecom (F3 y F4 AWADA). Lee el WMS con la cuenta de planificación, guarda la foto de
 // líneas pendientes, cierra planes y ejecuta corridas plan por plan. La autorización final la hacen las RPC.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -6,12 +6,13 @@ import { z } from "zod";
 
 import { cargarMaestros } from "@/lib/maestros/cargar";
 import { leerPaginado, llamarRpc } from "@/lib/maestros/supabase";
+import { esMarcaAwada, subolaAwada } from "@/lib/planificacion/grtAwada";
+import { ejecutarOlasAwada, type PlanAwadaEjecutable } from "@/lib/planificacion/grtEjecucionAwada";
 import { aLineaWms, ejecutarPlan, esPendiente, type DepsEjecucion, type LineaWms, type PlanEjecutable } from "@/lib/planificacion/grtEjecucion";
 import {
   claveLinea,
   emparejarConLineasVigentes,
   esPedidoPes,
-  resumenPlan,
   subolaDeLinea,
   type LineaVigente,
 } from "@/lib/planificacion/grtReglas";
@@ -22,7 +23,10 @@ import type { SesionWms } from "@/lib/wms/cliente";
 import { fechaHaceDias, pedirTodo } from "@/lib/wms/paginar";
 import {
   SIN_GRUPO_CLIENTE,
+  SUBOLA_UNIFICADA,
+  TrozoAwadaSchema,
   type CerrarPlanBody,
+  type ClaveLinea,
   type CorridaGrt,
   type LecturaGrtResponse,
   type LineaGrt,
@@ -107,7 +111,8 @@ export async function actualizarLineas(supabase: SupabaseClient): Promise<Lectur
       nombre_pedido: l.nombrePedido,
       tienda_nombre: d?.cliente ?? "SIN CLIENTE",
       grupo_cliente: d?.grupo_cliente ?? null,
-      subola: subolaDeLinea(l.grupo, l.nombrePedido),
+      // AWADA no usa CAL/PERF: sus subolas son por grupo (accesorios, perfumes y deco juntos en ACC NEW).
+      subola: esMarcaAwada(seller) ? subolaAwada(l.grupo) : subolaDeLinea(l.grupo, l.nombrePedido),
       uni: l.uni,
       uni_pend: l.uniPend,
       fecha_creacion: l.fecha,
@@ -253,7 +258,10 @@ const PlanRowSchema = z.object({
   cantidad_lineas: z.number().int(),
   cantidad_subolas: z.number().int(),
   unidades: z.number().int(),
-  subolas: z.array(z.object({ subola: z.string(), lineas: z.number().int(), unidades: z.number().int() })),
+  subolas: z.array(z.object({ subola: z.string(), lineas: z.number().int(), unidades: z.number().int(), olas: z.number().int().optional() })),
+  unidades_por_ola: z.number().int().nullable(),
+  olas: z.array(TrozoAwadaSchema).nullable(),
+  sin_surtir: z.record(z.string(), z.number().int()),
   estado: z.enum(["cerrado", "pendiente", "ok", "error", "omitida"]),
   mensaje: z.string().nullable(),
   corrida_id: z.number().int().nullable(),
@@ -263,7 +271,7 @@ const PlanRowSchema = z.object({
 });
 type PlanRow = z.infer<typeof PlanRowSchema>;
 const COLUMNAS_PLAN =
-  "id, nombre, nombre_cal_perf, una_sola_ola, tipo_orden, es_pes, retira, marca_id, seller, sector_id, sector_nombre, picker_id, picker_sso, lineas, cantidad_lineas, cantidad_subolas, unidades, subolas, estado, mensaje, corrida_id, creado_por_email, creado_en, ejecutado_en";
+  "id, nombre, nombre_cal_perf, una_sola_ola, tipo_orden, es_pes, retira, marca_id, seller, sector_id, sector_nombre, picker_id, picker_sso, lineas, cantidad_lineas, cantidad_subolas, unidades, subolas, unidades_por_ola, olas, sin_surtir, estado, mensaje, corrida_id, creado_por_email, creado_en, ejecutado_en";
 
 const iso = (v: string) => new Date(v).toISOString();
 const aPlan = (r: PlanRow): PlanGrt => ({
@@ -282,6 +290,10 @@ const aPlan = (r: PlanRow): PlanGrt => ({
   cantidadSubolas: r.cantidad_subolas,
   unidades: r.unidades,
   subolas: r.subolas,
+  awada:
+    r.unidades_por_ola !== null
+      ? { unidadesPorOla: r.unidades_por_ola, unificado: (r.olas ?? []).some((t) => t.subola === SUBOLA_UNIFICADA) }
+      : null,
   estado: r.estado,
   mensaje: r.mensaje,
   corridaId: r.corrida_id,
@@ -332,9 +344,6 @@ export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody)
 
   const r = emparejarConLineasVigentes(body, vigentes);
   if (!r.ok) throw new ErrorGrt("INVALIDO", r.error);
-  const resumen = resumenPlan(
-    r.lineas.map((l) => ({ tienda: l.tienda, subola: l.subola, uniPend: vigentes.get(claveLinea(l))?.uniPend ?? 0 })),
-  );
 
   const id = await llamarRpc(supabase, "planificar_grt_cerrar", {
     p_plan: {
@@ -353,7 +362,9 @@ export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody)
       lineas: r.lineas,
       cantidad_subolas: r.cantidadSubolas,
       unidades: r.unidades,
-      subolas: resumen.subolas,
+      subolas: r.subolas,
+      unidades_por_ola: body.awada?.unidadesPorOla ?? null,
+      olas: r.olas,
     },
   });
   return aPlan(await leerPlanRow(supabase, z.coerce.number().int().parse(id)));
@@ -437,6 +448,12 @@ export async function cancelarCorrida(supabase: SupabaseClient, id: number): Pro
   return leerCorrida(supabase, id);
 }
 
+/**
+ * Tiempo de envíos de un tramo de un plan AWADA dentro de un pedido a `siguiente` (maxDuration 300 s): pasado esto no se
+ * empieza otra ola. Una ola lleva envío + espera + relectura de la grilla, así que queda margen para la última.
+ */
+const LIMITE_TRAMO_AWADA_MS = 180_000;
+
 const TomarRowSchema = z.array(z.object({ plan_id: z.number().int().nullable(), ocupado: z.boolean(), fallas_seguidas: z.number().int() }));
 
 /** Deps reales contra el WMS (cuenta de planificación). El único envío es el submit de "Planificar picking consolidado". */
@@ -460,35 +477,65 @@ export async function ejecutarSiguiente(supabase: SupabaseClient, corridaId: num
     return { corrida, plan: null, continuar: corrida.estado === "en_curso" && tomado?.ocupado === true };
   }
   const [row, antes] = await Promise.all([leerPlanRow(supabase, tomado.plan_id), leerCorrida(supabase, corridaId)]);
-  const plan: PlanEjecutable = {
-    nombre: row.nombre,
-    nombreCalPerf: row.nombre_cal_perf,
-    unaSolaOla: row.una_sola_ola,
-    tipo: row.tipo_orden,
-    sectorIds: row.sector_id ? [row.sector_id] : null,
-    pickerId: row.picker_id,
-    lineas: row.lineas,
-  };
 
   // Las fallas seguidas de planes anteriores cuentan para cortar a mitad de este plan.
   const enviados: ("ok" | "error")[] = Array.from({ length: tomado.fallas_seguidas }, () => "error" as const);
   const previos = enviados.length;
-  let r: Awaited<ReturnType<typeof ejecutarPlan>>;
+  let r: { resultado: "ok" | "error" | "omitida" | "parcial"; mensaje: string; planificadas: ClaveLinea[]; envios: number; sinSurtir?: Record<string, number> };
   try {
     const sesion = await abrirSesionPlanificacion();
-    // La pausa de la corrida también separa los envíos de las subolas de un mismo plan (como el Agente del Panel).
-    r = await ejecutarPlan(plan, depsWms(sesion), { enviados, pausaSeg: antes.pausaSeg });
+    const deps = depsWms(sesion);
+    if (row.unidades_por_ola !== null) {
+      // AWADA: una ola del WMS por (subola, ola), leyendo la grilla antes y después de cada una. Puede tener muchas
+      // olas: se mandan las que entran en LIMITE_TRAMO_AWADA_MS y el plan sigue en el próximo pedido.
+      const plan: PlanAwadaEjecutable = {
+        nombre: row.nombre,
+        tipo: row.tipo_orden,
+        sectorIds: row.sector_id ? [row.sector_id] : [],
+        pickerId: row.picker_id,
+        lineas: row.lineas,
+        olas: row.olas ?? [],
+      };
+      r = await ejecutarOlasAwada(plan, { ...deps, ahora: () => Date.now() }, {
+        enviados,
+        pausaSeg: antes.pausaSeg,
+        limiteMs: LIMITE_TRAMO_AWADA_MS,
+        sinSurtir: row.sin_surtir,
+      });
+    } else {
+      const plan: PlanEjecutable = {
+        nombre: row.nombre,
+        nombreCalPerf: row.nombre_cal_perf,
+        unaSolaOla: row.una_sola_ola,
+        tipo: row.tipo_orden,
+        sectorIds: row.sector_id ? [row.sector_id] : null,
+        pickerId: row.picker_id,
+        lineas: row.lineas,
+      };
+      // La pausa de la corrida también separa los envíos de las subolas de un mismo plan (como el Agente del Panel).
+      r = await ejecutarPlan(plan, deps, { enviados, pausaSeg: antes.pausaSeg });
+    }
   } catch (err) {
     // Sin sesión del WMS (o caída) antes de enviar: el plan queda con error y sus líneas se liberan.
     r = { resultado: "error", mensaje: `No se pudo planificar: ${err instanceof Error ? err.message : String(err)}`, planificadas: [], envios: 0 };
   }
-  await llamarRpc(supabase, "planificar_grt_resultado", {
-    p_plan: row.id,
-    p_resultado: r.resultado,
-    p_mensaje: r.mensaje,
-    p_planificadas: r.planificadas,
-    p_envios: enviados.slice(previos),
-  });
+  if (r.resultado === "parcial") {
+    // Tramo terminado sin errores: el plan queda pendiente (suelto) y el próximo `siguiente` lo retoma.
+    await llamarRpc(supabase, "planificar_grt_avance", {
+      p_plan: row.id,
+      p_mensaje: r.mensaje,
+      p_envios: enviados.slice(previos),
+      p_sin_surtir: r.sinSurtir ?? {},
+    });
+  } else {
+    await llamarRpc(supabase, "planificar_grt_resultado", {
+      p_plan: row.id,
+      p_resultado: r.resultado,
+      p_mensaje: r.mensaje,
+      p_planificadas: r.planificadas,
+      p_envios: enviados.slice(previos),
+    });
+  }
   const [corrida, actualizado] = await Promise.all([leerCorrida(supabase, corridaId), leerPlanRow(supabase, row.id)]);
   return { corrida, plan: aPlan(actualizado), continuar: corrida.estado === "en_curso" };
 }
