@@ -4,7 +4,9 @@ import { FeriadosEditor } from "@/components/avance/FeriadosEditor";
 import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
+  ClipboardPaste,
   GitMerge,
+  ListPlus,
   Loader2,
   Plus,
   RefreshCw,
@@ -19,13 +21,23 @@ import {
   Aviso,
   BOTON_PRIMARIO,
   BOTON_SECUNDARIO,
+  CheckboxTri,
   Confirmacion,
   Dialogo,
   INPUT_CLASS,
   NUM_CLASS,
+  type EstadoTri,
 } from "@/components/admin/primitivas";
+import { AsignarLoteDialog } from "@/components/admin/maestros/AsignarLoteDialog";
 import { ImportarTablaDialog } from "@/components/admin/maestros/ImportarTablaDialog";
 import { MaestrosSkeleton } from "@/components/admin/maestros/MaestrosSkeleton";
+import { PegarRemaDialog } from "@/components/admin/maestros/PegarRemaDialog";
+import { useQuitarAsignacionesLote } from "@/hooks/queries/useMaestrosLote";
+import {
+  QuitarAsignacionesLoteBodySchema,
+  type AsignarLoteResponse,
+  type RemaLoteResponse,
+} from "@/schemas/maestros/lote";
 import {
   useAgregarRema,
   useAsignarGrupo,
@@ -112,6 +124,50 @@ type Notificar = (n: Notificacion) => void;
 
 function fmtIso(iso: string): string {
   return fmtFechaHora.format(new Date(iso));
+}
+
+/** "N marcados · M ya estaban" + recálculo. */
+function ResultadoRemaLote({ r }: { r: RemaLoteResponse }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-semibold">
+        <span className={NUM_CLASS}>{fmtEntero.format(r.agregados.length)}</span> marcados ·{" "}
+        <span className={NUM_CLASS}>{fmtEntero.format(r.yaEstaban.length)}</span> ya estaban
+      </span>
+      {r.yaEstaban.length > 0 && (
+        <span className={cn(NUM_CLASS, "line-clamp-2 text-xs font-normal opacity-90")} title={r.yaEstaban.join(", ")}>
+          Ya estaban: {r.yaEstaban.join(", ")}
+        </span>
+      )}
+      <ResultadoEscritura r={{ mensaje: r.mensaje, recalculo: r.recalculo }} />
+    </div>
+  );
+}
+
+/** Asignación en lote: guardados, ignorados y recálculo. */
+function ResultadoAsignarLote({ r }: { r: AsignarLoteResponse }) {
+  const { resultado } = r;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-semibold">
+        <span className={NUM_CLASS}>{fmtEntero.format(resultado.guardados)}</span>{" "}
+        {resultado.guardados === 1 ? "pedido asignado" : "pedidos asignados"}
+        {resultado.yaEnGrupo.length > 0 && (
+          <>
+            {" "}· <span className={NUM_CLASS}>{fmtEntero.format(resultado.yaEnGrupo.length)}</span> ya estaban
+          </>
+        )}
+        {resultado.noExisten.length > 0 && (
+          <>
+            {" "}· <span className={NUM_CLASS}>{fmtEntero.format(resultado.noExisten.length)}</span> no existen
+          </>
+        )}
+      </span>
+      {r.mensaje !== undefined && r.recalculo !== undefined && (
+        <ResultadoEscritura r={{ mensaje: r.mensaje, recalculo: r.recalculo }} />
+      )}
+    </div>
+  );
 }
 
 function ResultadoEscritura({ r }: { r: MaestrosEscrituraResponse }) {
@@ -576,6 +632,8 @@ function SeccionRema({
   const [nota, setNota] = useState("");
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const [aQuitar, setAQuitar] = useState<string | null>(null);
+  const [pegarAbierto, setPegarAbierto] = useState(false);
+  const [aperturasPegar, setAperturasPegar] = useState(0);
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -606,6 +664,19 @@ function SeccionRema({
       icono={Boxes}
       titulo="Pedidos REMA manuales"
       subtitulo="Se tratan como REMA aunque el nombre del pedido no lo diga."
+      accion={
+        <button
+          type="button"
+          onClick={() => {
+            setAperturasPegar((n) => n + 1);
+            setPegarAbierto(true);
+          }}
+          className={BOTON_SECUNDARIO}
+        >
+          <ClipboardPaste className="h-4 w-4 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
+          Pegar lista
+        </button>
+      }
     >
       <form onSubmit={enviar} noValidate className="flex flex-col gap-2 border-b border-border p-4">
         <div className="flex flex-wrap items-end gap-2">
@@ -732,6 +803,16 @@ function SeccionRema({
           });
         }}
       />
+
+      <PegarRemaDialog
+        key={`rema-lote-${aperturasPegar}`}
+        abierto={pegarAbierto}
+        onCerrar={() => setPegarAbierto(false)}
+        onListo={(r) => {
+          setPegarAbierto(false);
+          notificar({ tono: "emerald", contenido: <ResultadoRemaLote r={r} /> });
+        }}
+      />
     </Tarjeta>
   );
 }
@@ -754,11 +835,101 @@ function SeccionAsignaciones({
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const [aQuitar, setAQuitar] = useState<string | null>(null);
 
+  // Lote: asignar pegando una lista, quitar varios o todos los de un grupo.
+  const quitarLote = useQuitarAsignacionesLote();
+  const [loteAbierto, setLoteAbierto] = useState(false);
+  const [aperturasLote, setAperturasLote] = useState(0);
+  const [filtroGrupo, setFiltroGrupo] = useState("");
+  const [elegidos, setElegidos] = useState<ReadonlySet<string>>(() => new Set());
+  const [confirmarLote, setConfirmarLote] = useState<"seleccionados" | "grupo" | null>(null);
+  const [errorLote, setErrorLote] = useState<string | null>(null);
+
   const opciones = useMemo(
     () => [...grupos].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
     [grupos]
   );
   const sinGrupos = opciones.length === 0;
+
+  // Grupos que tienen asignaciones (para el filtro), con su cantidad.
+  const gruposConAsignaciones = useMemo(() => {
+    const m = new Map<string, { id: string; nombre: string; n: number }>();
+    for (const a of asignaciones) {
+      const g = m.get(a.grupoId);
+      if (g) g.n++;
+      else m.set(a.grupoId, { id: a.grupoId, nombre: a.grupoNombre, n: 1 });
+    }
+    return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [asignaciones]);
+  const grupoFiltrado = gruposConAsignaciones.find((g) => g.id === filtroGrupo) ?? null;
+  const visibles = useMemo(
+    () => (grupoFiltrado === null ? asignaciones : asignaciones.filter((a) => a.grupoId === grupoFiltrado.id)),
+    [asignaciones, grupoFiltrado]
+  );
+  // Elegidos vigentes y visibles (los que ya no están o quedan fuera del filtro no cuentan).
+  const elegidosVisibles = useMemo(
+    () => visibles.filter((a) => elegidos.has(a.pedido)).map((a) => a.pedido),
+    [visibles, elegidos]
+  );
+  const estadoTodos: EstadoTri =
+    elegidosVisibles.length === 0
+      ? "ninguno"
+      : elegidosVisibles.length === visibles.length
+        ? "todos"
+        : "algunos";
+
+  const elegir = (pedidos: readonly string[], valor: boolean) =>
+    setElegidos((s) => {
+      const n = new Set(s);
+      for (const p of pedidos) {
+        if (valor) n.add(p);
+        else n.delete(p);
+      }
+      return n;
+    });
+
+  function abrirConfirmacionLote(que: "seleccionados" | "grupo") {
+    quitarLote.reset();
+    if (que === "seleccionados") {
+      const v = QuitarAsignacionesLoteBodySchema.safeParse({ pedidos: elegidosVisibles });
+      if (!v.success) {
+        setErrorLote(v.error.issues[0]?.message ?? "Revisá la selección.");
+        return;
+      }
+    }
+    setErrorLote(null);
+    setConfirmarLote(que);
+  }
+
+  function confirmarQuitarLote() {
+    const body =
+      confirmarLote === "grupo" && grupoFiltrado
+        ? { grupoId: grupoFiltrado.id, todos: true as const }
+        : { pedidos: elegidosVisibles };
+    const v = QuitarAsignacionesLoteBodySchema.safeParse(body);
+    if (!v.success) {
+      setErrorLote(v.error.issues[0]?.message ?? "Revisá la selección.");
+      setConfirmarLote(null);
+      return;
+    }
+    quitarLote.mutate(v.data, {
+      onSuccess: (r) => {
+        setConfirmarLote(null);
+        setElegidos(new Set());
+        notificar({
+          tono: "emerald",
+          contenido: (
+            <div className="flex flex-col gap-1">
+              <span className="font-semibold">
+                <span className={NUM_CLASS}>{fmtEntero.format(r.quitados)}</span>{" "}
+                {r.quitados === 1 ? "asignación quitada" : "asignaciones quitadas"}
+              </span>
+              <ResultadoEscritura r={{ mensaje: r.mensaje, recalculo: r.recalculo }} />
+            </div>
+          ),
+        });
+      },
+    });
+  }
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -785,6 +956,21 @@ function SeccionAsignaciones({
       icono={GitMerge}
       titulo="Asignación pedido → grupo"
       subtitulo="Gana sobre el grupo que sale de la tienda."
+      accion={
+        <button
+          type="button"
+          onClick={() => {
+            setAperturasLote((n) => n + 1);
+            setLoteAbierto(true);
+          }}
+          disabled={sinGrupos}
+          title={sinGrupos ? "Primero importá grupos" : undefined}
+          className={BOTON_SECUNDARIO}
+        >
+          <ListPlus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
+          Asignar en lote
+        </button>
+      }
     >
       <form onSubmit={enviar} noValidate className="flex flex-col gap-2 border-b border-border p-4">
         <div className="flex flex-wrap items-end gap-2">
@@ -845,10 +1031,75 @@ function SeccionAsignaciones({
       {asignaciones.length === 0 ? (
         <Vacio texto="No hay asignaciones manuales." />
       ) : (
+        <>
+        <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+              <label htmlFor="asig-filtro-grupo" className="text-xs font-medium text-foreground">
+                Filtrar por grupo
+              </label>
+              <select
+                id="asig-filtro-grupo"
+                value={grupoFiltrado?.id ?? ""}
+                onChange={(e) => {
+                  setFiltroGrupo(e.target.value);
+                  setErrorLote(null);
+                }}
+                disabled={quitarLote.isPending}
+                className={cn(INPUT_CLASS, "h-9")}
+              >
+                <option value="">Todos ({fmtEntero.format(asignaciones.length)})</option>
+                {gruposConAsignaciones.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.nombre} ({fmtEntero.format(g.n)})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => abrirConfirmacionLote("seleccionados")}
+              disabled={elegidosVisibles.length === 0 || quitarLote.isPending}
+              className={cn(BOTON_QUITAR, "h-9 px-3 text-sm")}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+              Quitar seleccionados
+              {elegidosVisibles.length > 0 && (
+                <span className={NUM_CLASS}>({fmtEntero.format(elegidosVisibles.length)})</span>
+              )}
+            </button>
+            {grupoFiltrado && (
+              <button
+                type="button"
+                onClick={() => abrirConfirmacionLote("grupo")}
+                disabled={quitarLote.isPending}
+                className={cn(BOTON_QUITAR, "h-9 px-3 text-sm")}
+              >
+                <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                Quitar todos los de este grupo
+                <span className={NUM_CLASS}>({fmtEntero.format(grupoFiltrado.n)})</span>
+              </button>
+            )}
+          </div>
+          {errorLote && (
+            <Aviso tono="rose" role="alert" onCerrar={() => setErrorLote(null)}>
+              {errorLote}
+            </Aviso>
+          )}
+        </div>
         <div className="max-h-[420px] overflow-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className={THEAD_TR}>
+                <th scope="col" className={cn(TH, "w-10")}>
+                  <CheckboxTri
+                    estado={estadoTodos}
+                    onCambiar={(v) => elegir(visibles.map((a) => a.pedido), v)}
+                    etiqueta={grupoFiltrado ? `Elegir todos los de ${grupoFiltrado.nombre}` : "Elegir todas las asignaciones"}
+                    disabled={quitarLote.isPending}
+                    className="accent-emerald-600"
+                  />
+                </th>
                 <th scope="col" className={TH}>Pedido</th>
                 <th scope="col" className={TH}>Grupo</th>
                 <th scope="col" className={TH}>Cargado</th>
@@ -858,8 +1109,18 @@ function SeccionAsignaciones({
               </tr>
             </thead>
             <tbody>
-              {asignaciones.map((a) => (
-                <tr key={a.pedido} className={TBODY_TR}>
+              {visibles.map((a) => (
+                <tr key={a.pedido} className={cn(TBODY_TR, elegidos.has(a.pedido) && "bg-emerald-500/5")}>
+                  <td className="px-4 py-2.5">
+                    <input
+                      type="checkbox"
+                      checked={elegidos.has(a.pedido)}
+                      onChange={(e) => elegir([a.pedido], e.target.checked)}
+                      disabled={quitarLote.isPending}
+                      aria-label={`Elegir ${a.pedido}`}
+                      className="h-4 w-4 cursor-pointer rounded accent-emerald-600 disabled:cursor-not-allowed"
+                    />
+                  </td>
                   <td className={cn(NUM_CLASS, "px-4 py-2.5 font-semibold text-emerald-700 dark:text-emerald-300")}>
                     {a.pedido}
                   </td>
@@ -896,7 +1157,59 @@ function SeccionAsignaciones({
             </tbody>
           </table>
         </div>
+        </>
       )}
+
+      <Confirmacion
+        abierto={confirmarLote !== null}
+        titulo={
+          confirmarLote === "grupo" && grupoFiltrado
+            ? `Quitar todas las asignaciones de ${grupoFiltrado.nombre}`
+            : "Quitar asignaciones seleccionadas"
+        }
+        mensaje={
+          <>
+            {confirmarLote === "grupo" && grupoFiltrado ? (
+              <>
+                Se quitan las{" "}
+                <span className={cn(NUM_CLASS, "font-semibold text-foreground")}>
+                  {fmtEntero.format(grupoFiltrado.n)}
+                </span>{" "}
+                asignaciones manuales de este grupo.
+              </>
+            ) : (
+              <>
+                Se quitan{" "}
+                <span className={cn(NUM_CLASS, "font-semibold text-foreground")}>
+                  {fmtEntero.format(elegidosVisibles.length)}
+                </span>{" "}
+                {elegidosVisibles.length === 1 ? "asignación manual" : "asignaciones manuales"}.
+              </>
+            )}{" "}
+            Esos pedidos vuelven a tomar el grupo que sale de su tienda.
+            {quitarLote.isError && (
+              <Aviso tono="rose" role="alert" className="mt-3">
+                {quitarLote.error.message}
+              </Aviso>
+            )}
+          </>
+        }
+        textoConfirmar="Quitar"
+        pendiente={quitarLote.isPending}
+        onCancelar={() => setConfirmarLote(null)}
+        onConfirmar={confirmarQuitarLote}
+      />
+
+      <AsignarLoteDialog
+        key={`asig-lote-${aperturasLote}`}
+        abierto={loteAbierto}
+        onCerrar={() => setLoteAbierto(false)}
+        grupos={grupos}
+        onListo={(r: AsignarLoteResponse) => {
+          setLoteAbierto(false);
+          notificar({ tono: "emerald", contenido: <ResultadoAsignarLote r={r} /> });
+        }}
+      />
 
       <Confirmacion
         abierto={aQuitar !== null}

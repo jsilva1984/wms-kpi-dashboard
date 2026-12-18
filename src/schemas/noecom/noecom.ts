@@ -155,6 +155,8 @@ export const PendientesNoEcomResponseSchema = z.object({
   /** Hoy en hora AR (YYYY-MM-DD), para que la UI no lea el reloj en el render. */
   hoy: fecha,
   puedeExportar: z.boolean(),
+  /** Pedidos en revisión (total, todas las marcas): no figuran en `filas`. 0 si la RLS no deja leerlos. */
+  enRevision: z.number().int().min(0).default(0),
 });
 export type PendientesNoEcomResponse = z.infer<typeof PendientesNoEcomResponseSchema>;
 

@@ -11,7 +11,9 @@ import { CorridaDialog } from "@/components/planificar/CorridaDialog";
 import { HistorialCorridas } from "@/components/planificar/HistorialCorridas";
 import { PlanesCerrados } from "@/components/planificar/PlanesCerrados";
 import { PlanificarSkeleton } from "@/components/planificar/PlanificarSkeleton";
+import { MandarARevision, PedidosEnRevision } from "@/components/planificar/Revision";
 import { useCorridasGrt, useEjecucionCorrida, useLineasGrt, usePlanesGrt } from "@/hooks/queries/usePlanificar";
+import { useRevision } from "@/hooks/queries/useRevision";
 import { esMarcaAwada } from "@/lib/planificacion/grtAwada";
 import { claveLinea } from "@/lib/planificacion/grtReglas";
 import { cn } from "@/lib/utils";
@@ -116,6 +118,7 @@ export function PlanificarPedidos() {
   const lineasQ = useLineasGrt();
   const planesQ = usePlanesGrt();
   const corridasQ = useCorridasGrt();
+  const revisionQ = useRevision();
   const ejecucion = useEjecucionCorrida();
   const { lista, notificar, quitar } = useNotificaciones();
 
@@ -140,6 +143,9 @@ export function PlanificarPedidos() {
     }
     return r;
   }, [elegidas, porClave]);
+  // Pedidos distintos de las líneas tildadas (lo que se manda a revisión).
+  const pedidosElegidos = useMemo(() => [...new Set(lineasElegidas.map((l) => l.pedido))], [lineasElegidas]);
+  const puedeEditarRevision = revisionQ.data?.puedeEditar ?? false;
 
   const filtro = useMemo(() => filtroDeModalidad(tipo, modalidad), [tipo, modalidad]);
   // Líneas pendientes de cada modo (la lectura ya viene sin las reservadas en planes).
@@ -271,6 +277,26 @@ export function PlanificarPedidos() {
             elegidas={elegidas}
             onElegir={onElegir}
             deshabilitado={false}
+            accionSeleccion={
+              puedeEditarRevision && pedidosElegidos.length > 0 ? (
+                <MandarARevision
+                  pedidos={pedidosElegidos}
+                  notificar={notificar}
+                  onMandados={(ps) => {
+                    // Sus líneas desaparecen del árbol al refrescar: se destildan ya.
+                    const fuera = new Set(ps);
+                    setElegidas((s) => {
+                      const n = new Set<string>();
+                      for (const k of s) {
+                        const l = porClave.get(k);
+                        if (l && !fuera.has(l.pedido)) n.add(k);
+                      }
+                      return n;
+                    });
+                  }}
+                />
+              ) : undefined
+            }
           />
           <ArmarPlan
             key={`plan-${modo}`}
@@ -285,6 +311,18 @@ export function PlanificarPedidos() {
             deshabilitado={false}
           />
         </div>
+      )}
+
+      {revisionQ.error && !revisionQ.data && (
+        <ErrorCarga
+          error={revisionQ.error}
+          onReintentar={() => void revisionQ.refetch()}
+          reintentando={revisionQ.isFetching}
+          titulo="No se pudieron cargar los pedidos en revisión"
+        />
+      )}
+      {revisionQ.data && revisionQ.data.pedidos.length > 0 && (
+        <PedidosEnRevision datos={revisionQ.data} notificar={notificar} />
       )}
 
       {planesQ.error && !planesQ.data && (

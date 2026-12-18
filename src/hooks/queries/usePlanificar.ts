@@ -83,7 +83,7 @@ async function llamar(url: string, init: RequestInit, que: string): Promise<Resp
 }
 
 /** fetch + validación Zod de la respuesta. `que` completa los mensajes de permiso. */
-async function pedir<T>(url: string, init: RequestInit, schema: z.ZodType<T>, que: string): Promise<T> {
+export async function pedir<T>(url: string, init: RequestInit, schema: z.ZodType<T>, que: string): Promise<T> {
   const res = await llamar(url, init, que);
   const json: unknown = await res.json().catch(() => null);
   const parsed = schema.safeParse(json);
@@ -93,9 +93,9 @@ async function pedir<T>(url: string, init: RequestInit, schema: z.ZodType<T>, qu
   return parsed.data;
 }
 
-const JSON_HEADERS = { "Content-Type": "application/json" } as const;
+export const JSON_HEADERS = { "Content-Type": "application/json" } as const;
 
-function reintentar(intentos: number, error: Error): boolean {
+export function reintentar(intentos: number, error: Error): boolean {
   if (error instanceof NoEcomApiError && error.status >= 400 && error.status < 500) return false;
   return intentos < 2;
 }

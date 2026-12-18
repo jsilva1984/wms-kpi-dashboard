@@ -326,6 +326,7 @@ export function ArbolLineas({
   elegidas,
   onElegir,
   deshabilitado,
+  accionSeleccion,
 }: {
   /** "otras" = todas las marcas menos AWADA; "awada" = solo AWADA (marca fija). */
   modo: ModoGrt;
@@ -341,6 +342,8 @@ export function ArbolLineas({
   elegidas: ReadonlySet<string>;
   onElegir: (claves: string[], valor: boolean) => void;
   deshabilitado: boolean;
+  /** Acción sobre los pedidos tildados (p. ej. "Mandar a revisión"); se muestra arriba del árbol. */
+  accionSeleccion?: React.ReactNode;
 }) {
   const idTitulo = useId();
   const [gruposCerrados, setGruposCerrados] = useState<ReadonlySet<string>>(() => new Set());
@@ -524,6 +527,8 @@ export function ArbolLineas({
               {!esAwada && <p className="text-xs text-muted-foreground">Las líneas de {SUBOLA_CAL_PERF} se muestran siempre.</p>}
             </div>
           )}
+
+          {accionSeleccion}
 
           {marcaVigente === null ? (
             marcas.length > 0 && (
