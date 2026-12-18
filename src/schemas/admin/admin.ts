@@ -172,6 +172,7 @@ export const PLANTILLAS_ROL = [
       "ecom.por_fecha",
       "ecom.por_pedidos",
       "ecom.pendientes",
+      "ecom.planificar",
       "ecom.actualizar",
       "ecom.exportar",
       "produccion.resumen",

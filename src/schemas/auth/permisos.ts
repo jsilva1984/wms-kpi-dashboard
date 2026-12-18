@@ -32,6 +32,8 @@ export const PERMISOS = [
   "ecom.por_fecha",
   "ecom.por_pedidos",
   "ecom.pendientes",
+  "ecom.planificar",
+  "ecom.planificar_ejecutar",
   "ecom.actualizar",
   "ecom.exportar",
   "produccion.resumen",

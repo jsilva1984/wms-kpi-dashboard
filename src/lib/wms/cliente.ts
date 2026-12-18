@@ -47,7 +47,7 @@ export const ENDPOINTS_WMS_CSV = [
 export type EndpointWmsCsv = (typeof ENDPOINTS_WMS_CSV)[number];
 
 /**
- * ESCRITURAS en el WMS (Predespacho de Remanentes). Un solo intento, nunca se reintentan: un reintento podría
+ * ESCRITURAS en el WMS (Predespacho de Remanentes y Planeamiento). Un solo intento, nunca se reintentan: un reintento podría
  * reasignar dos veces o generar remitos duplicados. Cualquier otro no compila.
  */
 export const ENDPOINTS_WMS_ESCRITURA = [
@@ -58,6 +58,9 @@ export const ENDPOINTS_WMS_ESCRITURA = [
   "despacho/imprimir_pre_remito_pdf",
   // Planificar pedidos No Ecom: submit de la ventana "Planificar picking consolidado" (Reposición / B2B).
   "wms/planificar_picking_grupo_tienda",
+  // Olas Ecom: submit de Planificación de picking consolidado (ECOM). Una ola SU puede llevar 1000 paquetes: usa el
+  // mismo TIMEOUT_LECTURA_MS (120 s) que todo request de la sesión, igual al TIMEOUT_ENVIO_MS del Agente del Panel.
+  "wms/planificar_picking",
 ] as const;
 export type EndpointWmsEscritura = (typeof ENDPOINTS_WMS_ESCRITURA)[number];
 
