@@ -21,7 +21,7 @@ const STALE_TIME = 60_000;
 /** Prefijo de las queries de pantallas de No Ecom (derivados que cambian con los maestros). */
 const DATOS_NOECOM_PREFIJO = ["datos", "noecom"] as const;
 
-async function maestrosFetch<S extends z.ZodType>(
+export async function maestrosFetch<S extends z.ZodType>(
   url: string,
   schema: S,
   init?: { method?: "GET" | "POST" | "DELETE"; body?: unknown; signal?: AbortSignal }
@@ -57,7 +57,7 @@ async function maestrosFetch<S extends z.ZodType>(
   return parsed.data;
 }
 
-function invalidarTrasEscritura(qc: QueryClient) {
+export function invalidarTrasEscritura(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: maestrosKeys.resumen });
   void qc.invalidateQueries({ queryKey: DATOS_NOECOM_PREFIJO });
 }

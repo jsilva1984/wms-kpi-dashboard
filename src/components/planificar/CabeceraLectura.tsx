@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DatabaseZap, Lock, RefreshCw } from "lucide-react";
+import { CirclePause, DatabaseZap, Lock, RefreshCw } from "lucide-react";
 import { Aviso, BOTON_PRIMARIO } from "@/components/admin/primitivas";
 import { entero, haceTexto, NUM, PILL, TONO, tonoLectura } from "@/components/planificar/comunes";
 import { useLeerWms } from "@/hooks/queries/usePlanificar";
@@ -117,6 +117,13 @@ export function CabeceraLectura({
           <Lock aria-hidden className="h-3 w-3" strokeWidth={1.75} />
           <span className={NUM}>{entero(datos.reservadas)}</span> reservadas en planes
         </span>
+        {datos.enRevision > 0 && (
+          <span className={cn(PILL, TONO.amber)} title="Líneas ocultas porque su pedido está en revisión (ver la lista En revisión)">
+            <CirclePause aria-hidden className="h-3 w-3" strokeWidth={1.75} />
+            <span className={NUM}>{entero(datos.enRevision)}</span> {datos.enRevision === 1 ? "línea" : "líneas"} en revisión
+            {datos.enRevision === 1 ? " oculta" : " ocultas"}
+          </span>
+        )}
       </div>
       <div className="flex flex-col items-end gap-1">
         {boton}

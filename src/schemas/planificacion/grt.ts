@@ -114,6 +114,8 @@ export const LineasGrtResponseSchema = z.object({
   lineas: z.array(LineaGrtSchema),
   /** Líneas ocultas porque ya están en un plan cerrado o en una corrida. */
   reservadas: entero,
+  /** Líneas ocultas porque su pedido está en revisión (`planificar_grt_revision`). */
+  enRevision: entero,
   /** Última lectura del WMS (null = nunca se leyó). */
   leidoEn: z.iso.datetime({ offset: true }).nullable(),
   leidoPor: z.string().nullable(),

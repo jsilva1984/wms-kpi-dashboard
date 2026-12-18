@@ -8,7 +8,7 @@ import { errorInterno, responderValidado } from "@/lib/admin/http";
 import { respuestaAdminError } from "@/lib/auth/sesion";
 import { recalcularDerivadosNoEcom } from "@/lib/maestros/recalcular";
 import { ErrorSupabase } from "@/lib/maestros/supabase";
-import { MaestrosEscrituraResponseSchema } from "@/schemas/maestros/maestros";
+import { MaestrosEscrituraResponseSchema, type Recalculo } from "@/schemas/maestros/maestros";
 
 /**
  * Helpers de las rutas /api/admin/maestros/*: mapeo de errores de RPC y la respuesta
@@ -56,9 +56,26 @@ export async function responderEscritura(
   mensaje: string,
   extra: { asignacionesBorradas?: number } = {},
 ): Promise<Response> {
+  return responderConRecalculo(supabase, contexto, MaestrosEscrituraResponseSchema, (recalculo) => ({
+    mensaje,
+    ...extra,
+    recalculo,
+  }));
+}
+
+/**
+ * Como `responderEscritura`, pero con un cuerpo propio: recalcula los derivados y responde
+ * `armar(recalculo)` validado con `schema`. Mismo manejo de errores del recálculo.
+ */
+export async function responderConRecalculo<S extends z.ZodType>(
+  supabase: SupabaseClient,
+  contexto: string,
+  schema: S,
+  armar: (recalculo: Recalculo) => z.input<S>,
+): Promise<Response> {
+  let recalculo: Recalculo;
   try {
-    const recalculo = await recalcularDerivadosNoEcom(supabase);
-    return responderValidado(MaestrosEscrituraResponseSchema, { mensaje, ...extra, recalculo });
+    recalculo = await recalcularDerivadosNoEcom(supabase);
   } catch (err) {
     if (err instanceof ErrorSupabase && err.menciona("SOLO_ADMIN")) {
       return respuestaErrorMaestros(contexto, err);
@@ -70,6 +87,7 @@ export async function responderEscritura(
       500,
     );
   }
+  return responderValidado(schema, armar(recalculo));
 }
 
 const PedidoQuerySchema = z.string().trim().min(1).max(50);

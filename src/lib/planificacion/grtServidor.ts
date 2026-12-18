@@ -16,6 +16,8 @@ import {
   subolaDeLinea,
   type LineaVigente,
 } from "@/lib/planificacion/grtReglas";
+import { mensajePedidoEnRevision, primerPedidoEnRevision, separarPorRevision } from "@/lib/planificacion/revision";
+import { leerPedidosEnRevision } from "@/lib/planificacion/revisionServidor";
 import { abrirSesionPlanificacion, leerSectores, leerSectoresSugeridos } from "@/lib/planificacion/wms";
 import { derivarGrupoTienda } from "@/lib/reglas/derivados";
 import { hoyArgentina } from "@/lib/reglas/ecom";
@@ -196,20 +198,26 @@ const aLineaGrt = (r: LineaRow, hoy: string): LineaGrt => ({
 
 const LecturaRowSchema = z.object({ leido_en: z.string(), leido_por_email: z.string().nullable() });
 
-/** Líneas del árbol (sin las reservadas) + datos de la última lectura. */
+/**
+ * Líneas del árbol (sin las reservadas ni las de pedidos en revisión) + datos de la última lectura.
+ * Una línea reservada y en revisión cuenta como reservada: lineas + reservadas + enRevision = foto completa.
+ */
 export async function leerLineas(supabase: SupabaseClient) {
   const hoy = hoyArgentina();
-  const [filas, reservadas, lectura] = await Promise.all([
+  const [filas, reservadas, revision, lectura] = await Promise.all([
     leerFilasLineas(supabase),
     clavesReservadas(supabase),
+    leerPedidosEnRevision(supabase),
     supabase.from("planificar_grt_lectura").select("leido_en, leido_por_email").maybeSingle(),
   ]);
   if (lectura.error) throw new Error(`leer planificar_grt_lectura: ${lectura.error.message}`);
   const l = lectura.data ? LecturaRowSchema.parse(lectura.data) : null;
   const libres = filas.filter((f) => !reservadas.has(claveLinea(f)));
+  const { visibles, ocultas } = separarPorRevision(libres, revision);
   return {
-    lineas: libres.map((f) => aLineaGrt(f, hoy)),
+    lineas: visibles.map((f) => aLineaGrt(f, hoy)),
     reservadas: filas.length - libres.length,
+    enRevision: ocultas,
     leidoEn: l ? new Date(l.leido_en).toISOString() : null,
     leidoPor: l?.leido_por_email ?? null,
     hoy,
@@ -324,7 +332,13 @@ export async function leerPlanes(supabase: SupabaseClient): Promise<PlanGrt[]> {
 
 /** Cierra un plan: lo verifica contra la foto vigente y lo reserva (no toca el WMS). */
 export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody): Promise<PlanGrt> {
-  const [filas, reservadas] = await Promise.all([leerFilasLineas(supabase), clavesReservadas(supabase)]);
+  const [filas, reservadas, revision] = await Promise.all([
+    leerFilasLineas(supabase),
+    clavesReservadas(supabase),
+    leerPedidosEnRevision(supabase),
+  ]);
+  const pedidoEnRevision = primerPedidoEnRevision(body.lineas, revision);
+  if (pedidoEnRevision) throw new ErrorGrt("CONFLICTO", mensajePedidoEnRevision(pedidoEnRevision));
   const vigentes = new Map<string, LineaVigente>(
     filas.map((f) => [
       claveLinea(f),

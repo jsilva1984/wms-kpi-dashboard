@@ -1,10 +1,13 @@
 "use client";
 
-import { CalendarClock, ClipboardCopy, Download, Hourglass, ListTodo, PackageSearch } from "lucide-react";
+import { ArrowRight, CalendarClock, CirclePause, ClipboardCopy, Download, Hourglass, ListTodo, PackageSearch } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Aviso } from "@/components/admin/primitivas";
 import { KpiCard } from "@/components/kpis/KpiCard";
 import { usePendientesNoEcom } from "@/hooks/queries/useNoEcom";
+import { useSesion } from "@/hooks/queries/useSesion";
+import { puede } from "@/lib/auth/permisos";
 import { armarCsv, celdaTexto } from "@/lib/datos/csv";
 import { cn } from "@/lib/utils";
 import type { FilaPendienteNoEcom } from "@/schemas/noecom/noecom";
@@ -91,6 +94,8 @@ export function PendientesNoEcom() {
   const { data, isPending, isError, error, refetch, isFetching } = usePendientesNoEcom();
   const { info, nombres } = useMarcasInfo();
   const { mercaderia } = useMercaderia();
+  const { data: sesion } = useSesion();
+  const puedePlanificar = !!sesion && puede(sesion, "noecom.planificar");
 
   const [busqueda, setBusqueda] = useState("");
   const [marca, setMarca] = useState("");
@@ -218,6 +223,7 @@ export function PendientesNoEcom() {
   const puedeExportar = data?.puedeExportar ?? false;
   const filasVisibles = lineas.slice(0, visibles);
   const hayLineas = lineas.length > 0;
+  const enRevision = data?.enRevision ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -300,6 +306,28 @@ export function PendientesNoEcom() {
         <Aviso tono={aviso.tono} role="status" onCerrar={() => setAviso(null)}>
           {aviso.texto}
         </Aviso>
+      )}
+
+      {enRevision > 0 && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm font-medium text-amber-800 dark:text-amber-300"
+        >
+          <CirclePause aria-hidden className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>
+            <span className={cn(NUM, "font-semibold")}>{entero(enRevision)}</span>{" "}
+            {enRevision === 1 ? "pedido en revisión no se muestra" : "pedidos en revisión no se muestran"}
+          </span>
+          {puedePlanificar && (
+            <Link
+              href="/planificar/pedidos"
+              className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-amber-800 underline-offset-2 transition-colors duration-150 ease-out hover:bg-amber-500/15 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-amber-300"
+            >
+              Ver en Planificar pedidos
+              <ArrowRight aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </Link>
+          )}
+        </div>
       )}
 
       <TablaContenedor
