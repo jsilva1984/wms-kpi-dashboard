@@ -31,7 +31,7 @@ import {
 import { puede } from "@/lib/auth/permisos";
 import type { Permiso, Sesion } from "@/schemas/auth/permisos";
 
-export type NavAccent = "blue" | "emerald" | "violet" | "amber" | "rose";
+export type NavAccent = "blue" | "emerald" | "violet" | "amber" | "rose" | "teal";
 
 export interface NavItem {
   href: string;
@@ -317,6 +317,19 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
+    id: "expedicion",
+    title: "Expedición",
+    items: [
+      {
+        href: "/expedicion/etiquetas",
+        label: "Etiquetas",
+        icon: Tags,
+        accent: "teal",
+        permiso: "expedicion.etiquetas",
+      },
+    ],
+  },
+  {
     id: "admin",
     title: "Administración",
     items: [
@@ -395,6 +408,13 @@ export const ACCENT_STYLES: Record<
     activeBar: "bg-rose-500",
     activeText: "text-rose-700 dark:text-rose-300",
     hoverBg: "hover:bg-rose-500/5",
+  },
+  teal: {
+    icon: "text-teal-600 dark:text-teal-400",
+    activeBg: "bg-teal-500/10",
+    activeBar: "bg-teal-500",
+    activeText: "text-teal-700 dark:text-teal-300",
+    hoverBg: "hover:bg-teal-500/5",
   },
 };
 
