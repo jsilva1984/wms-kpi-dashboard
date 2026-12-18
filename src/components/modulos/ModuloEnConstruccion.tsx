@@ -63,6 +63,11 @@ const TEMAS: Record<Tema, { icon: LucideIcon; iconBox: string; borde: string }> 
     iconBox: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
     borde: "border-t-indigo-500",
   },
+  expedicion: {
+    icon: Truck,
+    iconBox: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+    borde: "border-t-teal-500",
+  },
   admin: {
     icon: ShieldCheck,
     iconBox: "bg-rose-500/15 text-rose-600 dark:text-rose-400",

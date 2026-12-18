@@ -65,6 +65,12 @@ const MODULO_ESTILO: Record<
     barra: "bg-indigo-500",
     accent: "accent-indigo-500",
   },
+  expedicion: {
+    texto: "text-teal-700 dark:text-teal-300",
+    fondo: "bg-teal-500/10",
+    barra: "bg-teal-500",
+    accent: "accent-teal-500",
+  },
   remanentes: {
     texto: "text-teal-700 dark:text-teal-300",
     fondo: "bg-teal-500/10",
