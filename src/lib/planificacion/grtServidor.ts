@@ -332,6 +332,8 @@ export async function leerPlanes(supabase: SupabaseClient): Promise<PlanGrt[]> {
 
 /** Cierra un plan: lo verifica contra la foto vigente y lo reserva (no toca el WMS). */
 export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody): Promise<PlanGrt> {
+  // Asignar pickers: ninguna ola mezcla calzado con ropa. El campo queda en el contrato y la tabla por los planes viejos.
+  if (body.unaSolaOla === true) throw new ErrorGrt("INVALIDO", "Ya no se permite planificar CAL/PERF y resto en una sola ola.");
   const [filas, reservadas, revision] = await Promise.all([
     leerFilasLineas(supabase),
     clavesReservadas(supabase),

@@ -31,6 +31,8 @@ export const ENDPOINTS_WMS = [
   "almacen/sectores_disponibles",
   "almacen/sectores_prioridad_picking",
   "usuario/find_all",
+  // Planeamiento › Asignar pickers: olas de picking (estado, tipo, agrupación) de la ventana "Picking".
+  "picking/find_by",
 ] as const;
 export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
 
@@ -61,6 +63,14 @@ export const ENDPOINTS_WMS_ESCRITURA = [
   // Olas Ecom: submit de Planificación de picking consolidado (ECOM). Una ola SU puede llevar 1000 paquetes: usa el
   // mismo TIMEOUT_LECTURA_MS (120 s) que todo request de la sesión, igual al TIMEOUT_ENVIO_MS del Agente del Panel.
   "wms/planificar_picking",
+  // Asignar pickers (ventana "Agrupación" de una ola). Los tres son POST JSON y se llaman con `sesion.escribirJson`:
+  //  - resumen: es una LECTURA (unidades/posiciones/contenedores por piso), pero el WMS solo la sirve por POST JSON;
+  //    está acá porque getJson es solo GET. No modifica nada.
+  "picking/agrupacion/resumen",
+  //  - asignar: arma el reparto de pickers por piso/pasillo y lo devuelve; NO persiste nada.
+  "picking/agrupacion/asignar",
+  //  - guardar: PERSISTE la agrupación (nombre + cantidad de pickers) en la ola. Nunca se reintenta.
+  "picking/agrupacion/guardar",
 ] as const;
 export type EndpointWmsEscritura = (typeof ENDPOINTS_WMS_ESCRITURA)[number];
 

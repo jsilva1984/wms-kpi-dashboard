@@ -25,6 +25,7 @@ import {
   TrendingUp,
   Truck,
   Users,
+  UsersRound,
   Waves,
   type LucideIcon,
 } from "lucide-react";
@@ -139,6 +140,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         href: "/planificar/pedidos",
         label: "Planificar pedidos",
         icon: ListChecks,
+        accent: "blue",
+        permiso: "noecom.planificar",
+      },
+      {
+        href: "/planificar/pickers",
+        label: "Asignar pickers",
+        icon: UsersRound,
         accent: "blue",
         permiso: "noecom.planificar",
       },
