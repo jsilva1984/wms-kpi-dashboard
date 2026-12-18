@@ -5,12 +5,18 @@ import {
   clasificar,
   clasificarDespacho,
   clientesDe,
+  correccionDe,
   elegirSucursal,
   errorDeResultado,
+  estadoDe,
+  estadosPallet,
   filtrarClientes,
+  formEditar,
   formRemitos,
   formReasignar,
+  localDe,
   necesitaReasignar,
+  unidadesDe,
   palletDelContenedor,
   parsearContenedores,
   preDelContenedor,
@@ -64,6 +70,104 @@ describe("reasignación", () => {
   });
   it("formulario de remitos con un palletId por parámetro", () => {
     expect(formRemitos([1, 2]).toString()).toBe("cantidad=1&pallets=1&pallets=2&impresora_id=");
+  });
+});
+
+describe("corregir contenedores", () => {
+  const estados = estadosPallet([
+    { estadoId: 2, valor: "PA_PENDIENTE", agrupador: "PA", descripcion: "Pendiente", orden: 1, colorhex: null },
+    { estadoId: 30, valor: "PA_CARGA_INICIAL_A", agrupador: "PA" },
+    { estadoId: 31, valor: "PA_CARGA_INICIAL_C", agrupador: "PA" },
+    { estadoId: 52, valor: "PA_FINISHING_A", agrupador: "PA" },
+    { estadoId: 53, valor: "PA_FINISHING_C", agrupador: "PA" },
+    { estadoId: 60, valor: "PA_HUERFANO_A", agrupador: "PA" },
+    { estadoId: null, valor: "PA_ROTO" },
+    { estadoId: 99, valor: "  " },
+  ]);
+  const gu = (cambios: Record<string, unknown> = {}) =>
+    palletDelContenedor(
+      {
+        content: [
+          {
+            palletId: 1469667, numero: "GU1469667", estadoId: 30, estadoValor: "PA_CARGA_INICIAL_A", clienteId: null, sucursalId: null,
+            clienteNombre: null, clienteCodigo: null, tipo: "GU", tienda: "GRUPO", curva: "R", grupo: "SURTIDO", ruta: null, sellerId: 1,
+            unidades: 40, ...cambios,
+          },
+        ],
+      },
+      "GU1469667",
+    )!;
+
+  it("estadosPallet: array plano, descarta filas sin id o sin valor", () => {
+    expect(estados.map((e) => e.valor)).toEqual(["PA_PENDIENTE", "PA_CARGA_INICIAL_A", "PA_CARGA_INICIAL_C", "PA_FINISHING_A", "PA_FINISHING_C", "PA_HUERFANO_A"]);
+    expect(estadosPallet({ content: [{ estadoId: 31, valor: "PA_CARGA_INICIAL_C" }] })).toEqual([{ estadoId: 31, valor: "PA_CARGA_INICIAL_C" }]);
+  });
+
+  it("correccionDe: sin pallet → todo null", () => {
+    expect(correccionDe(null, estados)).toEqual({ estadoWms: null, correccion: null, estadoIdNuevo: null });
+  });
+
+  it("correccionDe: _A sin local → cierra y asigna local", () => {
+    expect(correccionDe(gu(), estados)).toEqual({
+      estadoWms: "PA_CARGA_INICIAL_A",
+      correccion: { estadoNuevo: "PA_CARGA_INICIAL_C", asignarLocal: true },
+      estadoIdNuevo: 31,
+    });
+  });
+
+  it("correccionDe: _A con local → solo cierra", () => {
+    expect(correccionDe(gu({ estadoId: 52, estadoValor: "PA_FINISHING_A", clienteId: 23, sucursalId: 24 }), estados)).toEqual({
+      estadoWms: "PA_FINISHING_A",
+      correccion: { estadoNuevo: "PA_FINISHING_C", asignarLocal: false },
+      estadoIdNuevo: 53,
+    });
+  });
+
+  it("correccionDe: _C sin local → solo asigna local; _C con local → no corregible", () => {
+    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C" }), estados)).toEqual({
+      estadoWms: "PA_CARGA_INICIAL_C",
+      correccion: { estadoNuevo: null, asignarLocal: true },
+      estadoIdNuevo: null,
+    });
+    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C", clienteId: 23 }), estados)).toEqual({
+      estadoWms: "PA_CARGA_INICIAL_C",
+      correccion: null,
+      estadoIdNuevo: null,
+    });
+  });
+
+  it("correccionDe: otro estado o _A sin su _C → no corregible", () => {
+    expect(correccionDe(gu({ estadoId: 2, estadoValor: "PA_PENDIENTE" }), estados).correccion).toBeNull();
+    expect(correccionDe(gu({ estadoId: 2, estadoValor: "PA_PENDIENTE" }), estados).estadoWms).toBe("PA_PENDIENTE");
+    expect(correccionDe(gu({ estadoId: 60, estadoValor: "PA_HUERFANO_A" }), estados).correccion).toBeNull();
+    expect(correccionDe(gu({ estadoValor: null }), estados)).toEqual({ estadoWms: null, correccion: null, estadoIdNuevo: null });
+  });
+
+  it("formEditar: estado, cliente y lugar de entrega indicados; el resto tal cual", () => {
+    expect(Object.fromEntries(formEditar(gu(), { estadoId: 31, clienteId: 4, sucursalId: 5 }))).toEqual({
+      palletId: "1469667", tipo: "GU", sellerId: "1", estadoId: "31", tienda: "GRUPO", clienteId: "4",
+      sucursal: "5", sucursalId: "5", ruta: "", curva: "R", grupo: "SURTIDO",
+    });
+    const p = gu({ clienteId: 23, sucursalId: 24 });
+    expect(Object.fromEntries(formEditar(p, { estadoId: 31, clienteId: p.clienteId, sucursalId: p.sucursalId }))).toMatchObject({
+      estadoId: "31", clienteId: "23", sucursal: "24", sucursalId: "24",
+    });
+    expect(Object.fromEntries(formEditar(gu(), { estadoId: 31, clienteId: null, sucursalId: undefined }))).toMatchObject({
+      clienteId: "", sucursal: "", sucursalId: "",
+    });
+    expect(() => formEditar(gu({ palletId: null }), { estadoId: 31, clienteId: 4, sucursalId: 5 })).toThrow();
+  });
+
+  it("localDe, estadoDe y unidadesDe", () => {
+    expect(localDe(gu())).toBeNull();
+    expect(localDe(null)).toBeNull();
+    expect(localDe(gu({ clienteCodigo: "1116", clienteNombre: "SAN JUSTO - CHEEK S.A." }))).toBe("1116 - SAN JUSTO - CHEEK S.A.");
+    expect(localDe(gu({ clienteCodigo: "1116", clienteNombre: "1116 - SAN JUSTO - CHEEK S.A." }))).toBe("1116 - SAN JUSTO - CHEEK S.A.");
+    expect(localDe(gu({ clienteCodigo: "1116" }))).toBe("1116");
+    expect(estadoDe(gu())).toBe("PA_CARGA_INICIAL_A");
+    expect(estadoDe(null)).toBeNull();
+    expect(unidadesDe(gu())).toBe(40);
+    expect(unidadesDe(gu({ unidades: "40" }))).toBeNull();
   });
 });
 
@@ -121,6 +225,8 @@ describe("despacho", () => {
     unidades: 1,
     remito: null,
     otroPlan: null,
+    estadoWms: null,
+    correccion: null,
   });
 
   it("armarPlanesDespacho: uno con todo, partido de a 100", () => {

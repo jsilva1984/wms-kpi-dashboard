@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ContenedorValidado, Validacion } from "@/schemas/predespacho/predespacho";
+import type { ContenedorValidado, Correccion, Validacion } from "@/schemas/predespacho/predespacho";
 
 /** Lógica pura del Predespacho (Remanentes y Pendiente de Despacho; sin I/O; ver logica.test.ts). */
 
@@ -101,6 +101,10 @@ export const PalletFilaSchema = z.looseObject({
   ruta: z.unknown().optional(),
   curva: z.unknown().optional(),
   grupo: z.unknown().optional(),
+  estadoValor: z.unknown().optional(),
+  clienteNombre: z.unknown().optional(),
+  clienteCodigo: z.unknown().optional(),
+  unidades: z.unknown().optional(),
 });
 export type PalletFila = z.infer<typeof PalletFilaSchema>;
 
@@ -119,11 +123,15 @@ export const necesitaReasignar = (p: PalletFila, clienteId: number, sucursalId: 
   entero(p.clienteId) !== clienteId || entero(p.sucursalId) !== sucursalId;
 
 /**
- * Formulario de `pallet/actualizar`: los campos actuales del contenedor tal cual (vacío si null) + cliente y lugar
- * de entrega nuevos. Va `sucursalId` además de `sucursal` (el que manda la pantalla): el WMS ignora `sucursal` y,
- * sin `sucursalId`, el contenedor queda con el lugar de entrega del cliente anterior.
+ * Formulario de `pallet/actualizar` (Contenedores › Editar): los campos actuales del contenedor tal cual (vacío si
+ * null) + estado, cliente y lugar de entrega indicados (vacío si null/undefined). Va `sucursalId` además de
+ * `sucursal` (el que manda la pantalla): el WMS ignora `sucursal` y, sin `sucursalId`, el contenedor queda con el
+ * lugar de entrega del cliente anterior.
  */
-export function formReasignar(p: PalletFila, clienteId: number, sucursalId: number): URLSearchParams {
+export function formEditar(
+  p: PalletFila,
+  campos: { estadoId: unknown; clienteId: unknown; sucursalId: unknown },
+): URLSearchParams {
   const v = (x: unknown) => (x === null || x === undefined ? "" : String(x));
   const palletId = entero(p.palletId);
   if (palletId === null) throw new Error("El contenedor no tiene palletId.");
@@ -131,16 +139,81 @@ export function formReasignar(p: PalletFila, clienteId: number, sucursalId: numb
     ["palletId", String(palletId)],
     ["tipo", v(p.tipo)],
     ["sellerId", v(p.sellerId)],
-    ["estadoId", v(p.estadoId)],
+    ["estadoId", v(campos.estadoId)],
     ["tienda", v(p.tienda)],
-    ["clienteId", String(clienteId)],
-    ["sucursal", String(sucursalId)],
-    ["sucursalId", String(sucursalId)],
+    ["clienteId", v(campos.clienteId)],
+    ["sucursal", v(campos.sucursalId)],
+    ["sucursalId", v(campos.sucursalId)],
     ["ruta", v(p.ruta)],
     ["curva", v(p.curva)],
     ["grupo", v(p.grupo)],
   ]);
 }
+
+/** Formulario de `pallet/actualizar` para reasignar: mismo estado, cliente y lugar de entrega nuevos. */
+export const formReasignar = (p: PalletFila, clienteId: number, sucursalId: number): URLSearchParams =>
+  formEditar(p, { estadoId: p.estadoId, clienteId, sucursalId });
+
+/* ---------------- Corregir contenedores que no figuran en Pre despacho ---------------- */
+
+const EstadoFilaSchema = z.looseObject({ estadoId: z.unknown().optional(), valor: z.unknown().optional() });
+
+/** Estados de contenedor de `estado/find_by?agrupador=PA` (array plano o `{content}`). */
+export function estadosPallet(datos: unknown): { estadoId: number; valor: string }[] {
+  const salida: { estadoId: number; valor: string }[] = [];
+  for (const e of listaDe(EstadoFilaSchema, datos)) {
+    const estadoId = entero(e.estadoId);
+    const valor = txt(e.valor);
+    if (estadoId !== null && valor !== null) salida.push({ estadoId, valor });
+  }
+  return salida;
+}
+
+/**
+ * Qué corregir de un contenedor que no figura en Pre despacho (el Pre despacho solo lista cerrados "_C" y con cliente):
+ *   - sin pallet → todo null (no existe en el WMS).
+ *   - estado "_A" con su "_C" en la lista → estadoNuevo = el "_C" (y estadoIdNuevo su id).
+ *   - estado "_C" → estadoNuevo null. Cualquier otro estado (o "_A" sin "_C") → no corregible.
+ *   - asignarLocal = no tiene clienteId. Si no cambia el estado ni el local → no corregible (no sabemos por qué no figura).
+ */
+export function correccionDe(
+  pallet: PalletFila | null,
+  estados: readonly { estadoId: number; valor: string }[],
+): { estadoWms: string | null; correccion: Correccion | null; estadoIdNuevo: number | null } {
+  if (!pallet) return { estadoWms: null, correccion: null, estadoIdNuevo: null };
+  const estadoWms = txt(pallet.estadoValor);
+  const nada = { estadoWms, correccion: null, estadoIdNuevo: null };
+  let nuevo: { estadoId: number; valor: string } | null = null;
+  if (estadoWms?.endsWith("_A")) {
+    const cerrado = `${estadoWms.slice(0, -2)}_C`;
+    nuevo = estados.find((e) => e.valor === cerrado) ?? null;
+    if (!nuevo) return nada;
+  } else if (!estadoWms?.endsWith("_C")) {
+    return nada;
+  }
+  const asignarLocal = entero(pallet.clienteId) === null;
+  if (!nuevo && !asignarLocal) return nada;
+  return { estadoWms, correccion: { estadoNuevo: nuevo?.valor ?? null, asignarLocal }, estadoIdNuevo: nuevo?.estadoId ?? null };
+}
+
+/**
+ * Local del contenedor legible ("1116 - SAN JUSTO - CHEEK S.A.") a partir de clienteCodigo / clienteNombre del pallet
+ * (clienteNombre a veces ya viene con el código adelante). null si no tiene cliente.
+ */
+export function localDe(p: PalletFila | null): string | null {
+  if (!p) return null;
+  const codigo = txt(p.clienteCodigo);
+  const nombre = txt(p.clienteNombre);
+  if (nombre === null) return codigo;
+  if (codigo === null || codigoDe(nombre) === codigo) return nombre;
+  return `${codigo} - ${nombre}`;
+}
+
+/** Estado del contenedor según Contenedores ("PA_CARGA_INICIAL_A"), o null. */
+export const estadoDe = (p: PalletFila | null): string | null => (p ? txt(p.estadoValor) : null);
+
+/** Unidades del contenedor según Contenedores (null si no es número). */
+export const unidadesDe = (p: PalletFila | null): number | null => (typeof p?.unidades === "number" ? p.unidades : null);
 
 /** Formulario de `despacho/imprimir_pre_remito_pdf` (botón "Descargar PDF"): 1 impresión, sin impresora. */
 export function formRemitos(palletIds: readonly number[]): URLSearchParams {
