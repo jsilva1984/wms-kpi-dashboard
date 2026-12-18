@@ -25,6 +25,7 @@ import {
   TrendingUp,
   Truck,
   Users,
+  Waves,
   type LucideIcon,
 } from "lucide-react";
 import { puede } from "@/lib/auth/permisos";
@@ -140,6 +141,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ListChecks,
         accent: "blue",
         permiso: "noecom.planificar",
+      },
+      {
+        href: "/planificar/olas-ecom",
+        label: "Olas Ecom",
+        icon: Waves,
+        accent: "violet",
+        permiso: "ecom.planificar",
       },
     ],
   },

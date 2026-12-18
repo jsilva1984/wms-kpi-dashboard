@@ -16,6 +16,10 @@ export const puedeArmarGrt = (s: Sesion) => puede(s, "noecom.planificar");
 export const puedeEjecutarGrt = (s: Sesion) => puede(s, "noecom.planificar_ejecutar");
 export const puedeVerGrt = (s: Sesion) => puedeArmarGrt(s) || puedeEjecutarGrt(s);
 
+/** Olas Ecom: `ecom.planificar` ve la propuesta y las corridas; `ecom.planificar_ejecutar` crea, ejecuta y cancela. */
+export const puedeEjecutarOlasEcom = (s: Sesion) => puede(s, "ecom.planificar_ejecutar");
+export const puedeVerOlasEcom = (s: Sesion) => puede(s, "ecom.planificar") || puedeEjecutarOlasEcom(s);
+
 export function responder(error: CuerpoErrorGrt["error"], mensaje: string, status: number): Response {
   return NextResponse.json<CuerpoErrorGrt>({ error, mensaje }, { status, headers: SIN_CACHE });
 }
@@ -38,6 +42,13 @@ export const sinPermiso = (accion: "ver" | "armar" | "ejecutar") =>
       : accion === "armar"
         ? "No tenés permiso para armar planes."
         : "No tenés permiso para ver Planificar pedidos.",
+    403,
+  );
+
+export const sinPermisoOlasEcom = (accion: "ver" | "ejecutar") =>
+  responder(
+    "SIN_PERMISO",
+    accion === "ejecutar" ? "No tenés permiso para planificar olas Ecom en el WMS." : "No tenés permiso para ver Olas Ecom.",
     403,
   );
 
