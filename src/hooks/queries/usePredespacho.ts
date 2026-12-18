@@ -13,6 +13,7 @@ import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import {
   ClientesWmsResponseSchema,
+  CorregirResponseSchema,
   CrearPlanResponseSchema,
   EjecutarResponseSchema,
   PAUSA_ENTRE_PLANES_MS,
@@ -21,6 +22,8 @@ import {
   PredespachoResponseSchema,
   ValidarResponseSchema,
   type ClienteWms,
+  type CorregirBody,
+  type CorregirResponse,
   type CrearPlanEntrada,
   type CrearPlanResponse,
   type EjecutarBody,
@@ -218,6 +221,28 @@ export function useCrearPlan(origen: OrigenPredespacho) {
       ),
     retry: false,
     onSuccess: (data) => qc.setQueryData(predespachoKeys.vista(origen), aVista(data)),
+  });
+}
+
+/**
+ * Corrige contenedores que no figuran en Pre despacho (solo remanentes; ESCRIBE en el WMS): los pasa a cerrado
+ * ("_A" → "_C") y les asigna el local si no tienen. Responde el resultado por contenedor y la revalidación de
+ * `todos` contra el destino. Sin reintentos. Al terminar invalida la vista de remanentes.
+ */
+export function useCorregir() {
+  const qc = useQueryClient();
+  return useMutation<CorregirResponse, PredespachoApiError, CorregirBody>({
+    mutationFn: (body) =>
+      pedir(
+        PREDESPACHO_API.corregir,
+        { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body satisfies CorregirBody) },
+        CorregirResponseSchema,
+        "corregir contenedores en el WMS"
+      ),
+    retry: false,
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: predespachoKeys.vista("remanentes") });
+    },
   });
 }
 

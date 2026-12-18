@@ -27,6 +27,8 @@ export const ENDPOINTS_WMS = [
   "cliente/find_all",
   "sucursal/find_by",
   "pallet/find_by_paginated",
+  // Predespacho › Corregir contenedores: estados de contenedor (agrupador=PA) para pasar de "_A" a "_C".
+  "estado/find_by",
   // Planeamiento (No Ecom GR&T y Olas Ecom): sectores y pickers de la ventana "Planificar picking consolidado".
   "almacen/sectores_disponibles",
   "almacen/sectores_prioridad_picking",

@@ -9,16 +9,22 @@ import {
   clasificar,
   clasificarDespacho,
   clientesDe,
+  correccionDe,
   elegirSucursal,
   errorDeResultado,
   esPdf,
+  estadoDe,
+  estadosPallet,
   filtrarClientes,
+  formEditar,
   formRemitos,
   formReasignar,
+  localDe,
   necesitaReasignar,
   palletDelContenedor,
   preDelContenedor,
   prePorContenedor,
+  unidadesDe,
   type PreFila,
 } from "@/lib/predespacho/logica";
 import { hoyArgentina } from "@/lib/reglas/ecom";
@@ -31,6 +37,8 @@ import {
   VALIDACION_INCLUIBLE,
   type ClienteWms,
   type ContenedorValidado,
+  type CorregirBody,
+  type CorregirResponse,
   type CrearPlanBody,
   type CrearPlanResponse,
   type EstadoPlan,
@@ -38,6 +46,7 @@ import {
   type Plan,
   type PredespachoResponse,
   type ResultadoContenedor,
+  type ResultadoCorreccion,
 } from "@/schemas/predespacho/predespacho";
 
 /** Error con código propio para las rutas (409 EN_CURSO, 400 DATOS_INVALIDOS, 404 NO_ENCONTRADO). */
@@ -95,6 +104,18 @@ async function clientesWms(sesion?: SesionWms): Promise<ClienteWms[]> {
 export async function buscarClientes(q: string): Promise<ClienteWms[]> {
   if (q.trim().length < 2) return [];
   return filtrarClientes(await clientesWms(), q);
+}
+
+/* ---------------- Estados de contenedor del WMS (cache por instancia, 10 min) ---------------- */
+
+type EstadoPallet = { estadoId: number; valor: string };
+let cacheEstados: { hasta: number; lista: EstadoPallet[] } | null = null;
+
+async function estadosWms(sesion: SesionWms): Promise<EstadoPallet[]> {
+  if (cacheEstados && cacheEstados.hasta > Date.now()) return cacheEstados.lista;
+  const lista = estadosPallet(await sesion.getJson("estado/find_by", new URLSearchParams({ agrupador: "PA" })));
+  cacheEstados = { hasta: Date.now() + 10 * 60_000, lista };
+  return lista;
 }
 
 async function clientePorId(clienteId: number, sesion?: SesionWms): Promise<ClienteWms> {
@@ -211,6 +232,9 @@ export async function validar(
     destino.origen === "despacho" ? leerPrePendiente(sesion) : Promise.resolve(null),
   ]);
   const salida: ContenedorValidado[] = new Array<ContenedorValidado>(contenedores.length);
+  // Estados de contenedor: una sola lectura por validación, y solo si algún contenedor no figura (remanentes).
+  let estados: Promise<EstadoPallet[]> | null = null;
+  const leerEstados = () => (estados ??= estadosWms(sesion));
   let i = 0;
   const trabajador = async () => {
     while (i < contenedores.length) {
@@ -218,13 +242,32 @@ export async function validar(
       const c = contenedores[k];
       const pre: PreFila[] = pendiente?.get(c) ?? (await leerPre(sesion, c));
       const otroPlan = otros.get(c) ?? null;
+      const validacion = cliente ? clasificar(pre, cliente.codigo, otroPlan !== null) : clasificarDespacho(pre, otroPlan !== null);
+      let unidades = pre[0]?.unidades ?? null;
+      let estadoWms: string | null = null;
+      let correccion: ContenedorValidado["correccion"] = null;
+      if (cliente && validacion === "NO_ENCONTRADO") {
+        // Remanentes: por qué no figura (estado / sin local) y si se puede corregir. Si falla la lectura, queda sin corrección.
+        try {
+          const pallet = await leerPallet(sesion, c);
+          const corr = correccionDe(pallet, pallet ? await leerEstados() : []);
+          estadoWms = corr.estadoWms;
+          correccion = corr.correccion;
+          unidades ??= unidadesDe(pallet);
+        } catch (err) {
+          if (err instanceof WmsError && err.codigo === "WMS_LOGIN") throw err;
+          console.warn(`[predespacho] validar: no se pudo leer el contenedor ${c} para corregirlo:`, mensajeWms(err));
+        }
+      }
       salida[k] = {
         contenedor: c,
-        validacion: cliente ? clasificar(pre, cliente.codigo, otroPlan !== null) : clasificarDespacho(pre, otroPlan !== null),
+        validacion,
         clienteActual: pre[0]?.cliente ?? null,
-        unidades: pre[0]?.unidades ?? null,
+        unidades,
         remito: pre.find((p) => p.remito)?.remito ?? null,
         otroPlan,
+        estadoWms,
+        correccion,
       };
     }
   };
@@ -412,6 +455,103 @@ export async function ejecutarPlan(supabase: SupabaseClient, planId: string, pla
   const estado: EstadoPlan = oks === 0 ? "ERROR" : oks === lista.length ? "EJECUTADO" : "PARCIAL";
   await llamarRpc(supabase, "predespacho_terminar", { p_id: planId, p_estado: estado, p_resultados: lista, p_mensaje: mensaje, p_pdf: pdf });
   return leerPlan(supabase, planId);
+}
+
+/* ---------------- Corregir contenedores (ESCRIBE en el WMS; solo remanentes) ---------------- */
+
+/**
+ * Corrige de a uno (sin reintentos) los contenedores que no figuran en Pre despacho, con datos releídos del WMS:
+ * pasa el estado "_A" al "_C" y, si no tiene cliente, le asigna el local elegido (Contenedores › Editar).
+ * Después revalida `body.todos` contra `body.destinoId` (como /validar).
+ */
+export async function corregirContenedores(supabase: SupabaseClient, body: CorregirBody): Promise<CorregirResponse> {
+  const sesion = await abrirSesionWms();
+  // Local a asignar a los que no tienen cliente: cliente + lugar de entrega.
+  const cliente = await clientePorId(body.clienteId, sesion);
+  const suc = elegirSucursal(
+    await sesion.getJson("sucursal/find_by", new URLSearchParams({ deleted: "false", "cliente.clienteId": String(cliente.clienteId) })),
+    cliente.codigo,
+  );
+  if ("error" in suc) throw new ErrorPredespacho("DATOS_INVALIDOS", suc.error);
+  const local = { clienteId: cliente.clienteId, codigo: cliente.codigo, sucursalId: suc.sucursalId };
+
+  const resultados: ResultadoCorreccion[] = [];
+  for (const contenedor of [...new Set(body.contenedores)]) {
+    const r: ResultadoCorreccion = { contenedor, ok: false, estadoAntes: null, estadoDespues: null, localAntes: null, localDespues: null, mensaje: null };
+    resultados.push(r);
+    try {
+      const pre = await leerPre(sesion, contenedor);
+      if (pre.length > 0) {
+        r.ok = true;
+        r.localAntes = r.localDespues = pre[0]?.cliente ?? null;
+        r.mensaje = "Ya figura en Pre despacho.";
+        continue;
+      }
+      const pallet = await leerPallet(sesion, contenedor);
+      const { estadoWms, correccion, estadoIdNuevo } = correccionDe(pallet, pallet ? await estadosWms(sesion) : []);
+      r.estadoAntes = r.estadoDespues = estadoWms;
+      r.localAntes = r.localDespues = localDe(pallet);
+      if (!pallet) {
+        r.mensaje = "No existe en el WMS.";
+        continue;
+      }
+      if (!correccion) {
+        r.mensaje =
+          estadoWms !== null && estadoWms.endsWith("_C")
+            ? "Ya está cerrado y con local; no figura en Pre despacho por otro motivo."
+            : `Estado ${estadoWms ?? "desconocido"}: no se puede cerrar desde el tablero.`;
+        continue;
+      }
+      const palletId = typeof pallet.palletId === "number" && Number.isInteger(pallet.palletId) ? pallet.palletId : null;
+      if (palletId === null) {
+        r.mensaje = "No se encontró el contenedor en el WMS.";
+        continue;
+      }
+
+      const errValidar = errorDeResultado(await sesion.escribirJson("pallet/validar_edicion", { palletId }));
+      if (errValidar) {
+        r.mensaje = `El WMS no permite editarlo: ${errValidar}`;
+        continue;
+      }
+      const estadoEsperado = correccion.estadoNuevo ?? estadoWms;
+      const campos = {
+        estadoId: estadoIdNuevo ?? pallet.estadoId,
+        clienteId: correccion.asignarLocal ? local.clienteId : pallet.clienteId,
+        sucursalId: correccion.asignarLocal ? local.sucursalId : pallet.sucursalId,
+      };
+      console.info(
+        `[predespacho] corregir ${contenedor}: estado ${estadoWms ?? "?"} → ${estadoEsperado ?? "?"}` +
+          (correccion.asignarLocal ? `, local → cliente ${local.codigo}` : ""),
+      );
+      const errAct = errorDeResultado(await sesion.escribirForm("pallet/actualizar", formEditar(pallet, campos)));
+      if (errAct) {
+        r.mensaje = `No se pudo corregir: ${errAct}`;
+        continue;
+      }
+
+      const despues = await leerPallet(sesion, contenedor);
+      const estadoDespues = estadoDe(despues);
+      r.estadoDespues = estadoDespues;
+      r.localDespues = localDe(despues);
+      const clienteEsperado = correccion.asignarLocal ? local.clienteId : pallet.clienteId;
+      const faltaEstado = !despues || estadoDespues !== estadoEsperado;
+      const faltaLocal =
+        !despues || despues.clienteId !== clienteEsperado || (correccion.asignarLocal && despues.sucursalId !== local.sucursalId);
+      if (faltaEstado || faltaLocal) {
+        const que = [faltaEstado ? `el estado ${estadoEsperado ?? ""}`.trim() : null, faltaLocal ? "el local nuevo" : null].filter(Boolean).join(" ni ");
+        r.mensaje = `Se guardó pero el WMS no muestra ${que}.`;
+        continue;
+      }
+      r.ok = true;
+    } catch (err) {
+      r.ok = false;
+      r.mensaje = mensajeWms(err);
+      if (err instanceof WmsError && err.codigo === "WMS_LOGIN") throw err;
+    }
+  }
+
+  const contenedores = await validar(supabase, [...new Set(body.todos)], { origen: "remanentes", clienteId: body.destinoId });
+  return { resultados, contenedores };
 }
 
 /** PDF guardado de un plan (o null). */

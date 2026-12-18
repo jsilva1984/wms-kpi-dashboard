@@ -1,5 +1,11 @@
 import { fmtEntero, fmtFechaHora } from "@/lib/format";
-import type { ContenedorValidado, EstadoPlan, OrigenPredespacho, Plan } from "@/schemas/predespacho/predespacho";
+import {
+  esCorregible,
+  type ContenedorValidado,
+  type EstadoPlan,
+  type OrigenPredespacho,
+  type Plan,
+} from "@/schemas/predespacho/predespacho";
 
 export const NUM = "font-mono tabular-nums tracking-tight";
 
@@ -66,13 +72,26 @@ export function pillValidacion(c: ContenedorValidado, codigoDestino: string): { 
       return { texto: `Se reasigna a ${codigoDestino}`, clase: TONO.violet };
     case "CON_REMITO":
       return { texto: c.remito ? `Ya tiene remito ${c.remito}` : "Ya tiene remito", clase: TONO.amber };
-    case "NO_ENCONTRADO":
-      return { texto: "No está en Pre despacho", clase: TONO.rose };
+    case "NO_ENCONTRADO": {
+      const k = esCorregible(c) ? c.correccion : null;
+      if (k === null) return { texto: "No está en Pre despacho", clase: TONO.rose };
+      if (k.estadoNuevo !== null && k.asignarLocal) return { texto: "Estado y local", clase: TONO.amber };
+      return { texto: k.asignarLocal ? "Sin local" : "Estado no válido", clase: TONO.amber };
+    }
     case "EN_OTRO_PLAN":
       return { texto: c.otroPlan ? `En plan ${c.otroPlan}` : "En otro plan", clase: TONO.amber };
     case "SIN_CLIENTE":
       return { texto: "Sin local", clase: TONO.rose };
   }
+}
+
+/**
+ * Motivo concreto debajo de la pill (NO_ENCONTRADO con estado leído en Contenedores del WMS):
+ * corregible → "Estado en el WMS: PA_CARGA_INICIAL_A"; no corregible → "Estado PA_DESPACHADO". null si no aplica.
+ */
+export function motivoValidacion(c: ContenedorValidado): { prefijo: string; estado: string } | null {
+  if (c.validacion !== "NO_ENCONTRADO" || c.estadoWms === null) return null;
+  return { prefijo: esCorregible(c) ? "Estado en el WMS:" : "Estado", estado: c.estadoWms };
 }
 
 /* ---------------- Locales (despacho) ---------------- */

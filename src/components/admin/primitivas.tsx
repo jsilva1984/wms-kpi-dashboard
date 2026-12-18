@@ -102,6 +102,7 @@ export function Dialogo({
   descripcion,
   acento = "blue",
   ancho = "md",
+  bloqueado = false,
   children,
 }: {
   abierto: boolean;
@@ -111,6 +112,8 @@ export function Dialogo({
   acento?: "blue" | "rose" | "amber" | "violet";
   /** Ancho máximo de la caja ("md" por defecto; "3xl" para vistas previas de tablas). */
   ancho?: "md" | "3xl";
+  /** Mientras corre una escritura: no se cierra con Escape, backdrop ni la X. */
+  bloqueado?: boolean;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -136,10 +139,20 @@ export function Dialogo({
       ref={ref}
       aria-labelledby={tituloId}
       aria-describedby={descripcion ? descId : undefined}
-      onClose={onCerrar}
+      onCancel={(e) => {
+        if (bloqueado) e.preventDefault();
+      }}
+      onClose={() => {
+        // Si el navegador lo cerró igual (Escape repetido) mientras está bloqueado, se vuelve a abrir.
+        if (bloqueado && abierto) {
+          ref.current?.showModal();
+          return;
+        }
+        onCerrar();
+      }}
       onClick={(e) => {
         // Click en el backdrop (fuera de la caja) cierra.
-        if (e.target === e.currentTarget) onCerrar();
+        if (e.target === e.currentTarget && !bloqueado) onCerrar();
       }}
       className={cn(
         "m-auto w-[calc(100%-2rem)] rounded-2xl border border-border/70 border-t-2 bg-card p-0 text-card-foreground shadow-xl backdrop:bg-background/80",
@@ -163,8 +176,9 @@ export function Dialogo({
             <button
               type="button"
               onClick={onCerrar}
+              disabled={bloqueado}
               aria-label="Cerrar"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 ease-out hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-rose-400"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 ease-out hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 dark:hover:text-rose-400"
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
