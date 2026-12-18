@@ -306,7 +306,6 @@ export function ArmarPlan({
   const idNombre = useId();
   const idCalPerf = useId();
   const idSector = useId();
-  const idUna = useId();
   const idModo = useId();
   const idMin = useId();
   const idMax = useId();
@@ -327,7 +326,6 @@ export function ArmarPlan({
   const [maxTexto, setMaxTexto] = useState(String(MAX_UNIDADES_POR_OLA));
   const [nombre, setNombre] = useState<string | null>(null);
   const [nombreCalPerf, setNombreCalPerf] = useState<string | null>(null);
-  const [unaSolaOla, setUnaSolaOla] = useState(false);
   const [sectorId, setSectorId] = useState<number | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
@@ -352,7 +350,7 @@ export function ArmarPlan({
       : nombresSugeridosDePlan(gruposCliente, marca.seller, filtro);
   const valorNombre = nombre ?? sugerido.nombre;
   const valorCalPerf = nombreCalPerf ?? sugerido.nombreCalPerf;
-  const tieneCalPerf = !esAwada && !unaSolaOla && lineas.some((l) => l.subola === SUBOLA_CAL_PERF);
+  const tieneCalPerf = !esAwada && lineas.some((l) => l.subola === SUBOLA_CAL_PERF);
 
   // AWADA: reparto en olas de a N unidades (el servidor lo vuelve a armar al cerrar).
   const unidadesAw = unidadesAwadaDeInput(unidadesAwTexto);
@@ -366,10 +364,10 @@ export function ArmarPlan({
     return r.ok ? { ok: true as const, resumen: resumenAwada(r.trozos) } : r;
   }, [esAwada, unidadesAw, unificar, lineas]);
 
-  const olasUnico = useMemo(() => olasDelPlan([...lineas], unaSolaOla), [lineas, unaSolaOla]);
+  const olasUnico = useMemo(() => olasDelPlan([...lineas], false), [lineas]);
   const tandas = useMemo<{ tanda: Tanda<LineaGrt>; olas: ResultadoOlas }[]>(
-    () => dividirEnTandas([...lineas], { min: minResto, max: maxResto }).map((tanda) => ({ tanda, olas: olasDelPlan(tanda.lineas, unaSolaOla) })),
-    [lineas, minResto, maxResto, unaSolaOla]
+    () => dividirEnTandas([...lineas], { min: minResto, max: maxResto }).map((tanda) => ({ tanda, olas: olasDelPlan(tanda.lineas, false) })),
+    [lineas, minResto, maxResto]
   );
   const cantidadTandas = tandas.length;
   const totalRestoTandas = tandas.reduce((s, t) => s + t.tanda.unidadesResto, 0);
@@ -432,7 +430,6 @@ export function ArmarPlan({
   const limpiarCampos = () => {
     setNombre(null);
     setNombreCalPerf(null);
-    setUnaSolaOla(false);
     setErrorLocal(null);
   };
 
@@ -440,7 +437,8 @@ export function ArmarPlan({
     if (!puedeCerrar || marca === null) return;
     if (esAwada && unidadesAw === null) return;
     const comun = {
-      unaSolaOla: esAwada ? false : unaSolaOla,
+      // CAL/PERF y resto nunca van en la misma ola: "Una sola ola" se sacó (la asignación de pickers depende de eso).
+      unaSolaOla: false,
       tipo,
       esPes: tipo === "B2B" && filtro ? filtro.esPes : null,
       retira: tipo === "B2B" && filtro ? filtro.retira : null,
@@ -747,20 +745,6 @@ export function ArmarPlan({
             </div>
           ) : (
           <>
-          <label htmlFor={idUna} className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
-            <input
-              id={idUna}
-              type="checkbox"
-              checked={unaSolaOla}
-              onChange={(e) => setUnaSolaOla(e.target.checked)}
-              disabled={ocupado}
-              className="h-4 w-4 cursor-pointer rounded accent-violet-600"
-            />
-            <span>
-              Una sola ola (CAL/PERF y resto juntos, partida cada <span className={NUM}>{entero(MAX_UNIDADES_POR_OLA)}</span> u.)
-            </span>
-          </label>
-
           {enTandas ? (
             <>
               <fieldset className="flex flex-col gap-1">

@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+
+import { OlaPickersSchema, type PisoResumen } from "@/schemas/planificacion/pickers";
+
+import {
+  FilaPickingWmsSchema,
+  RespuestaAsignarWmsSchema,
+  RespuestaGuardarWmsSchema,
+  ResumenWmsSchema,
+  calcularOla,
+  esOlaAsignable,
+  fechaIsoDe,
+  nombreAgrupacionDe,
+  olaBaseDe,
+  pickersPorPiso,
+  pickersWmsPorPiso,
+  reglaDe,
+  textoMensajes,
+  type OlaBase,
+} from "./pickersReglas";
+
+const piso = (n: number, unidades: number): PisoResumen => ({ piso: n, unidades, posiciones: unidades, contenedores: unidades });
+
+const base = (nombre: string, o: Partial<OlaBase> = {}): OlaBase => ({
+  pickingId: 128266,
+  nombre,
+  tipoOrden: "B2B",
+  fecha: "2026-12-18T13:00:00.000Z",
+  pedidos: 3,
+  unidades: 0,
+  ...o,
+});
+
+describe("nombreAgrupacionDe y reglaDe", () => {
+  it("saca el prefijo numérico", () => {
+    expect(nombreAgrupacionDe("128266-RETIRA CQ")).toBe("RETIRA CQ");
+    expect(nombreAgrupacionDe("128265-RETIRA C/P CQ")).toBe("RETIRA C/P CQ");
+    expect(nombreAgrupacionDe("SIN PREFIJO")).toBe("SIN PREFIJO");
+  });
+
+  it("C/P como palabra → cal_perf", () => {
+    expect(reglaDe("128265-RETIRA C/P CQ")).toBe("cal_perf");
+    expect(reglaDe("C/P LUN")).toBe("cal_perf");
+    expect(reglaDe("128000-MIE c/p")).toBe("cal_perf");
+  });
+
+  it("sin C/P → resto", () => {
+    expect(reglaDe("128266-RETIRA CQ")).toBe("resto");
+    expect(reglaDe("CQ PRODUCTO")).toBe("resto");
+    expect(reglaDe("ABC/PQ")).toBe("resto");
+  });
+});
+
+describe("pickersPorPiso", () => {
+  it("CAL/PERF: piso 1 → 1, piso 3 → cada 250, otro → cada 200, 0 u. → 0", () => {
+    expect(pickersPorPiso("cal_perf", [piso(1, 45), piso(2, 201), piso(3, 755), piso(4, 0)])).toEqual([
+      { piso: 1, pickers: 1 },
+      { piso: 2, pickers: 2 },
+      { piso: 3, pickers: 4 },
+      { piso: 4, pickers: 0 },
+    ]);
+  });
+
+  it("Resto: cada 200 por piso", () => {
+    expect(pickersPorPiso("resto", [piso(1, 200), piso(2, 201), piso(3, 0)])).toEqual([
+      { piso: 1, pickers: 1 },
+      { piso: 2, pickers: 2 },
+      { piso: 3, pickers: 0 },
+    ]);
+  });
+});
+
+describe("calcularOla", () => {
+  it("800 u. CAL/PERF (piso 1: 45, piso 3: 755) → 5 pickers", () => {
+    const ola = calcularOla(base("128265-RETIRA C/P CQ"), [piso(3, 755), piso(1, 45)]);
+    expect(ola.regla).toBe("cal_perf");
+    expect(ola.nombreAgrupacion).toBe("RETIRA C/P CQ");
+    expect(ola.unidades).toBe(800);
+    expect(ola.pisos.map((p) => p.piso)).toEqual([1, 3]);
+    expect(ola.pickersPorPiso).toEqual([
+      { piso: 1, pickers: 1 },
+      { piso: 3, pickers: 4 },
+    ]);
+    expect(ola.pickersSinTope).toBe(5);
+    expect(ola.pickers).toBe(5);
+    expect(OlaPickersSchema.safeParse(ola).success).toBe(true);
+  });
+
+  it("Resto 78/108/30/41 → 4 pickers", () => {
+    const ola = calcularOla(base("128266-RETIRA CQ"), [piso(1, 78), piso(2, 108), piso(3, 30), piso(4, 41)]);
+    expect(ola.regla).toBe("resto");
+    expect(ola.nombreAgrupacion).toBe("RETIRA CQ");
+    expect(ola.unidades).toBe(257);
+    expect(ola.pickersSinTope).toBe(4);
+    expect(ola.pickers).toBe(4);
+  });
+
+  it("Resto 900/1200/500/400 → 16 sin tope, 12 con tope", () => {
+    const ola = calcularOla(base("128267-LUN CHK"), [piso(1, 900), piso(2, 1200), piso(3, 500), piso(4, 400)]);
+    expect(ola.pickersSinTope).toBe(16);
+    expect(ola.pickers).toBe(12);
+    expect(OlaPickersSchema.safeParse(ola).success).toBe(true);
+  });
+
+  it("sin pisos: usa las unidades de find_by y deja 1 picker", () => {
+    const ola = calcularOla(base("128268-X", { unidades: 30 }), []);
+    expect(ola.unidades).toBe(30);
+    expect(ola.pickersSinTope).toBe(0);
+    expect(ola.pickers).toBe(1);
+  });
+
+  it("nombre solo con prefijo: no queda vacío", () => {
+    expect(calcularOla(base("128269-"), [piso(1, 10)]).nombreAgrupacion).toBe("128269-");
+  });
+});
+
+describe("pickersWmsPorPiso", () => {
+  it("cuenta pickers distintos por piso", () => {
+    const m = pickersWmsPorPiso([
+      { piso: 1, pasillo: 2, unidades: 6, pickerNumero: 1 },
+      { piso: 1, pasillo: 3, unidades: 6, pickerNumero: 1 },
+      { piso: 3, pasillo: 1, unidades: 100, pickerNumero: 2 },
+      { piso: 3, pasillo: 2, unidades: 100, pickerNumero: 3 },
+    ]);
+    expect(m.get(1)).toBe(1);
+    expect(m.get(3)).toBe(2);
+    expect(m.get(2)).toBeUndefined();
+  });
+});
+
+describe("esOlaAsignable", () => {
+  const fila = { estado: "PI_PENDIENTE", tipo: "OLA", tipo_orden: "B2B", agrupacion_nombre: null };
+  it("PI_PENDIENTE, OLA, REP/B2B, sin agrupación", () => {
+    expect(esOlaAsignable(fila)).toBe(true);
+    expect(esOlaAsignable({ ...fila, tipo_orden: "REP", agrupacion_nombre: "  " })).toBe(true);
+  });
+  it("descarta el resto", () => {
+    expect(esOlaAsignable({ ...fila, estado: "PI_EN_CURSO" })).toBe(false);
+    expect(esOlaAsignable({ ...fila, tipo: "PEDIDO" })).toBe(false);
+    expect(esOlaAsignable({ ...fila, tipo_orden: "ECOM" })).toBe(false);
+    expect(esOlaAsignable({ ...fila, agrupacion_nombre: "1606 - RETIRA CQ" })).toBe(false);
+  });
+});
+
+describe("schemas crudos del WMS", () => {
+  it("fila de find_by tolerante", () => {
+    const f = FilaPickingWmsSchema.parse({
+      pickingId: "128266",
+      nombre: "128266-RETIRA CQ",
+      estado: "PI_PENDIENTE",
+      tipo: "OLA",
+      tipo_orden: "B2B",
+      fecha: "2026-12-18 10:15:00",
+      pedidos: 3,
+      unidades_requeridas: null,
+      otro: "x",
+    });
+    expect(f.pickingId).toBe(128266);
+    expect(f.unidades_requeridas).toBe(0);
+    expect(f.agrupacion_nombre).toBeNull();
+    expect(esOlaAsignable(f)).toBe(true);
+    expect(olaBaseDe(f, "2026-12-18T00:00:00.000Z").fecha).toBe("2026-12-18T13:15:00.000Z");
+  });
+
+  it("resumen, asignar y guardar", () => {
+    expect(ResumenWmsSchema.parse([{ piso: 1, unidades: 6, posiciones: 4, contenedores: 4 }])).toHaveLength(1);
+    const a = RespuestaAsignarWmsSchema.parse({ resultado: "EXITO", mensajes: [], asignaciones: [{ piso: 1, pasillo: 2, unidades: 6, pickerNumero: 1 }] });
+    expect(a.asignaciones).toEqual([{ piso: 1, pasillo: 2, unidades: 6, pickerNumero: 1 }]);
+    expect(RespuestaAsignarWmsSchema.parse({ resultado: "ERROR", mensajes: null }).asignaciones).toEqual([]);
+    expect(RespuestaGuardarWmsSchema.parse({ resultado: "EXITO" }).mensajes).toEqual([]);
+  });
+
+  it("textoMensajes limpia HTML y @", () => {
+    expect(textoMensajes(["<b>No se pudo</b>", "@Sin stock", ""])).toBe("No se pudo · Sin stock");
+  });
+});
+
+describe("fechaIsoDe", () => {
+  it("entiende los formatos del WMS", () => {
+    expect(fechaIsoDe("2026-12-18T10:15:00-03:00")).toBe("2026-12-18T13:15:00.000Z");
+    expect(fechaIsoDe("18/12/2026 10:15")).toBe("2026-12-18T13:15:00.000Z");
+    expect(fechaIsoDe("2026-12-18")).toBe("2026-12-18T03:00:00.000Z");
+    expect(fechaIsoDe(Date.UTC(2026, 11, 18, 13, 15))).toBe("2026-12-18T13:15:00.000Z");
+    expect(fechaIsoDe("cualquier cosa")).toBeNull();
+    expect(fechaIsoDe(null)).toBeNull();
+  });
+});
