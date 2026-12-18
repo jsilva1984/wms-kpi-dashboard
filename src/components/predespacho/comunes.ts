@@ -75,8 +75,15 @@ export function pillValidacion(c: ContenedorValidado, codigoDestino: string): { 
     case "NO_ENCONTRADO": {
       const k = esCorregible(c) ? c.correccion : null;
       if (k === null) return { texto: "No está en Pre despacho", clase: TONO.rose };
-      if (k.estadoNuevo !== null && k.asignarLocal) return { texto: "Estado y local", clase: TONO.amber };
-      return { texto: k.asignarLocal ? "Sin local" : "Estado no válido", clase: TONO.amber };
+      const partes = [k.estadoNuevo !== null && "estado", k.asignarLocal && "local", k.tipoNuevo !== null && "tipo"].filter(
+        (x): x is string => typeof x === "string",
+      );
+      if (partes.length === 1) {
+        const solo = { estado: "Estado no válido", local: "Sin local", tipo: "Tipo no válido" }[partes[0] as "estado" | "local" | "tipo"];
+        return { texto: solo, clase: TONO.amber };
+      }
+      const texto = `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+      return { texto: texto.charAt(0).toUpperCase() + texto.slice(1), clase: TONO.amber };
     }
     case "EN_OTRO_PLAN":
       return { texto: c.otroPlan ? `En plan ${c.otroPlan}` : "En otro plan", clase: TONO.amber };
@@ -91,7 +98,8 @@ export function pillValidacion(c: ContenedorValidado, codigoDestino: string): { 
  */
 export function motivoValidacion(c: ContenedorValidado): { prefijo: string; estado: string } | null {
   if (c.validacion !== "NO_ENCONTRADO" || c.estadoWms === null) return null;
-  return { prefijo: esCorregible(c) ? "Estado en el WMS:" : "Estado", estado: c.estadoWms };
+  const tipo = c.correccion?.tipoNuevo ? ` · tipo ${c.correccion.tipoActual ?? "?"} → ${c.correccion.tipoNuevo}` : "";
+  return { prefijo: esCorregible(c) ? "Estado en el WMS:" : "Estado", estado: `${c.estadoWms}${tipo}` };
 }
 
 /* ---------------- Locales (despacho) ---------------- */

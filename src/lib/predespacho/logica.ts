@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ContenedorValidado, Correccion, Validacion } from "@/schemas/predespacho/predespacho";
+import { TIPO_POR_ESTADO_CERRADO, type ContenedorValidado, type Correccion, type Validacion } from "@/schemas/predespacho/predespacho";
 
 /** Lógica pura del Predespacho (Remanentes y Pendiente de Despacho; sin I/O; ver logica.test.ts). */
 
@@ -130,14 +130,14 @@ export const necesitaReasignar = (p: PalletFila, clienteId: number, sucursalId: 
  */
 export function formEditar(
   p: PalletFila,
-  campos: { estadoId: unknown; clienteId: unknown; sucursalId: unknown },
+  campos: { estadoId: unknown; clienteId: unknown; sucursalId: unknown; tipo?: string | null },
 ): URLSearchParams {
   const v = (x: unknown) => (x === null || x === undefined ? "" : String(x));
   const palletId = entero(p.palletId);
   if (palletId === null) throw new Error("El contenedor no tiene palletId.");
   return new URLSearchParams([
     ["palletId", String(palletId)],
-    ["tipo", v(p.tipo)],
+    ["tipo", v(campos.tipo ?? p.tipo)],
     ["sellerId", v(p.sellerId)],
     ["estadoId", v(campos.estadoId)],
     ["tienda", v(p.tienda)],
@@ -174,7 +174,10 @@ export function estadosPallet(datos: unknown): { estadoId: number; valor: string
  *   - sin pallet → todo null (no existe en el WMS).
  *   - estado "_A" con su "_C" en la lista → estadoNuevo = el "_C" (y estadoIdNuevo su id).
  *   - estado "_C" → estadoNuevo null. Cualquier otro estado (o "_A" sin "_C") → no corregible.
- *   - asignarLocal = no tiene clienteId. Si no cambia el estado ni el local → no corregible (no sabemos por qué no figura).
+ *   - asignarLocal = no tiene clienteId.
+ *   - tipoNuevo = el tipo que exige el Pre despacho para el estado cerrado final (CI / DP), si el actual es otro
+ *     (ej. "GU"); null si ya es ese o si el estado cerrado no tiene tipo conocido.
+ *   Si no cambia ni el estado, ni el local, ni el tipo → no corregible (no sabemos por qué no figura).
  */
 export function correccionDe(
   pallet: PalletFila | null,
@@ -192,8 +195,14 @@ export function correccionDe(
     return nada;
   }
   const asignarLocal = entero(pallet.clienteId) === null;
-  if (!nuevo && !asignarLocal) return nada;
-  return { estadoWms, correccion: { estadoNuevo: nuevo?.valor ?? null, asignarLocal }, estadoIdNuevo: nuevo?.estadoId ?? null };
+  const tipoEsperado = TIPO_POR_ESTADO_CERRADO[nuevo?.valor ?? estadoWms ?? ""] ?? null;
+  const tipoNuevo = tipoEsperado !== null && txt(pallet.tipo)?.toUpperCase() !== tipoEsperado ? tipoEsperado : null;
+  if (!nuevo && !asignarLocal && tipoNuevo === null) return nada;
+  return {
+    estadoWms,
+    correccion: { estadoNuevo: nuevo?.valor ?? null, asignarLocal, tipoNuevo, tipoActual: txt(pallet.tipo) },
+    estadoIdNuevo: nuevo?.estadoId ?? null,
+  };
 }
 
 /**
@@ -208,6 +217,9 @@ export function localDe(p: PalletFila | null): string | null {
   if (codigo === null || codigoDe(nombre) === codigo) return nombre;
   return `${codigo} - ${nombre}`;
 }
+
+/** Tipo del contenedor según Contenedores ("GU", "CI"), o null. */
+export const tipoDe = (p: PalletFila | null): string | null => (p ? txt(p.tipo) : null);
 
 /** Estado del contenedor según Contenedores ("PA_CARGA_INICIAL_A"), o null. */
 export const estadoDe = (p: PalletFila | null): string | null => (p ? txt(p.estadoValor) : null);

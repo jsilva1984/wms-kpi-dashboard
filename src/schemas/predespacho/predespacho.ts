@@ -60,7 +60,8 @@ export const VALIDACION_INCLUIBLE: Record<Validacion, boolean> = {
 
 /**
  * Corrección posible de un contenedor que NO figura en Pre despacho (solo remanentes, validacion NO_ENCONTRADO).
- * El Pre despacho del WMS solo muestra contenedores CERRADOS (estado que termina en "_C") y con cliente (local).
+ * El Pre despacho del WMS solo muestra contenedores CERRADOS (estado "_C"), con cliente (local) y con el tipo de ese
+ * estado (CI para PA_CARGA_INICIAL_C, DP para PA_FINISHING_C).
  *   estadoNuevo   el estado cerrado al que pasa: el mismo valor con "_C" en vez de "_A"
  *                 (PA_CARGA_INICIAL_A → PA_CARGA_INICIAL_C, PA_FINISHING_A → PA_FINISHING_C); null si ya está en "_C".
  *   asignarLocal  true si no tiene cliente en el WMS → se le asigna el local elegido (por defecto el destino del plan).
@@ -69,7 +70,20 @@ export const VALIDACION_INCLUIBLE: Record<Validacion, boolean> = {
 export const CorreccionSchema = z.object({
   estadoNuevo: z.string().nullable(),
   asignarLocal: z.boolean(),
+  /**
+   * El Pre despacho además exige el TIPO que corresponde al estado cerrado (verificado: los 5.483 pendientes son
+   * CI + PA_CARGA_INICIAL_C o DP + PA_FINISHING_C). Tipo al que pasa ("GU" → "CI"); null si ya es el correcto.
+   */
+  tipoNuevo: z.string().nullable().default(null),
+  /** Tipo actual en el WMS ("GU"), para mostrar el cambio. */
+  tipoActual: z.string().nullable().default(null),
 });
+
+/** Tipo de contenedor que exige el Pre despacho para cada estado cerrado. */
+export const TIPO_POR_ESTADO_CERRADO: Readonly<Record<string, string>> = {
+  PA_CARGA_INICIAL_C: "CI",
+  PA_FINISHING_C: "DP",
+};
 export type Correccion = z.infer<typeof CorreccionSchema>;
 
 export const ContenedorValidadoSchema = z.object({
@@ -93,7 +107,9 @@ export type ContenedorValidado = z.infer<typeof ContenedorValidadoSchema>;
 
 /** ¿Se puede corregir desde el tablero? */
 export const esCorregible = (c: Pick<ContenedorValidado, "validacion" | "correccion">) =>
-  c.validacion === "NO_ENCONTRADO" && c.correccion !== null && (c.correccion.estadoNuevo !== null || c.correccion.asignarLocal);
+  c.validacion === "NO_ENCONTRADO" &&
+  c.correccion !== null &&
+  (c.correccion.estadoNuevo !== null || c.correccion.asignarLocal || c.correccion.tipoNuevo !== null);
 
 const Contenedor = z.string().trim().toUpperCase().regex(/^[A-Z]{2}\d{3,12}$/, "Contenedor inválido (ej. CI1332764).");
 
@@ -209,7 +225,7 @@ export type EjecutarResponse = z.infer<typeof EjecutarResponseSchema>;
  * Por cada contenedor (de a uno, sin reintentos), con datos RELEÍDOS del WMS (no se confía en el cliente):
  *   - si ya figura en Pre despacho → no se toca (ok, "Ya figura en Pre despacho").
  *   - si no es corregible (estado que no termina en _A/_C, no existe, ya cerrado y con local) → error, no se toca.
- *   - pallet/validar_edicion {palletId} (EXITO) y pallet/actualizar con los campos actuales + estadoId del "_C"
+ *   - pallet/validar_edicion {palletId} (EXITO) y pallet/actualizar con los campos actuales + tipo CI/DP + estadoId del "_C"
  *     (si estaba en "_A") + clienteId/sucursalId del local elegido (solo si no tenía cliente; si tenía, se conservan).
  *   - relee el contenedor y verifica estado y cliente nuevos.
  * Al final revalida TODOS los `contenedores` contra `destinoId` (como /validar) y los devuelve.
@@ -236,6 +252,9 @@ export const ResultadoCorreccionSchema = z.object({
   /** "1116 - SAN JUSTO - CHEEK S.A." o null si no tenía. */
   localAntes: z.string().nullable(),
   localDespues: z.string().nullable(),
+  /** Tipo de contenedor antes → después ("GU" → "CI"). */
+  tipoAntes: z.string().nullable(),
+  tipoDespues: z.string().nullable(),
   /** Motivo si no se corrigió (o aviso, ej. "Ya figura en Pre despacho"). */
   mensaje: z.string().nullable(),
 });

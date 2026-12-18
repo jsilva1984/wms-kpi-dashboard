@@ -53,8 +53,8 @@ export function BannerCorregibles({
       <p className="min-w-0 flex-1 font-medium text-amber-900 dark:text-amber-200">
         <span className={cn(NUM, "font-semibold")}>{entero(cantidad)}</span>{" "}
         {uno
-          ? "contenedor no figura en Pre despacho porque no está cerrado o no tiene local."
-          : "contenedores no figuran en Pre despacho porque no están cerrados o no tienen local."}{" "}
+          ? "contenedor no figura en Pre despacho porque no está cerrado, no tiene local o tiene otro tipo."
+          : "contenedores no figuran en Pre despacho porque no están cerrados, no tienen local o tienen otro tipo."}{" "}
         {puedeCorregir
           ? uno
             ? "Se puede corregir desde acá."
@@ -107,7 +107,7 @@ export function CorregirContenedores({
       onCerrar={cerrar}
       bloqueado={corregir.isPending}
       titulo="Corregir contenedores"
-      descripcion="Se pasan a cerrado y se les asigna el local en el WMS. Después se vuelven a validar."
+      descripcion="Se pasan a cerrado, con el tipo que pide el Pre despacho (CI / DP) y con local en el WMS. Después se vuelven a validar."
       acento="amber"
       ancho="3xl"
     >
@@ -237,6 +237,9 @@ function Formulario({
                 Estado
               </th>
               <th scope="col" className={TH}>
+                Tipo
+              </th>
+              <th scope="col" className={TH}>
                 Local
               </th>
             </tr>
@@ -271,6 +274,9 @@ function Formulario({
                     ) : (
                       <Queda valor={c.estadoWms ?? "—"} />
                     )}
+                  </td>
+                  <td className={cn(NUM, TH, "text-xs")}>
+                    {c.correccion?.tipoNuevo ? <Cambio antes={c.correccion.tipoActual ?? "—"} despues={c.correccion.tipoNuevo} /> : <Queda />}
                   </td>
                   <td className={cn(NUM, TH, "text-xs")}>
                     {asignar ? <Cambio antes="—" despues={local?.codigo ?? "?"} /> : <Queda />}
@@ -371,6 +377,9 @@ function Resultados({
                 Estado
               </th>
               <th scope="col" className={TH}>
+                Tipo
+              </th>
+              <th scope="col" className={TH}>
                 Local
               </th>
             </tr>
@@ -394,6 +403,9 @@ function Resultados({
                 </td>
                 <td className={cn(NUM, TH, "text-xs")}>
                   <AntesDespues antes={r.estadoAntes} despues={r.estadoDespues} />
+                </td>
+                <td className={cn(NUM, TH, "text-xs")}>
+                  <AntesDespues antes={r.tipoAntes} despues={r.tipoDespues} />
                 </td>
                 <td className={cn(NUM, TH, "text-xs")}>
                   <AntesDespues
