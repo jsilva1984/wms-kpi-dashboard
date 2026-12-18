@@ -21,6 +21,7 @@ import {
   formReasignar,
   localDe,
   necesitaReasignar,
+  tipoDe,
   palletDelContenedor,
   preDelContenedor,
   prePorContenedor,
@@ -477,7 +478,7 @@ export async function corregirContenedores(supabase: SupabaseClient, body: Corre
 
   const resultados: ResultadoCorreccion[] = [];
   for (const contenedor of [...new Set(body.contenedores)]) {
-    const r: ResultadoCorreccion = { contenedor, ok: false, estadoAntes: null, estadoDespues: null, localAntes: null, localDespues: null, mensaje: null };
+    const r: ResultadoCorreccion = { contenedor, ok: false, estadoAntes: null, estadoDespues: null, localAntes: null, localDespues: null, tipoAntes: null, tipoDespues: null, mensaje: null };
     resultados.push(r);
     try {
       const pre = await leerPre(sesion, contenedor);
@@ -491,6 +492,7 @@ export async function corregirContenedores(supabase: SupabaseClient, body: Corre
       const { estadoWms, correccion, estadoIdNuevo } = correccionDe(pallet, pallet ? await estadosWms(sesion) : []);
       r.estadoAntes = r.estadoDespues = estadoWms;
       r.localAntes = r.localDespues = localDe(pallet);
+      r.tipoAntes = r.tipoDespues = tipoDe(pallet);
       if (!pallet) {
         r.mensaje = "No existe en el WMS.";
         continue;
@@ -498,7 +500,7 @@ export async function corregirContenedores(supabase: SupabaseClient, body: Corre
       if (!correccion) {
         r.mensaje =
           estadoWms !== null && estadoWms.endsWith("_C")
-            ? "Ya está cerrado y con local; no figura en Pre despacho por otro motivo."
+            ? "Ya está cerrado, con local y con el tipo correcto; no figura en Pre despacho por otro motivo."
             : `Estado ${estadoWms ?? "desconocido"}: no se puede cerrar desde el tablero.`;
         continue;
       }
@@ -518,10 +520,13 @@ export async function corregirContenedores(supabase: SupabaseClient, body: Corre
         estadoId: estadoIdNuevo ?? pallet.estadoId,
         clienteId: correccion.asignarLocal ? local.clienteId : pallet.clienteId,
         sucursalId: correccion.asignarLocal ? local.sucursalId : pallet.sucursalId,
+        tipo: correccion.tipoNuevo,
       };
+      const tipoEsperado = correccion.tipoNuevo ?? tipoDe(pallet);
       console.info(
         `[predespacho] corregir ${contenedor}: estado ${estadoWms ?? "?"} → ${estadoEsperado ?? "?"}` +
-          (correccion.asignarLocal ? `, local → cliente ${local.codigo}` : ""),
+          (correccion.asignarLocal ? `, local → cliente ${local.codigo}` : "") +
+          (correccion.tipoNuevo ? `, tipo ${tipoDe(pallet) ?? "?"} → ${correccion.tipoNuevo}` : ""),
       );
       const errAct = errorDeResultado(await sesion.escribirForm("pallet/actualizar", formEditar(pallet, campos)));
       if (errAct) {
@@ -533,12 +538,20 @@ export async function corregirContenedores(supabase: SupabaseClient, body: Corre
       const estadoDespues = estadoDe(despues);
       r.estadoDespues = estadoDespues;
       r.localDespues = localDe(despues);
+      r.tipoDespues = tipoDe(despues);
       const clienteEsperado = correccion.asignarLocal ? local.clienteId : pallet.clienteId;
       const faltaEstado = !despues || estadoDespues !== estadoEsperado;
       const faltaLocal =
         !despues || despues.clienteId !== clienteEsperado || (correccion.asignarLocal && despues.sucursalId !== local.sucursalId);
-      if (faltaEstado || faltaLocal) {
-        const que = [faltaEstado ? `el estado ${estadoEsperado ?? ""}`.trim() : null, faltaLocal ? "el local nuevo" : null].filter(Boolean).join(" ni ");
+      const faltaTipo = !despues || tipoDe(despues) !== tipoEsperado;
+      if (faltaEstado || faltaLocal || faltaTipo) {
+        const que = [
+          faltaEstado ? `el estado ${estadoEsperado ?? ""}`.trim() : null,
+          faltaLocal ? "el local nuevo" : null,
+          faltaTipo ? `el tipo ${tipoEsperado ?? ""}`.trim() : null,
+        ]
+          .filter(Boolean)
+          .join(" ni ");
         r.mensaje = `Se guardó pero el WMS no muestra ${que}.`;
         continue;
       }

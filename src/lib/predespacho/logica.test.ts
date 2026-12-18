@@ -110,7 +110,7 @@ describe("corregir contenedores", () => {
   it("correccionDe: _A sin local → cierra y asigna local", () => {
     expect(correccionDe(gu(), estados)).toEqual({
       estadoWms: "PA_CARGA_INICIAL_A",
-      correccion: { estadoNuevo: "PA_CARGA_INICIAL_C", asignarLocal: true },
+      correccion: { estadoNuevo: "PA_CARGA_INICIAL_C", asignarLocal: true, tipoNuevo: "CI", tipoActual: "GU" },
       estadoIdNuevo: 31,
     });
   });
@@ -118,22 +118,33 @@ describe("corregir contenedores", () => {
   it("correccionDe: _A con local → solo cierra", () => {
     expect(correccionDe(gu({ estadoId: 52, estadoValor: "PA_FINISHING_A", clienteId: 23, sucursalId: 24 }), estados)).toEqual({
       estadoWms: "PA_FINISHING_A",
-      correccion: { estadoNuevo: "PA_FINISHING_C", asignarLocal: false },
+      correccion: { estadoNuevo: "PA_FINISHING_C", asignarLocal: false, tipoNuevo: "DP", tipoActual: "GU" },
       estadoIdNuevo: 53,
     });
   });
 
-  it("correccionDe: _C sin local → solo asigna local; _C con local → no corregible", () => {
-    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C" }), estados)).toEqual({
+  it("correccionDe: _C tipo CI sin local → solo asigna local; _C tipo CI con local → no corregible", () => {
+    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C", tipo: "CI" }), estados)).toEqual({
       estadoWms: "PA_CARGA_INICIAL_C",
-      correccion: { estadoNuevo: null, asignarLocal: true },
+      correccion: { estadoNuevo: null, asignarLocal: true, tipoNuevo: null, tipoActual: "CI" },
       estadoIdNuevo: null,
     });
-    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C", clienteId: 23 }), estados)).toEqual({
+    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C", tipo: "CI", clienteId: 23 }), estados)).toEqual({
       estadoWms: "PA_CARGA_INICIAL_C",
       correccion: null,
       estadoIdNuevo: null,
     });
+  });
+
+  it("correccionDe: _C con local pero tipo GU → solo cambia el tipo (caso GU1399255)", () => {
+    expect(correccionDe(gu({ estadoId: 31, estadoValor: "PA_CARGA_INICIAL_C", clienteId: 103, sucursalId: 104 }), estados)).toEqual({
+      estadoWms: "PA_CARGA_INICIAL_C",
+      correccion: { estadoNuevo: null, asignarLocal: false, tipoNuevo: "CI", tipoActual: "GU" },
+      estadoIdNuevo: null,
+    });
+    expect(
+      correccionDe(gu({ estadoId: 53, estadoValor: "PA_FINISHING_C", tipo: "dp", clienteId: 103, sucursalId: 104 }), estados).correccion,
+    ).toBeNull();
   });
 
   it("correccionDe: otro estado o _A sin su _C → no corregible", () => {
@@ -155,6 +166,8 @@ describe("corregir contenedores", () => {
     expect(Object.fromEntries(formEditar(gu(), { estadoId: 31, clienteId: null, sucursalId: undefined }))).toMatchObject({
       clienteId: "", sucursal: "", sucursalId: "",
     });
+    expect(Object.fromEntries(formEditar(gu(), { estadoId: 31, clienteId: 4, sucursalId: 5, tipo: "CI" })).tipo).toBe("CI");
+    expect(Object.fromEntries(formEditar(gu(), { estadoId: 31, clienteId: 4, sucursalId: 5, tipo: null })).tipo).toBe("GU");
     expect(() => formEditar(gu({ palletId: null }), { estadoId: 31, clienteId: 4, sucursalId: 5 })).toThrow();
   });
 
