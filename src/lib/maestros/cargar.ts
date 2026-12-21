@@ -4,13 +4,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { leerPaginado, NombreEmbebidoSchema } from "@/lib/maestros/supabase";
+import { aplicarTemporal } from "@/lib/maestros/temporales";
+import { leerTemporalVigente } from "@/lib/maestros/temporalesServidor";
 import type { Maestros } from "@/lib/reglas/derivados";
+import { hoyArgentina } from "@/lib/reglas/ecom";
 import type { ClienteInfo } from "@/lib/reglas/noecom";
 
 /**
  * Carga los maestros compartidos de No Ecom (clientes, grupos de clientes, REMA manual y
  * asignaciones manuales) con el cliente Supabase recibido (RLS aplica). Lectura completa,
  * paginada de a 1.000. Cualquier error se propaga: nunca se devuelven maestros parciales.
+ *
+ * Si hay un grupo TEMPORAL vigente (activo y `hasta` null o >= hoy en Argentina), cada código del
+ * temporal queda con el grupo del temporal en lugar de su(s) grupo(s) base (`aplicarTemporal`).
+ * Las asignaciones manuales pedido → grupo siguen ganando (se resuelven en las reglas).
  */
 
 const ClienteRowSchema = z.object({
@@ -31,8 +38,11 @@ const AsignacionRowSchema = z.object({
   grupos_clientes: NombreEmbebidoSchema,
 });
 
-export async function cargarMaestros(supabase: SupabaseClient): Promise<Maestros> {
-  const [clientesRows, miembrosRows, remaRows, asignacionesRows] = await Promise.all([
+export async function cargarMaestros(
+  supabase: SupabaseClient,
+  hoy: string = hoyArgentina(),
+): Promise<Maestros> {
+  const [clientesRows, miembrosRows, remaRows, asignacionesRows, temporal] = await Promise.all([
     leerPaginado("clientes", ClienteRowSchema, (d, h) =>
       supabase.from("clientes").select("codigo, nombre, canal").order("codigo").range(d, h),
     ),
@@ -54,6 +64,8 @@ export async function cargarMaestros(supabase: SupabaseClient): Promise<Maestros
         .order("pedido")
         .range(d, h),
     ),
+    // Temporal VIGENTE (activo y no vencido en AR): sus códigos reemplazan el grupo base.
+    leerTemporalVigente(supabase, hoy),
   ]);
 
   const clientes = new Map<string, ClienteInfo>();
@@ -82,7 +94,7 @@ export async function cargarMaestros(supabase: SupabaseClient): Promise<Maestros
 
   return {
     clientes,
-    gruposPorCodigo,
+    gruposPorCodigo: temporal ? aplicarTemporal(gruposPorCodigo, temporal.miembros) : gruposPorCodigo,
     remaManual: new Set(remaRows.map((r) => r.pedido)),
     asignaciones,
   };

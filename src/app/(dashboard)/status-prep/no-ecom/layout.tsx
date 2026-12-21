@@ -1,4 +1,5 @@
 import { ActualizarWmsBarra } from "@/components/ingesta/ActualizarWmsBarra";
+import { BannerTemporal } from "@/components/maestros/BannerTemporal";
 import { MercaderiaProvider } from "@/components/noecom/MercaderiaContext";
 import { SelectorMercaderia } from "@/components/noecom/SelectorMercaderia";
 
@@ -12,6 +13,7 @@ export default function StatusNoEcomLayout({ children }: { children: React.React
             <ActualizarWmsBarra modulo="noecom" />
           </div>
         </div>
+        <BannerTemporal />
         {children}
       </div>
     </MercaderiaProvider>

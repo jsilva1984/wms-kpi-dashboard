@@ -24,7 +24,7 @@ const DATOS_NOECOM_PREFIJO = ["datos", "noecom"] as const;
 export async function maestrosFetch<S extends z.ZodType>(
   url: string,
   schema: S,
-  init?: { method?: "GET" | "POST" | "DELETE"; body?: unknown; signal?: AbortSignal }
+  init?: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal }
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
