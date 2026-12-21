@@ -21,6 +21,7 @@ import {
   ClipboardCheck,
   ShoppingCart,
   Store,
+  Tag,
   Tags,
   TrendingUp,
   Truck,
@@ -334,6 +335,19 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Tags,
         accent: "teal",
         permiso: "expedicion.etiquetas",
+      },
+    ],
+  },
+  {
+    id: "precios",
+    title: "Precios",
+    items: [
+      {
+        href: "/precios",
+        label: "Transferir a precios",
+        icon: Tag,
+        accent: "amber",
+        permiso: "precios.transferir",
       },
     ],
   },

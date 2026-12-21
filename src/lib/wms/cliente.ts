@@ -36,7 +36,13 @@ export const ENDPOINTS_WMS = [
   // Planeamiento › Asignar pickers: olas de picking (estado, tipo, agrupación) de la ventana "Picking".
   "picking/find_by",
 ] as const;
-export type EndpointWms = (typeof ENDPOINTS_WMS)[number];
+/** Precios: stock por SKU de un contenedor (`pallet/{palletId}/stock`, GET). Solo ids numéricos. */
+export type EndpointStockPallet = `pallet/${number}/stock`;
+export const endpointStockPallet = (palletId: number): EndpointStockPallet => {
+  if (!Number.isSafeInteger(palletId) || palletId <= 0) throw new WmsError("WMS_ERROR", "Id de contenedor inválido.");
+  return `pallet/${palletId}/stock`;
+};
+export type EndpointWms = (typeof ENDPOINTS_WMS)[number] | EndpointStockPallet;
 
 /**
  * Exportaciones CSV que el WMS solo sirve por POST de formulario (son lecturas: el botón
@@ -73,6 +79,8 @@ export const ENDPOINTS_WMS_ESCRITURA = [
   "picking/agrupacion/asignar",
   //  - guardar: PERSISTE la agrupación (nombre + cantidad de pickers) en la ola. Nunca se reintenta.
   "picking/agrupacion/guardar",
+  // Precios: opción 6 "Transfer.SKU/EAN" de la handheld (form pallet, sku, cantidades, palletDestino). Mueve stock.
+  "wms/transferir_sku",
 ] as const;
 export type EndpointWmsEscritura = (typeof ENDPOINTS_WMS_ESCRITURA)[number];
 

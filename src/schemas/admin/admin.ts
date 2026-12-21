@@ -207,6 +207,7 @@ export const PLANTILLAS_ROL = [
       "exportaciones.rotulos",
       "exportaciones.clientes",
       "expedicion.etiquetas",
+      "precios.transferir",
     ],
   },
   {
@@ -250,6 +251,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Expedición",
     descripcion: "Imprimir etiquetas interlocal correlativas en la Zebra.",
     permisos: ["expedicion.etiquetas"],
+  },
+  {
+    id: "precios",
+    nombre: "Precios",
+    descripcion: "Validar SKU en PT de ingreso y transferirlos a una PA del sector de precios.",
+    permisos: ["precios.transferir"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

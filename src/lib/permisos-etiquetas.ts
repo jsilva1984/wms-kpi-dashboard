@@ -11,6 +11,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   remanentes: "Status Remanentes",
   exportaciones: "Exportaciones",
   expedicion: "Expedición",
+  precios: "Precios",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -64,6 +65,7 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "exportaciones.rotulos": "Crear rótulos",
   "exportaciones.clientes": "Clientes: editar",
   "expedicion.etiquetas": "Etiquetas",
+  "precios.transferir": "Validar y transferir a PA",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -117,4 +119,5 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "exportaciones.rotulos": "Exportaciones · Crear rótulos",
   "exportaciones.clientes": "Exportaciones · Clientes: editar",
   "expedicion.etiquetas": "Expedición · Etiquetas",
+  "precios.transferir": "Precios · Validar y transferir a PA",
 };
