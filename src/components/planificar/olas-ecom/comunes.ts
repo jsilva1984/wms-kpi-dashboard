@@ -82,7 +82,7 @@ export function textoMotivo(motivo: string): string {
 const SEG_POR_OLA = 15;
 const SEG_POR_OLA_SU = 10;
 
-/** Minutos estimados de una corrida: olas × 15 s (SU × 10 s) + pausas de 5 s entre olas. */
+/** Minutos estimados de una corrida: olas × 15 s (SU × 10 s) + la pausa entre olas (por defecto 0 s). */
 export function minutosEstimados(olas: number, tipo: TipoOlaEcom, pausaSeg = PAUSA_SEG_POR_DEFECTO): number {
   if (olas <= 0) return 0;
   const seg = olas * (tipo === "su" ? SEG_POR_OLA_SU : SEG_POR_OLA) + (olas - 1) * pausaSeg;

@@ -50,7 +50,8 @@ export const UNIDADES_AWADA = { defecto: 25, min: 1, max: 100 } as const;
 export const MAX_LARGO_NOMBRE_OLA = 60;
 /** Límite técnico (no de negocio): olas por corrida. */
 export const MAX_OLAS_POR_CORRIDA = 500;
-export const PAUSA_SEG_POR_DEFECTO = 5;
+/** Pausa por defecto entre olas (el usuario la pidió en 0 s el 21/12/2026). */
+export const PAUSA_SEG_POR_DEFECTO = 0;
 export const FALLAS_SEGUIDAS_PARA_CORTAR = 3;
 export const CONFIRMACION_CORRIDA = "GUARDAR";
 

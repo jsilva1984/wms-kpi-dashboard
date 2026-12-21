@@ -124,7 +124,15 @@ function FormCorrida({
         <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
         <p>
           Esto escribe en el WMS con tu usuario y no se puede deshacer desde el tablero. Se manda una ola por vez, en este
-          orden, con <span className={NUM}>{PAUSA_SEG_POR_DEFECTO}</span> s de pausa. Si fallan{" "}
+          orden,{" "}
+          {PAUSA_SEG_POR_DEFECTO > 0 ? (
+            <>
+              con <span className={NUM}>{PAUSA_SEG_POR_DEFECTO}</span> s de pausa
+            </>
+          ) : (
+            "sin pausa entre olas"
+          )}
+          . Si fallan{" "}
           <span className={NUM}>{FALLAS_SEGUIDAS_PARA_CORTAR}</span> olas seguidas, la corrida se detiene sola.
         </p>
       </div>

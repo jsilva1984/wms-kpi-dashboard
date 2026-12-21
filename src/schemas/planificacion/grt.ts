@@ -22,7 +22,8 @@ export const ETIQUETA_TIPO_GRT: Record<TipoGrt, string> = { REP: "Reposición", 
 export const MAX_LARGO_NOMBRE_OLA = 60;
 export const MAX_LINEAS_POR_PLAN = 1000;
 export const MAX_PLANES_POR_CORRIDA = 30;
-export const PAUSA_SEG_POR_DEFECTO = 1;
+/** Pausa por defecto entre envíos al WMS (el usuario la pidió en 0 s el 21/12/2026; se puede cambiar en el diálogo). */
+export const PAUSA_SEG_POR_DEFECTO = 0;
 export const CONFIRMACION_CORRIDA = "GUARDAR";
 export const SUBOLA_CAL_PERF = "CAL/PERF";
 /** Ola del resto de la mercadería (todo lo que no es CAL/PERF). */
