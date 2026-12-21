@@ -11,10 +11,12 @@ import {
   maestrosKeys,
   type AgregarRemaInput,
   type AsignarGrupoInput,
+  type FijarGruposClientesInput,
   type ImportarClientesInput,
   type ImportarGruposInput,
   type MaestrosEscrituraResponse,
 } from "@/schemas/maestros/maestros";
+import { temporalesKeys } from "@/schemas/maestros/temporales";
 
 const STALE_TIME = 60_000;
 
@@ -24,7 +26,7 @@ const DATOS_NOECOM_PREFIJO = ["datos", "noecom"] as const;
 export async function maestrosFetch<S extends z.ZodType>(
   url: string,
   schema: S,
-  init?: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal }
+  init?: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal }
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
@@ -102,6 +104,22 @@ export function useImportarGrupos() {
       body: input,
     })
   );
+}
+
+/** PUT grupos: fija los grupos de cada cliente (quitar / mover). Invalida también temporales. */
+export function useFijarGruposClientes() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: FijarGruposClientesInput) =>
+      maestrosFetch(MAESTROS_API.grupos, MaestrosEscrituraResponseSchema, {
+        method: "PUT",
+        body: input,
+      }),
+    onSuccess: () => {
+      invalidarTrasEscritura(qc);
+      void qc.invalidateQueries({ queryKey: temporalesKeys.lista });
+    },
+  });
 }
 
 export function useAgregarRema() {

@@ -3,6 +3,7 @@
 import { FeriadosEditor } from "@/components/avance/FeriadosEditor";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowRightLeft,
   Boxes,
   ClipboardPaste,
   GitMerge,
@@ -14,6 +15,7 @@ import {
   Store,
   Trash2,
   Upload,
+  UserPen,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -29,6 +31,10 @@ import {
   type EstadoTri,
 } from "@/components/admin/primitivas";
 import { AsignarLoteDialog } from "@/components/admin/maestros/AsignarLoteDialog";
+import {
+  EditarClienteGruposDialog,
+  MiembrosGrupoDialog,
+} from "@/components/admin/maestros/EditarClienteGrupos";
 import { GruposTemporales } from "@/components/admin/maestros/GruposTemporales";
 import { ImportarTablaDialog } from "@/components/admin/maestros/ImportarTablaDialog";
 import { MaestrosSkeleton } from "@/components/admin/maestros/MaestrosSkeleton";
@@ -42,6 +48,7 @@ import {
 import {
   useAgregarRema,
   useAsignarGrupo,
+  useFijarGruposClientes,
   useImportarClientes,
   useImportarGrupos,
   useMaestrosResumen,
@@ -56,7 +63,9 @@ import {
   AgregarRemaInputSchema,
   AsignarGrupoInputSchema,
   ClienteImportSchema,
+  MAX_CLIENTES_FIJAR,
   MiembroGrupoImportSchema,
+  agruparPorCliente,
   type MaestrosEscrituraResponse,
   type MaestrosResumenResponse,
 } from "@/schemas/maestros/maestros";
@@ -508,6 +517,23 @@ function SeccionGrupos({
   const [abierto, setAbierto] = useState(false);
   const [aperturas, setAperturas] = useState(0);
 
+  // Mover clientes (archivo): cada cliente del archivo queda solo en los grupos del archivo.
+  const fijar = useFijarGruposClientes();
+  const [moverAbierto, setMoverAbierto] = useState(false);
+  const [aperturasMover, setAperturasMover] = useState(0);
+
+  // Editar un cliente (vacío o desde la lista de miembros).
+  const [editar, setEditar] = useState<{ abierto: boolean; codigo?: string }>({ abierto: false });
+  const [aperturasEditar, setAperturasEditar] = useState(0);
+
+  // Miembros del grupo clickeado.
+  const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null);
+
+  function abrirEditar(codigo?: string) {
+    setAperturasEditar((n) => n + 1);
+    setEditar({ abierto: true, codigo });
+  }
+
   const ordenados = useMemo(
     () =>
       [...grupos].sort(
@@ -528,18 +554,36 @@ function SeccionGrupos({
         </>
       }
       accion={
-        <button
-          type="button"
-          onClick={() => {
-            importar.reset();
-            setAperturas((n) => n + 1);
-            setAbierto(true);
-          }}
-          className={BOTON_PRIMARIO}
-        >
-          <Upload className="h-4 w-4" strokeWidth={1.75} />
-          Importar grupos
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => abrirEditar()} className={BOTON_SECUNDARIO}>
+            <UserPen className="h-4 w-4 text-violet-600 dark:text-violet-400" strokeWidth={1.75} />
+            Editar cliente
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              fijar.reset();
+              setAperturasMover((n) => n + 1);
+              setMoverAbierto(true);
+            }}
+            className={BOTON_SECUNDARIO}
+          >
+            <ArrowRightLeft className="h-4 w-4 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
+            Mover clientes
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              importar.reset();
+              setAperturas((n) => n + 1);
+              setAbierto(true);
+            }}
+            className={BOTON_PRIMARIO}
+          >
+            <Upload className="h-4 w-4" strokeWidth={1.75} />
+            Importar grupos
+          </button>
+        </div>
       }
     >
       {ordenados.length === 0 ? (
@@ -556,8 +600,24 @@ function SeccionGrupos({
             </thead>
             <tbody>
               {ordenados.map((g) => (
-                <tr key={g.id} className={TBODY_TR}>
-                  <td className="px-4 py-2.5 font-medium text-foreground">{g.nombre}</td>
+                <tr
+                  key={g.id}
+                  onClick={() => setGrupoAbierto(g.nombre)}
+                  className={cn(TBODY_TR, "cursor-pointer hover:bg-violet-500/5")}
+                >
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setGrupoAbierto(g.nombre);
+                      }}
+                      aria-label={`Ver clientes de ${g.nombre}`}
+                      className="rounded-sm text-left transition-colors duration-150 ease-out hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-violet-300"
+                    >
+                      {g.nombre}
+                    </button>
+                  </td>
                   <td className="px-4 py-2.5">
                     {g.diaDespacho !== null ? (
                       <span
@@ -592,7 +652,7 @@ function SeccionGrupos({
         advertencia={
           <strong>
             Agrega solo las membresías nuevas (y los grupos nuevos). Lo que ya existe no se modifica
-            ni se borra.
+            ni se borra. Para sacar o mover clientes usá «Editar cliente» o «Mover clientes».
           </strong>
         }
         alias={ALIAS_GRUPOS}
@@ -614,6 +674,59 @@ function SeccionGrupos({
             }
           )
         }
+      />
+
+      <ImportarTablaDialog
+        key={`mover-${aperturasMover}`}
+        abierto={moverAbierto}
+        onCerrar={() => setMoverAbierto(false)}
+        titulo="Mover clientes de grupo"
+        descripcion="Una fila por cliente y grupo destino. Cada cliente del archivo queda SOLO en los grupos del archivo (se lo saca de los demás)."
+        acento="violet"
+        advertencia={
+          <strong>
+            Los clientes del archivo pierden los grupos que no figuren en el archivo. Los clientes que
+            no están en el archivo no se tocan.
+          </strong>
+        }
+        alias={ALIAS_GRUPOS}
+        requeridas={REQUERIDAS_GRUPOS}
+        columnasVista={VISTA_GRUPOS}
+        maxFilas={MAX_CLIENTES_FIJAR}
+        schema={MiembroGrupoImportSchema}
+        ejemplo={"Grupo\tCódigo Cliente\nLunes Propios\t00123"}
+        pendiente={fijar.isPending}
+        errorServidor={fijar.error?.message ?? null}
+        onImportar={(filas) =>
+          fijar.mutate(
+            { clientes: agruparPorCliente(filas) },
+            {
+              onSuccess: (r) => {
+                setMoverAbierto(false);
+                notificar({ tono: "emerald", contenido: <ResultadoEscritura r={r} /> });
+              },
+            }
+          )
+        }
+      />
+
+      <EditarClienteGruposDialog
+        key={`editar-cliente-${aperturasEditar}`}
+        abierto={editar.abierto}
+        onCerrar={() => setEditar((e) => ({ ...e, abierto: false }))}
+        codigoInicial={editar.codigo}
+        onGuardado={(r) => {
+          setEditar((e) => ({ ...e, abierto: false }));
+          notificar({ tono: "emerald", contenido: <ResultadoEscritura r={r} /> });
+        }}
+      />
+
+      <MiembrosGrupoDialog
+        key={`miembros-${grupoAbierto ?? ""}`}
+        grupo={grupoAbierto}
+        onCerrar={() => setGrupoAbierto(null)}
+        onEditar={(codigo) => abrirEditar(codigo)}
+        onGuardado={(r) => notificar({ tono: "emerald", contenido: <ResultadoEscritura r={r} /> })}
       />
     </Tarjeta>
   );
