@@ -19,10 +19,23 @@ import { z } from "zod";
  *    tiene unidades; piso 3 → 1 cada 250 u.; otro piso (no debería pasar) → 1 cada 200 u.
  *  - Resto: cada piso con unidades → 1 picker cada 200 u.
  *  - Tope de 12 pickers por ola en TODAS. Ninguna ola mezcla calzado con ropa (se saca "Una sola ola").
+ *
+ * Ajuste del usuario (21/12/2026):
+ *  - Solo se asignan las olas PLANIFICADAS EN EL TABLERO (Planificar pedidos GR&T y Olas Ecom) y que NO sean AWADA.
+ *    El WMS no guarda quién planificó: una ola es del tablero si su nombre (sin "NNNNNN-") es el de un plan / ola
+ *    del tablero (o el mismo con su letra A, B…) y se creó dentro de la ventana de ese envío
+ *    (RPC planificar_pickers_olas_tablero; ventana: VENTANA_ANTES_MIN antes del fin del envío … VENTANA_DESPUES_MIN después).
+ *  - Ecom: solo modalidad SU y MU (las SM no). Regla "ecom": cada piso con unidades → 1 picker cada 120 u.
  */
 
 export const UNIDADES_POR_PICKER = 200;
 export const UNIDADES_POR_PICKER_CAL_PERF_PISO_3 = 250;
+export const UNIDADES_POR_PICKER_ECOM = 120;
+/** Modalidades Ecom (mod_ecom del WMS) a las que se les asignan pickers. */
+export const MODALIDADES_ECOM_PICKERS = ["SU", "MU"] as const;
+/** Ventana para reconocer una ola del tablero: minutos antes del fin del envío del plan / ola y después. */
+export const VENTANA_ANTES_MIN = 15;
+export const VENTANA_DESPUES_MIN = 3;
 export const MAX_PICKERS_POR_OLA = 12;
 export const MAX_OLAS_POR_ASIGNACION = 30;
 /** Días hacia atrás en los que se buscan olas PI_PENDIENTE sin agrupación. */
@@ -31,9 +44,18 @@ export const ESTADO_OLA_PENDIENTE = "PI_PENDIENTE";
 export const TIPOS_ORDEN_NO_ECOM = ["REP", "B2B"] as const;
 export const MAX_DIAS_HISTORIAL = 92;
 
-export const ReglaPickersSchema = z.enum(["cal_perf", "resto"]);
+export const ReglaPickersSchema = z.enum(["cal_perf", "resto", "ecom"]);
 export type ReglaPickers = z.infer<typeof ReglaPickersSchema>;
-export const ETIQUETA_REGLA: Record<ReglaPickers, string> = { cal_perf: "CAL/PERF", resto: "Resto" };
+export const ETIQUETA_REGLA: Record<ReglaPickers, string> = { cal_perf: "CAL/PERF", resto: "Resto", ecom: "Ecom" };
+
+/** Fila de la RPC planificar_pickers_olas_tablero: lo que el tablero mandó al WMS (sin AWADA; Ecom solo SU/MU). */
+export const EnvioTableroSchema = z.object({
+  origen: z.enum(["grt", "ecom"]),
+  nombres: z.array(z.string()),
+  desde: z.string(),
+  hasta: z.string(),
+});
+export type EnvioTablero = z.infer<typeof EnvioTableroSchema>;
 
 const entero = z.number().int().min(0);
 const iso = z.iso.datetime({ offset: true });

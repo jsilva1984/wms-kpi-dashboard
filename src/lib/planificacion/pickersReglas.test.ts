@@ -8,6 +8,7 @@ import {
   RespuestaGuardarWmsSchema,
   ResumenWmsSchema,
   calcularOla,
+  esDelTablero,
   esOlaAsignable,
   fechaIsoDe,
   nombreAgrupacionDe,
@@ -138,6 +139,7 @@ describe("esOlaAsignable", () => {
     expect(esOlaAsignable({ ...fila, estado: "PI_EN_CURSO" })).toBe(false);
     expect(esOlaAsignable({ ...fila, tipo: "PEDIDO" })).toBe(false);
     expect(esOlaAsignable({ ...fila, tipo_orden: "ECOM" })).toBe(false);
+    expect(esOlaAsignable({ ...fila, tipo_orden: "ECOM", mod_ecom: "SM" })).toBe(false);
     expect(esOlaAsignable({ ...fila, agrupacion_nombre: "1606 - RETIRA CQ" })).toBe(false);
   });
 });
@@ -183,5 +185,53 @@ describe("fechaIsoDe", () => {
     expect(fechaIsoDe(Date.UTC(2026, 11, 18, 13, 15))).toBe("2026-12-18T13:15:00.000Z");
     expect(fechaIsoDe("cualquier cosa")).toBeNull();
     expect(fechaIsoDe(null)).toBeNull();
+  });
+});
+
+describe("Ecom (21/12): SU/MU, 1 picker cada 120 u. por piso", () => {
+  const fila = { estado: "PI_PENDIENTE", tipo: "OLA", tipo_orden: "ECOM", agrupacion_nombre: null };
+  it("esOlaAsignable: Ecom SU y MU sí, SM no", () => {
+    expect(esOlaAsignable({ ...fila, mod_ecom: "SU" })).toBe(true);
+    expect(esOlaAsignable({ ...fila, mod_ecom: "mu" })).toBe(true);
+    expect(esOlaAsignable({ ...fila, mod_ecom: "SM" })).toBe(false);
+    expect(esOlaAsignable({ ...fila, mod_ecom: null })).toBe(false);
+  });
+  it("reglaDe y calcularOla", () => {
+    expect(reglaDe("128500-INTRA SU 21/12", "ECOM")).toBe("ecom");
+    expect(reglaDe("128500-INTRA C/P", "ecom")).toBe("ecom");
+    const ola = calcularOla(base("128500-INTRA SU 21/12", { tipoOrden: "ECOM" }), [piso(1, 120), piso(2, 121), piso(3, 5), piso(4, 0)]);
+    expect(ola.regla).toBe("ecom");
+    expect(ola.pickersPorPiso).toEqual([
+      { piso: 1, pickers: 1 },
+      { piso: 2, pickers: 2 },
+      { piso: 3, pickers: 1 },
+      { piso: 4, pickers: 0 },
+    ]);
+    expect(ola.pickers).toBe(4);
+  });
+});
+
+describe("esDelTablero (casos reales del 21/12)", () => {
+  // Fin de cada envío según planificar_grt_planes / olas_ecom_olas.
+  const envios = [
+    { origen: "grt" as const, nombres: ["MAR CHK 2", "MAR C/P CHK 2"], desde: "2026-12-21T11:41:06Z", hasta: "2026-12-21T11:41:06Z" },
+    { origen: "grt" as const, nombres: ["RETIRA CQ"], desde: "2026-12-21T13:28:40Z", hasta: "2026-12-21T13:28:40Z" },
+    { origen: "ecom" as const, nombres: ["INTRA SU 21/12"], desde: "2026-12-21T12:19:40Z", hasta: "2026-12-21T12:19:50Z" },
+  ];
+  const ola = (nombre: string, fecha: string | null) => ({ nombre, fecha });
+  it("mismo nombre (o con su letra) dentro de la ventana → del tablero", () => {
+    expect(esDelTablero(ola("128482-RETIRA CQ", "2026-12-21T13:28:39.000+00:00"), envios)).toBe(true);
+    expect(esDelTablero(ola("128397-MAR CHK 2A", "2026-12-21T11:40:12.000+00:00"), envios)).toBe(true);
+    expect(esDelTablero(ola("128398-MAR CHK 2B", "2026-12-21T11:40:55.000+00:00"), envios)).toBe(true);
+    expect(esDelTablero(ola("128396-MAR C/P CHK 2", "2026-12-21T11:39:28.000+00:00"), envios)).toBe(true);
+    expect(esDelTablero(ola("128600-INTRA SU 21/12 ", "2026-12-21T12:19:45.000+00:00"), envios)).toBe(true);
+  });
+  it("otro nombre, fuera de la ventana, AWADA o sin fecha → no", () => {
+    expect(esDelTablero(ola("128488-BOLSAS PILAR ", "2026-12-21T13:28:39.000+00:00"), envios)).toBe(false);
+    expect(esDelTablero(ola("128459-AW MARTES PRO", "2026-12-21T12:09:25.000+00:00"), envios)).toBe(false);
+    expect(esDelTablero(ola("128300-RETIRA CQ", "2026-12-20T13:28:39.000+00:00"), envios)).toBe(false);
+    expect(esDelTablero(ola("128482-RETIRA CQ", "2026-12-21T13:40:00.000+00:00"), envios)).toBe(false);
+    expect(esDelTablero(ola("128482-RETIRA CQX", "2026-12-21T13:28:39.000+00:00"), envios)).toBe(false);
+    expect(esDelTablero(ola("128482-RETIRA CQ", null), envios)).toBe(false);
   });
 });

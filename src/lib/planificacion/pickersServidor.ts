@@ -16,6 +16,7 @@ import {
   RepartoWmsCrudoSchema,
   ResumenWmsSchema,
   calcularOla,
+  esDelTablero,
   esOlaAsignable,
   olaBaseDe,
   pisosDeResumen,
@@ -25,7 +26,10 @@ import { WmsError, type SesionWms } from "@/lib/wms/cliente";
 import { fechaHaceDias } from "@/lib/wms/paginar";
 import {
   DIAS_OLAS_PENDIENTES,
+  EnvioTableroSchema,
   MAX_DIAS_HISTORIAL,
+  VENTANA_ANTES_MIN,
+  type EnvioTablero,
   ReglaPickersSchema,
   type AsignarPickersBody,
   type AsignarPickersResponse,
@@ -103,10 +107,23 @@ async function enLotes<T, R>(xs: readonly T[], n: number, fn: (x: T) => Promise<
   return salida;
 }
 
-/** GET: olas PI_PENDIENTE No Ecom sin agrupación, con el resumen por piso y el cálculo de la regla (no escribe). */
-export async function leerOlas(sesionWms: SesionWms): Promise<Pick<OlasPickersResponse, "olas" | "leidoEn">> {
+/**
+ * Lo que el tablero mandó al WMS en los últimos días (planes GR&T no AWADA y olas Ecom SU/MU), con la sesión del
+ * usuario (la RPC exige planificar_puede_ver).
+ */
+async function leerEnviosTablero(supabase: SupabaseClient): Promise<EnvioTablero[]> {
+  const desde = new Date(Date.now() - (DIAS_OLAS_PENDIENTES + 1) * 86_400_000 - VENTANA_ANTES_MIN * 60_000).toISOString();
+  return z.array(EnvioTableroSchema).parse(await llamarRpc(supabase, "planificar_pickers_olas_tablero", { p_desde: desde }));
+}
+
+/** ¿Se le asignan pickers? Pendiente, sin agrupación, del tipo que corresponde y planificada en el tablero (no AWADA). */
+const esParaAsignar = (fila: FilaPickingWms, envios: readonly EnvioTablero[]) => esOlaAsignable(fila) && esDelTablero(fila, envios);
+
+/** GET: olas PI_PENDIENTE sin agrupación planificadas en el tablero, con el resumen por piso y la regla (no escribe). */
+export async function leerOlas(supabase: SupabaseClient, sesionWms: SesionWms): Promise<Pick<OlasPickersResponse, "olas" | "leidoEn">> {
   const leidoEn = new Date().toISOString();
-  const asignables = (await leerFilasPicking(sesionWms)).filter(esOlaAsignable);
+  const [filas, envios] = await Promise.all([leerFilasPicking(sesionWms), leerEnviosTablero(supabase)]);
+  const asignables = filas.filter((f) => esParaAsignar(f, envios));
   const unicas = [...new Map(asignables.map((f) => [f.pickingId, f])).values()];
   const olas: OlaPickers[] = await enLotes(unicas, RESUMENES_EN_PARALELO, async (f) =>
     calcularOla(olaBaseDe(f, leidoEn), await leerResumen(sesionWms, f.pickingId)),
@@ -136,18 +153,21 @@ function depsWms(supabase: SupabaseClient, sesion: SesionWms): DepsPickers {
  */
 export async function asignarOlas(supabase: SupabaseClient, sesionWms: SesionWms, body: AsignarPickersBody): Promise<AsignarPickersResponse> {
   const ahora = new Date().toISOString();
-  const porId = new Map((await leerFilasPicking(sesionWms)).map((f) => [f.pickingId, f]));
+  const [filas, envios] = await Promise.all([leerFilasPicking(sesionWms), leerEnviosTablero(supabase)]);
+  const porId = new Map(filas.map((f) => [f.pickingId, f]));
   const deps = depsWms(supabase, sesionWms);
   const resultados: ResultadoAsignacion[] = [];
 
   for (const entrada of body.olas) {
     const fila = porId.get(entrada.pickingId);
-    if (!fila || !esOlaAsignable(fila)) {
+    if (!fila || !esParaAsignar(fila, envios)) {
       const motivo = !fila
         ? "No encontré la ola entre las de los últimos días del WMS: no se asignó."
         : fila.agrupacion_nombre
           ? `La ola ya tiene agrupación (${fila.agrupacion_nombre}): no se asignó.`
-          : `La ola ya no está pendiente de picking (${fila.estado ?? "sin estado"}): no se asignó.`;
+          : !esOlaAsignable(fila)
+            ? `La ola ya no está pendiente de picking (${fila.estado ?? "sin estado"}): no se asignó.`
+            : "La ola no figura como planificada en el tablero (o es AWADA): no se asignó.";
       resultados.push({
         pickingId: entrada.pickingId,
         nombre: fila?.nombre || `Ola ${entrada.pickingId}`,

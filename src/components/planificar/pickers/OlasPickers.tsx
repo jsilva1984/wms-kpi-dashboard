@@ -18,6 +18,7 @@ import {
   MAX_PICKERS_POR_OLA,
   UNIDADES_POR_PICKER,
   UNIDADES_POR_PICKER_CAL_PERF_PISO_3,
+  UNIDADES_POR_PICKER_ECOM,
   type ResultadoAsignacion,
 } from "@/schemas/planificacion/pickers";
 
@@ -42,10 +43,19 @@ function Reglas() {
         </>
       ),
     },
+    {
+      regla: "ecom" as const,
+      texto: (
+        <>
+          SU / MU · cada piso → <span className={NUM}>1</span> picker cada{" "}
+          <span className={NUM}>{entero(UNIDADES_POR_PICKER_ECOM)}</span> u.
+        </>
+      ),
+    },
   ];
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {tarjetas.map((t) => {
           const e = ESTILO_REGLA[t.regla];
           return (
@@ -58,7 +68,8 @@ function Reglas() {
       </div>
       <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Info aria-hidden className="h-3.5 w-3.5 text-violet-500" strokeWidth={1.75} />
-        Tope <span className={cn(NUM, "font-semibold text-foreground")}>{MAX_PICKERS_POR_OLA}</span> pickers por ola. Siempre se
+        Solo olas planificadas en el tablero (sin AWADA ni Ecom SM). Tope{" "}
+        <span className={cn(NUM, "font-semibold text-foreground")}>{MAX_PICKERS_POR_OLA}</span> pickers por ola. Siempre se
         redondea hacia arriba.
       </p>
     </div>
@@ -132,7 +143,7 @@ export function OlasPickers() {
             </div>
             <div className="min-w-0">
               <h2 id={idTitulo} className="text-base font-semibold tracking-tight text-foreground">
-                Olas No Ecom en PI_PENDIENTE sin agrupación
+                Olas del tablero en PI_PENDIENTE sin agrupación
               </h2>
               <p className="text-sm text-muted-foreground">Nombre de agrupación = nombre de la ola (se puede editar).</p>
             </div>
@@ -172,7 +183,7 @@ export function OlasPickers() {
             </div>
             <p className="text-sm font-semibold text-foreground">No hay olas esperando pickers</p>
             <p className="max-w-md text-sm text-muted-foreground">
-              Todas las olas No Ecom en PI_PENDIENTE ya tienen agrupación. Cuando planifiques pedidos nuevos, van a aparecer acá.
+              Todas las olas planificadas en el tablero en PI_PENDIENTE ya tienen agrupación. Cuando planifiques pedidos u olas Ecom SU nuevas, van a aparecer acá.
             </p>
           </div>
         ) : (

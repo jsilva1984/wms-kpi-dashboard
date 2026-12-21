@@ -40,9 +40,10 @@ export function OlasPickersSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Cargando las olas">
       <div className="flex flex-col gap-2">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="h-12 animate-pulse rounded-xl border border-l-4 border-amber-500/30 border-l-amber-500 bg-amber-500/[0.06]" />
           <div className="h-12 animate-pulse rounded-xl border border-l-4 border-blue-500/30 border-l-blue-500 bg-blue-500/[0.06]" />
+          <div className="h-12 animate-pulse rounded-xl border border-l-4 border-violet-500/30 border-l-violet-500 bg-violet-500/[0.06]" />
         </div>
         <div className="h-3 w-52 animate-pulse rounded bg-muted" />
       </div>

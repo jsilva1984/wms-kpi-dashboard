@@ -3,12 +3,18 @@
 
 import { z } from "zod";
 
+import { conLetra } from "@/lib/planificacion/grtReglas";
 import {
   ESTADO_OLA_PENDIENTE,
   MAX_PICKERS_POR_OLA,
+  MODALIDADES_ECOM_PICKERS,
   TIPOS_ORDEN_NO_ECOM,
   UNIDADES_POR_PICKER,
   UNIDADES_POR_PICKER_CAL_PERF_PISO_3,
+  UNIDADES_POR_PICKER_ECOM,
+  VENTANA_ANTES_MIN,
+  VENTANA_DESPUES_MIN,
+  type EnvioTablero,
   type OlaPickers,
   type PickersPiso,
   type PisoResumen,
@@ -40,6 +46,8 @@ export const FilaPickingWmsSchema = z.looseObject({
   pedidos: enteroWms,
   unidades_requeridas: enteroWms,
   agrupacion_nombre: textoWms.optional().transform((v) => v ?? null),
+  /** Modalidad Ecom: SM / SU / MU (las No Ecom también traen "SM"). */
+  mod_ecom: textoWms.optional().transform((v) => v ?? null),
 });
 export type FilaPickingWms = z.infer<typeof FilaPickingWmsSchema>;
 
@@ -117,8 +125,12 @@ export function nombreAgrupacionDe(nombreWms: string): string {
 
 const PALABRA_CAL_PERF = /(^|\s)C\/P(\s|$)/i;
 
-/** "cal_perf" si el nombre (sin prefijo) tiene "C/P" como palabra (así lo genera Planificar pedidos); si no "resto". */
-export function reglaDe(nombreWms: string): ReglaPickers {
+/**
+ * "ecom" si la ola es Ecom; si no, "cal_perf" si el nombre (sin prefijo) tiene "C/P" como palabra (así lo genera
+ * Planificar pedidos) y "resto" en los demás casos.
+ */
+export function reglaDe(nombreWms: string, tipoOrden?: string | null): ReglaPickers {
+  if ((tipoOrden ?? "").trim().toUpperCase() === "ECOM") return "ecom";
   return PALABRA_CAL_PERF.test(nombreAgrupacionDe(nombreWms)) ? "cal_perf" : "resto";
 }
 
@@ -127,6 +139,7 @@ export function reglaDe(nombreWms: string): ReglaPickers {
 /** Pickers de un piso según la regla (siempre hacia arriba; 0 unidades → 0). */
 function pickersDelPiso(regla: ReglaPickers, piso: number, unidades: number): number {
   if (unidades <= 0) return 0;
+  if (regla === "ecom") return Math.ceil(unidades / UNIDADES_POR_PICKER_ECOM);
   if (regla === "cal_perf") {
     if (piso === 1) return 1;
     if (piso === 3) return Math.ceil(unidades / UNIDADES_POR_PICKER_CAL_PERF_PISO_3);
@@ -159,7 +172,7 @@ export type OlaBase = {
  * find_by). pickersSinTope = suma de los pisos; pickers = entre 1 y MAX_PICKERS_POR_OLA.
  */
 export function calcularOla(base: OlaBase, pisos: readonly PisoResumen[]): OlaPickers {
-  const regla = reglaDe(base.nombre);
+  const regla = reglaDe(base.nombre, base.tipoOrden);
   const ordenados = [...pisos].sort((a, b) => a.piso - b.piso);
   const porPiso = pickersPorPiso(regla, ordenados);
   const pickersSinTope = porPiso.reduce((s, p) => s + p.pickers, 0);
@@ -191,15 +204,55 @@ export function pickersWmsPorPiso(reparto: readonly RepartoWms[]): Map<number, n
   return new Map([...porPiso].map(([piso, set]) => [piso, set.size]));
 }
 
-/** Ola PI_PENDIENTE, tipo OLA, No Ecom (REP/B2B) y sin agrupación. */
-export function esOlaAsignable(fila: Pick<FilaPickingWms, "estado" | "tipo" | "tipo_orden" | "agrupacion_nombre">): boolean {
+/**
+ * Ola PI_PENDIENTE, tipo OLA, sin agrupación y No Ecom (REP/B2B) o Ecom SU/MU (las Ecom SM no).
+ * Que sea del tablero (y no AWADA) lo decide `esDelTablero`.
+ */
+export function esOlaAsignable(
+  fila: Pick<FilaPickingWms, "estado" | "tipo" | "tipo_orden" | "agrupacion_nombre"> & { mod_ecom?: string | null },
+): boolean {
   const tipoOrden = (fila.tipo_orden ?? "").trim().toUpperCase();
+  const modalidad = (fila.mod_ecom ?? "").trim().toUpperCase();
+  const tipoOk =
+    (TIPOS_ORDEN_NO_ECOM as readonly string[]).includes(tipoOrden) ||
+    (tipoOrden === "ECOM" && (MODALIDADES_ECOM_PICKERS as readonly string[]).includes(modalidad));
   return (
     (fila.estado ?? "").trim().toUpperCase() === ESTADO_OLA_PENDIENTE &&
     (fila.tipo ?? "").trim().toUpperCase() === "OLA" &&
-    (TIPOS_ORDEN_NO_ECOM as readonly string[]).includes(tipoOrden) &&
+    tipoOk &&
     (fila.agrupacion_nombre ?? "").trim() === ""
   );
+}
+
+const LETRAS_OLA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const normal = (s: string) => s.replace(/\s+/g, " ").trim().toUpperCase();
+
+/** ¿El nombre de la ola (sin prefijo) es el del envío, o el mismo con su letra A, B… (ola partida)? */
+function mismoNombre(olaSinPrefijo: string, nombreEnvio: string): boolean {
+  const ola = normal(olaSinPrefijo);
+  const base = normal(nombreEnvio);
+  if (base === "") return false;
+  if (ola === base) return true;
+  return [...LETRAS_OLA].some((l) => normal(conLetra(nombreEnvio.trim(), l)) === ola);
+}
+
+/**
+ * ¿La ola la planificó el tablero? El WMS no guarda quién la creó: se reconoce por nombre (el del plan / ola Ecom o
+ * con su letra) y por la hora de creación, entre VENTANA_ANTES_MIN antes del inicio-fin del envío y
+ * VENTANA_DESPUES_MIN después del fin. Los envíos ya vienen sin AWADA y, en Ecom, solo SU/MU.
+ */
+export function esDelTablero(fila: Pick<FilaPickingWms, "nombre" | "fecha">, envios: readonly EnvioTablero[]): boolean {
+  const iso = fechaIsoDe(fila.fecha);
+  if (iso === null) return false;
+  const t = Date.parse(iso);
+  const nombre = nombreAgrupacionDe(fila.nombre);
+  return envios.some((e) => {
+    const desde = Date.parse(e.desde);
+    const hasta = Date.parse(e.hasta);
+    if (!Number.isFinite(desde) || !Number.isFinite(hasta)) return false;
+    const dentro = t >= Math.min(desde, hasta) - VENTANA_ANTES_MIN * 60_000 && t <= Math.max(desde, hasta) + VENTANA_DESPUES_MIN * 60_000;
+    return dentro && e.nombres.some((n) => mismoNombre(nombre, n));
+  });
 }
 
 /* ---------------- Fechas del WMS ---------------- */

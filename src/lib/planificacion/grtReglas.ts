@@ -123,7 +123,7 @@ export function nombresSugeridosDePlan(
 }
 
 /** Agrega la letra de una ola partida al nombre: "FRA 2 CHK 2" + "A" → "FRA 2 CHK 2A"; "MIE CHK" + "A" → "MIE CHK A". */
-function conLetra(nombre: string, letra: string): string {
+export function conLetra(nombre: string, letra: string): string {
   const base = nombre.slice(0, MAX_LARGO_NOMBRE_OLA - 2).trimEnd();
   return /\d$/.test(base) ? `${base}${letra}` : `${base} ${letra}`;
 }

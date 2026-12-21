@@ -9,12 +9,12 @@ import { AsignarPickersBodySchema, AsignarPickersResponseSchema, OlasPickersResp
 // POST asigna hasta 30 olas en serie (resumen + asignar + guardar + relectura de find_by por ola).
 export const maxDuration = 300;
 
-/** GET — olas PI_PENDIENTE No Ecom sin agrupación con el cálculo de pickers (solo lecturas del WMS). */
-export const GET = conSesion(async (_req, { sesion }) => {
+/** GET — olas PI_PENDIENTE sin agrupación planificadas en el tablero (no AWADA) con el cálculo de pickers (solo lecturas). */
+export const GET = conSesion(async (_req, { sesion, supabase }) => {
   await connection();
   if (!puedeVerGrt(sesion)) return sinPermiso("ver");
   try {
-    const { olas, leidoEn } = await leerOlas(await abrirSesionPlanificacion());
+    const { olas, leidoEn } = await leerOlas(supabase, await abrirSesionPlanificacion());
     return responderValidado("GET pickers", OlasPickersResponseSchema, { olas, leidoEn, puedeAsignar: puedeEjecutarGrt(sesion) });
   } catch (err) {
     return responderError("GET pickers", err);
