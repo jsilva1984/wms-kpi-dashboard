@@ -29,6 +29,7 @@ import {
   type EstadoTri,
 } from "@/components/admin/primitivas";
 import { AsignarLoteDialog } from "@/components/admin/maestros/AsignarLoteDialog";
+import { GruposTemporales } from "@/components/admin/maestros/GruposTemporales";
 import { ImportarTablaDialog } from "@/components/admin/maestros/ImportarTablaDialog";
 import { MaestrosSkeleton } from "@/components/admin/maestros/MaestrosSkeleton";
 import { PegarRemaDialog } from "@/components/admin/maestros/PegarRemaDialog";
@@ -305,6 +306,7 @@ export function MaestrosAdmin() {
         <div className="grid gap-4 xl:grid-cols-2">
           <SeccionClientes clientes={resumen.data.clientes} notificar={notificar} />
           <SeccionGrupos grupos={resumen.data.grupos} notificar={notificar} />
+          <GruposTemporales notificar={notificar} className="xl:col-span-2" />
           <SeccionRema rema={resumen.data.rema} notificar={notificar} />
           <SeccionAsignaciones
             asignaciones={resumen.data.asignaciones}

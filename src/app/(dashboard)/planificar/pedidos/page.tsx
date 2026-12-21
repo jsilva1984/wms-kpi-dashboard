@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RequierePermiso } from "@/components/auth/RequierePermiso";
+import { BannerTemporal } from "@/components/maestros/BannerTemporal";
 import { PlanificarPedidos } from "@/components/planificar/PlanificarPedidos";
 import { PlanificarSkeleton } from "@/components/planificar/PlanificarSkeleton";
 
@@ -17,6 +18,7 @@ export default function PlanificarPedidosPage() {
           Reposición y B2B: armá planes y mandalos al WMS por endpoint, con tu usuario.
         </p>
       </div>
+      <BannerTemporal />
       <Suspense fallback={<PlanificarSkeleton />}>
         <RequierePermiso permiso="noecom.planificar" titulo="Planificar pedidos · No Ecom">
           <PlanificarPedidos />
