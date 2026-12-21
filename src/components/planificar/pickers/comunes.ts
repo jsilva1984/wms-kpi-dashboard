@@ -17,7 +17,7 @@ export const PISOS_BASE = [1, 2, 3, 4] as const;
 /** Días del rango por defecto del historial (hoy incluido). */
 export const DIAS_HISTORIAL_DEFECTO = 7;
 
-/** Pill y borde de cada regla: CAL/PERF ámbar, Resto azul. */
+/** Pill y borde de cada regla: CAL/PERF ámbar, Resto azul, Ecom violeta. */
 export const ESTILO_REGLA: Record<ReglaPickers, { pill: string; borde: string; caja: string; texto: string }> = {
   cal_perf: {
     pill: TONO.amber,
@@ -30,6 +30,12 @@ export const ESTILO_REGLA: Record<ReglaPickers, { pill: string; borde: string; c
     borde: "border-l-blue-500",
     caja: "border-blue-500/30 bg-blue-500/[0.06]",
     texto: "text-blue-700 dark:text-blue-300",
+  },
+  ecom: {
+    pill: TONO.violet,
+    borde: "border-l-violet-500",
+    caja: "border-violet-500/30 bg-violet-500/[0.06]",
+    texto: "text-violet-700 dark:text-violet-300",
   },
 };
 
