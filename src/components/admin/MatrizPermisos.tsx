@@ -71,6 +71,12 @@ const MODULO_ESTILO: Record<
     barra: "bg-teal-500",
     accent: "accent-teal-500",
   },
+  precios: {
+    texto: "text-amber-700 dark:text-amber-300",
+    fondo: "bg-amber-500/10",
+    barra: "bg-amber-500",
+    accent: "accent-amber-500",
+  },
   remanentes: {
     texto: "text-teal-700 dark:text-teal-300",
     fondo: "bg-teal-500/10",
