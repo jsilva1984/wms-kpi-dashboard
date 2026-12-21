@@ -1,11 +1,13 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CalendarClock,
   ClipboardPaste,
   Copy,
+  FileDown,
   Loader2,
   Pencil,
   Plus,
@@ -26,6 +28,8 @@ import {
   NUM_CLASS,
   Switch,
 } from "@/components/admin/primitivas";
+import { BotonExcel } from "@/components/carga-inicial/PartesCI";
+import { maestrosFetch } from "@/hooks/queries/useMaestros";
 import {
   useActivarTemporal,
   useEliminarTemporal,
@@ -35,6 +39,8 @@ import {
 } from "@/hooks/queries/useTemporales";
 import { fmtDecimal, fmtEntero, fmtFechaHora } from "@/lib/format";
 import { ALIAS_GRUPOS, mapearAlias, parsearTabla, tieneColumna } from "@/lib/maestros/parsearTabla";
+import { archivoTemporal, hojasTemporal } from "@/lib/maestros/temporalesExcel";
+import { descargarXlsx, escribirXlsx } from "@/lib/productividad/escribirXlsx";
 import { cn } from "@/lib/utils";
 import {
   GuardarTemporalInputSchema,
@@ -44,6 +50,9 @@ import {
   type GuardarTemporalInput,
   type MiembroTemporal,
   type TemporalEscrituraResponse,
+  TEMPORALES_API,
+  TemporalDetalleResponseSchema,
+  temporalesKeys,
 } from "@/schemas/maestros/temporales";
 
 /* ---------------- Tipos y constantes ---------------- */
@@ -225,6 +234,39 @@ export function GruposTemporales({
   const query = useTemporales();
   const activar = useActivarTemporal();
   const eliminar = useEliminarTemporal();
+  const qc = useQueryClient();
+  const [exportando, setExportando] = useState<string | null>(null);
+
+  /** Excel de lo guardado en un temporal (trae el detalle si no está en caché). */
+  async function exportarTemporal(t: GrupoTemporalResumen) {
+    if (!query.data) return;
+    setExportando(t.id);
+    try {
+      const d = await qc.fetchQuery({
+        queryKey: temporalesKeys.detalle(t.id),
+        queryFn: ({ signal }) =>
+          maestrosFetch(TEMPORALES_API.detalle(t.id), TemporalDetalleResponseSchema, { signal }),
+        staleTime: 60_000,
+      });
+      const bytes = await escribirXlsx(
+        hojasTemporal({
+          nombre: d.temporal.nombre,
+          hasta: d.temporal.hasta,
+          miembros: d.miembros,
+          base: query.data.base,
+          grupos: query.data.grupos,
+        })
+      );
+      descargarXlsx(bytes, archivoTemporal(d.temporal.nombre));
+    } catch (err) {
+      notificar({
+        tono: "rose",
+        contenido: `No se pudo exportar «${t.nombre}»: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setExportando(null);
+    }
+  }
 
   const [modo, setModo] = useState<ModoEditor | null>(null);
   const [aperturas, setAperturas] = useState(0);
@@ -365,6 +407,21 @@ export function GruposTemporales({
                       >
                         <Pencil className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" strokeWidth={1.75} />
                         Editar
+                        <span className="sr-only"> {t.nombre}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void exportarTemporal(t)}
+                        disabled={exportando !== null}
+                        title="Exportar a Excel lo cargado (cliente, grupo base, grupo temporal)"
+                        className={BOTON_CHICO}
+                      >
+                        {exportando === t.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                        ) : (
+                          <FileDown className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
+                        )}
+                        Excel
                         <span className="sr-only"> {t.nombre}</span>
                       </button>
                       <button
@@ -983,7 +1040,19 @@ function FormTemporal({
         </Aviso>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="mr-auto">
+          <BotonExcel
+            titulo="Exporta la lista tal como está en el editor (aunque no esté guardada)"
+            deshabilitado={filas.length === 0}
+            armar={async () => {
+              const bytes = await escribirXlsx(
+                hojasTemporal({ nombre: nombre.trim() || "Temporal", hasta: hasta || null, miembros: filas, base, grupos })
+              );
+              descargarXlsx(bytes, archivoTemporal(nombre.trim() || "Temporal"));
+            }}
+          />
+        </div>
         <button type="button" onClick={onCancelar} disabled={pendiente} className={BOTON_SECUNDARIO}>
           Cancelar
         </button>
