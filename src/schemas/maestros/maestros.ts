@@ -66,6 +66,50 @@ export const ImportarGruposInputSchema = z.object({
 });
 export type ImportarGruposInput = z.infer<typeof ImportarGruposInputSchema>;
 
+/** Los grupos que debe tener un cliente (exactamente esos; [] = ninguno). */
+export const GruposDeClienteSchema = z.object({
+  codigo_cliente: z.string().trim().min(1, { error: "Falta el código de cliente." }).max(50),
+  grupos: z
+    .array(z.string().trim().min(1, { error: "Nombre de grupo vacío." }).max(120))
+    .max(50)
+    .transform((g) => [...new Set(g)]),
+});
+export type GruposDeCliente = z.infer<typeof GruposDeClienteSchema>;
+
+export const MAX_CLIENTES_FIJAR = 5000;
+
+/**
+ * PUT /api/admin/maestros/grupos — fija los grupos de cada cliente del array (RPC
+ * `maestros_grupos_fijar_clientes`): quita las membresías que no están y agrega las que faltan.
+ * Sirve para quitar a un cliente de un grupo o moverlo. Los clientes que no vienen no se tocan.
+ */
+export const FijarGruposClientesInputSchema = z.object({
+  clientes: z
+    .array(GruposDeClienteSchema)
+    .min(1, { error: "No hay clientes." })
+    .max(MAX_CLIENTES_FIJAR)
+    .refine((c) => new Set(c.map((x) => x.codigo_cliente)).size === c.length, {
+      error: "Hay códigos de cliente repetidos.",
+    }),
+});
+export type FijarGruposClientesInput = z.input<typeof FijarGruposClientesInputSchema>;
+
+/**
+ * Agrupa filas (grupo, código) por cliente para "Mover clientes": cada cliente queda solo con los
+ * grupos que figuran en el archivo.
+ */
+export function agruparPorCliente(
+  filas: readonly { grupo: string; codigo_cliente: string }[]
+): { codigo_cliente: string; grupos: string[] }[] {
+  const porCliente = new Map<string, Set<string>>();
+  for (const f of filas) {
+    const set = porCliente.get(f.codigo_cliente) ?? new Set<string>();
+    set.add(f.grupo);
+    porCliente.set(f.codigo_cliente, set);
+  }
+  return [...porCliente].map(([codigo_cliente, grupos]) => ({ codigo_cliente, grupos: [...grupos] }));
+}
+
 /** POST /api/admin/maestros/rema */
 export const AgregarRemaInputSchema = z.object({
   pedido: z.string().trim().min(1, { error: "Ingresá el N° de pedido." }).max(50),
