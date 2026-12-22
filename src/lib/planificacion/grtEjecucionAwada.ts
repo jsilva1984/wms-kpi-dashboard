@@ -40,7 +40,7 @@ import {
   type DepsEjecucion,
   type LineaWms,
 } from "./grtEjecucion";
-import { claveLinea, type LineaPlan } from "./grtReglas";
+import { claveLinea, conPend, type LineaPlan } from "./grtReglas";
 
 export type PlanAwadaEjecutable = {
   /** Todas las olas llevan el nombre del plan (como en el Panel). */
@@ -294,7 +294,9 @@ export async function ejecutarOlasAwada(
     let respuesta: { status: number; cuerpo: string } | null = null;
     let falloEnvio: string | null = null;
     try {
-      respuesta = await deps.enviar(formularioDe({ nombre: plan.nombre, tipo: plan.tipo, lineas: lineasEnvio }, plan.sectorIds, plan.pickerId));
+      // Modo Pickeados: las olas terminan en " PEND".
+      const nombre = plan.pickeados ? conPend(plan.nombre) : plan.nombre;
+      respuesta = await deps.enviar(formularioDe({ nombre, tipo: plan.tipo, lineas: lineasEnvio }, plan.sectorIds, plan.pickerId));
     } catch (err) {
       falloEnvio = mensajeDe(err);
     }
