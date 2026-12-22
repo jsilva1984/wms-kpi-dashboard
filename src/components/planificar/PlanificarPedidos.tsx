@@ -77,6 +77,56 @@ function SelectorModo({
   );
 }
 
+/* ---------------- AWADA: Pendientes (actual) | Pickeados ---------------- */
+
+function SelectorOrigenAwada({
+  pickeados,
+  onPickeados,
+  cuentas,
+}: {
+  pickeados: boolean;
+  onPickeados: (v: boolean) => void;
+  cuentas: { pendientes: { lineas: number; unidades: number }; pickeados: { lineas: number; unidades: number } };
+}) {
+  const opciones = [
+    { valor: false, texto: "Pendientes (actual)", c: cuentas.pendientes },
+    { valor: true, texto: "Pickeados · solo lo sin planificar", c: cuentas.pickeados },
+  ] as const;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+      <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">Qué planificar de {MARCA_AWADA}</span>
+      <div role="radiogroup" aria-label={`Qué planificar de ${MARCA_AWADA}`} className="inline-flex w-fit flex-wrap rounded-lg border border-border bg-muted/40 p-0.5">
+        {opciones.map((o) => {
+          const activo = pickeados === o.valor;
+          return (
+            <button
+              key={String(o.valor)}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              onClick={() => onPickeados(o.valor)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500",
+                activo ? "bg-amber-500 text-white shadow-sm shadow-amber-500/30" : "text-muted-foreground hover:bg-amber-500/10 hover:text-foreground"
+              )}
+            >
+              {o.texto}
+              <span className={cn(NUM, "rounded px-1 text-xs", activo ? "bg-white/20" : "bg-amber-500/10 text-amber-800 dark:text-amber-300")}>
+                {entero(o.c.lineas)} · {entero(o.c.unidades)} u.
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {pickeados
+          ? "Pedidos en OD_PICKEADA u OD_PLANIFICADA: se planifican solo las unidades que les quedan sin planificar, con las mismas olas (por grupo o unificadas, de a N unidades)."
+          : "Pedidos en OD_PENDIENTE, como siempre."}
+      </p>
+    </div>
+  );
+}
+
 /* ---------------- Notificaciones (toasts livianos) ---------------- */
 
 type Notificacion = NotificacionNueva & { id: number };
@@ -123,6 +173,8 @@ export function PlanificarPedidos() {
   const { lista, notificar, quitar } = useNotificaciones();
 
   const [modo, setModo] = useState<ModoGrt>("otras");
+  /** AWADA: false = Pendientes (modo actual, OD_PENDIENTE); true = Pickeados (solo unidades sin planificar). */
+  const [awadaPickeados, setAwadaPickeados] = useState(false);
   const [tipo, setTipo] = useState<TipoGrt>("REP");
   const [modalidad, setModalidad] = useState<ModalidadB2b>({ esPes: null, retira: null });
   const [marcaId, setMarcaId] = useState<string | null>(null);
@@ -133,6 +185,21 @@ export function PlanificarPedidos() {
   const [planesCorrida, setPlanesCorrida] = useState<PlanGrt[]>([]);
 
   const lineas = useMemo(() => lineasQ.data?.lineas ?? [], [lineasQ.data]);
+  // Las líneas pickeadas (solo AWADA) se ven únicamente en AWADA · Pickeados; las demás, como siempre.
+  const lineasModo = useMemo(
+    () => lineas.filter((l) => (modo === "awada" && esMarcaAwada(l.seller) ? l.pickeado === awadaPickeados : !l.pickeado)),
+    [lineas, modo, awadaPickeados],
+  );
+  const cuentasAwada = useMemo(() => {
+    const c = { pendientes: { lineas: 0, unidades: 0 }, pickeados: { lineas: 0, unidades: 0 } };
+    for (const l of lineas) {
+      if (!esMarcaAwada(l.seller)) continue;
+      const k = l.pickeado ? c.pickeados : c.pendientes;
+      k.lineas++;
+      k.unidades += l.uniPend;
+    }
+    return c;
+  }, [lineas]);
   const porClave = useMemo(() => new Map(lineas.map((l) => [claveLinea(l), l] as const)), [lineas]);
   // Las elegidas que ya no figuran en la última lectura se caen solas.
   const lineasElegidas = useMemo(() => {
@@ -256,12 +323,27 @@ export function PlanificarPedidos() {
         />
       )}
 
+      {datos.leidoEn !== null && modo === "awada" && (
+        <SelectorOrigenAwada
+          pickeados={awadaPickeados}
+          cuentas={cuentasAwada}
+          onPickeados={(v) => {
+            if (v === awadaPickeados) return;
+            // Un plan no mezcla pendientes con pickeados: cambiar vacía la selección.
+            conConfirmacion(() => {
+              setAwadaPickeados(v);
+              setGrupos(new Set());
+            });
+          }}
+        />
+      )}
+
       {datos.leidoEn !== null && (
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <ArbolLineas
-            key={`arbol-${modo}`}
+            key={`arbol-${modo}-${awadaPickeados ? "pick" : "pend"}`}
             modo={modo}
-            lineas={lineas}
+            lineas={lineasModo}
             tipo={tipo}
             onTipo={(t) => {
               if (t !== tipo) conConfirmacion(() => setTipo(t));
@@ -299,8 +381,9 @@ export function PlanificarPedidos() {
             }
           />
           <ArmarPlan
-            key={`plan-${modo}`}
+            key={`plan-${modo}-${awadaPickeados ? "pick" : "pend"}`}
             modo={modo}
+            pickeados={modo === "awada" && awadaPickeados}
             lineas={lineasElegidas}
             tipo={tipo}
             filtro={filtro}

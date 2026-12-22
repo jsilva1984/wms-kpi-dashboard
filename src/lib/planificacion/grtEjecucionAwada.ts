@@ -53,6 +53,11 @@ export type PlanAwadaEjecutable = {
   lineas: LineaPlan[];
   /** El reparto en olas guardado al cerrar el plan. */
   olas: TrozoAwada[];
+  /**
+   * Modo Pickeados: los pedidos no están en OD_PENDIENTE, así que una línea está hecha cuando no le quedan unidades sin
+   * planificar (no por el estado del pedido). Si el pedido pasó a OD_TERMINADO no se le planifica nada más.
+   */
+  pickeados?: boolean;
 };
 
 export type DepsAwada = DepsEjecucion & {
@@ -94,6 +99,10 @@ type EstadoLinea = Pick<LineaWms, "estado" | "uniPend">;
 // Unidades que le quedan por planificar a una línea según el WMS: las unidades restantes si el pedido sigue pendiente, si no 0.
 // (estaPlanificada mira el pedido entero; una línea planificada en parte sigue pendiente con menos unidades restantes.)
 const unidadesPend = (l: EstadoLinea): number => (estaPlanificada(l) ? 0 : l.uniPend);
+// Modo Pickeados: solo las unidades restantes (el pedido nunca está en OD_PENDIENTE).
+const unidadesPendPickeado = (l: EstadoLinea): number =>
+  l.estado === "OD_TERMINADO" || !Number.isFinite(l.uniPend) ? 0 : Math.max(0, l.uniPend);
+const pendDe = (pickeados: boolean | undefined) => (pickeados ? unidadesPendPickeado : unidadesPend);
 
 /**
  * Lo que tiene que cumplir un plan de AWADA para poder enviarse: sector elegido (el que sugiere el WMS no es el de
@@ -139,10 +148,11 @@ export function olasDe(plan: { olas: readonly TrozoAwada[] }): Ola[] {
  * El resultado está indexado por el objeto trozo (los mismos objetos de `plan.olas`).
  */
 export function estadoDeTrozos(
-  plan: { olas: readonly TrozoAwada[] },
+  plan: { olas: readonly TrozoAwada[]; pickeados?: boolean },
   estado: ReadonlyMap<string, EstadoLinea>,
   sinSurtir: ReadonlyMap<string, number> = new Map(),
 ): Map<TrozoAwada, EstadoTrozo> {
+  const unidadesPend = pendDe(plan.pickeados);
   const porLinea = new Map<string, TrozoAwada[]>();
   for (const t of plan.olas) {
     const c = claveLinea(t);
@@ -179,6 +189,7 @@ export async function ejecutarOlasAwada(
   opciones: { enviados: ("ok" | "error")[]; pausaSeg: number; limiteMs: number; progreso?: ProgresoAwada },
 ): Promise<ResultadoAwada> {
   const inicio = deps.ahora();
+  const unidadesPend = pendDe(plan.pickeados);
   const { enviados, pausaSeg, limiteMs } = opciones;
   const previo = opciones.progreso ?? PROGRESO_VACIO;
   const sinSurtir = new Map<string, number>(Object.entries(previo.sinSurtir));

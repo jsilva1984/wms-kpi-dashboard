@@ -163,6 +163,7 @@ describe("armarArbol, marcasDisponibles, gruposDeMercaderia y resumenPlan", () =
     uniPend: 6,
     pes: false,
     retira: false,
+    pickeado: false,
     ...o,
   });
 

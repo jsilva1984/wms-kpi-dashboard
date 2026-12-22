@@ -216,6 +216,24 @@ describe("AWADA en el tablero", () => {
     expect(r.unidades).toBe(45);
   });
 
+  it("modo Pickeados: un plan es todo pickeado o todo pendiente", () => {
+    const conPick = new Map<string, LineaVigente>([
+      [claveLinea({ pedido: "P3", grupo: "REMERAS", tienda: "1" }), v({ uniPend: 13, pickeado: true })],
+      [claveLinea({ pedido: "P1", grupo: "REMERAS", tienda: "1" }), v({ uniPend: 40 })],
+    ]);
+    const pick = { pedido: "P3", grupo: "REMERAS", tienda: "1" };
+    const pend = { pedido: "P1", grupo: "REMERAS", tienda: "1" };
+    const ok = emparejarConLineasVigentes(plan([pick], { unidadesPorOla: 10, unificar: false, pickeados: true } as never), conPick);
+    if (!ok.ok) throw new Error(ok.error);
+    expect(ok.unidades).toBe(13);
+    expect(ok.olas?.map((t) => t.unidades)).toEqual([10, 3]);
+    expect(emparejarConLineasVigentes(plan([pick, pend], { unidadesPorOla: 10, unificar: false, pickeados: true } as never), conPick).ok).toBe(false);
+    expect(emparejarConLineasVigentes(plan([pick], { unidadesPorOla: 10, unificar: false }), conPick)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/Pickeados/),
+    });
+  });
+
   it("AWADA y las otras marcas no se mezclan", () => {
     const conOtra = emparejarConLineasVigentes(plan([{ pedido: "P2", grupo: "REMERAS", tienda: "1" }], { unidadesPorOla: 30, unificar: false }), vigentes);
     expect(conOtra.ok).toBe(false);

@@ -413,6 +413,8 @@ export type LineaVigente = {
   fecha: string | null;
   /** "Es retira?" del WMS (B2B): true retira, false o null transporte. */
   retira: boolean | null;
+  /** Solo AWADA: línea de un pedido pickeado (modo Pickeados). */
+  pickeado?: boolean;
 };
 
 /**
@@ -422,7 +424,8 @@ export type LineaVigente = {
 export type LineaPlan = ClaveLinea & { subola: string; fecha: string | null };
 
 type PlanACerrar = Pick<CerrarPlanBody, "nombre" | "nombreCalPerf" | "unaSolaOla" | "tipo" | "esPes" | "retira" | "marcaId" | "lineas"> & {
-  awada?: CerrarPlanBody["awada"];
+  /** `pickeados` opcional: sin él es el modo actual (OD_PENDIENTE). */
+  awada?: (Omit<NonNullable<CerrarPlanBody["awada"]>, "pickeados"> & { pickeados?: boolean }) | null;
 };
 
 /**
@@ -479,6 +482,18 @@ export function emparejarConLineasVigentes(
           ? `El plan "${p.nombre}" es de AWADA y la línea ${l.pedido} · ${l.grupo} es de ${v.seller}: no se mezclan.`
           : "AWADA se planifica desde el modo AWADA (olas de a N unidades): no se mezcla con las otras marcas.",
       };
+    }
+    // AWADA: un plan es todo del modo actual (OD_PENDIENTE) o todo del modo Pickeados.
+    if (p.awada && (v.pickeado === true) !== (p.awada.pickeados === true)) {
+      return {
+        ok: false,
+        error: p.awada.pickeados
+          ? `El plan "${p.nombre}" es de pedidos pickeados y la línea ${l.pedido} · ${l.grupo} está pendiente: no se mezclan.`
+          : `El plan "${p.nombre}" es de pedidos pendientes y la línea ${l.pedido} · ${l.grupo} ya está pickeada: planificala desde "Pickeados".`,
+      };
+    }
+    if (!p.awada && v.pickeado === true) {
+      return { ok: false, error: `La línea ${l.pedido} · ${l.grupo} es de un pedido pickeado: solo se planifica desde AWADA · Pickeados.` };
     }
     // B2B: un plan es todo PES o todo no PES, y todo Retira o todo Transporte (sin dato de retira cuenta como Transporte).
     if (p.tipo === "B2B") {

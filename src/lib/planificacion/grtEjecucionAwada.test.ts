@@ -187,6 +187,22 @@ describe("problemaDePlanAwada, olasDe y estadoDeTrozos", () => {
     const vacio = estadoDeTrozos({ olas }, new Map());
     expect(olas.map((x) => vacio.get(x))).toEqual(["pendiente", "pendiente", "pendiente"]);
   });
+
+  it("estadoDeTrozos en modo Pickeados: mira solo las unidades sin planificar, no el estado del pedido", () => {
+    const t = (ola: number, unidades: number): TrozoAwada => ({ pedido: "P1", grupo: "G", tienda: "T", subola: "G", ola, unidades });
+    const olas = [t(1, 10), t(2, 3)];
+    const k = claveLinea(olas[0]);
+    const con = (estado: string, uniPend: number) => {
+      const m = estadoDeTrozos({ olas, pickeados: true }, new Map([[k, { estado, uniPend }]]));
+      return olas.map((x) => m.get(x));
+    };
+    expect(con("OD_PICKEADA", 13)).toEqual(["pendiente", "pendiente"]);
+    expect(con("OD_PLANIFICADA", 3)).toEqual(["hecho", "pendiente"]);
+    expect(con("OD_PLANIFICADA", 0)).toEqual(["hecho", "hecho"]);
+    expect(con("OD_PICKEADA", 14)).toEqual(["excede", "excede"]);
+    // Pedido terminado: no se le planifica nada más.
+    expect(con("OD_TERMINADO", 13)).toEqual(["hecho", "hecho"]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
