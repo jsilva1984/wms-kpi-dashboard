@@ -8,6 +8,7 @@ import {
   armarArbol,
   claveLinea,
   compararTiendas,
+  conPend,
   dividirEnTandas,
   emparejarConLineasVigentes,
   esGrupoPlanificable,
@@ -528,5 +529,21 @@ describe("olas de hasta 3.000 u. y tandas de tiendas", () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.lineas.map((l) => l.subola)).toEqual(["RESTO A", "RESTO B"]);
     expect(r.cantidadSubolas).toBe(2);
+  });
+});
+
+describe("conPend y nombreDeOla en modo Pickeados", () => {
+  it("las olas de Pickeados terminan en PEND (también las partidas y las de CAL/PERF)", () => {
+    expect(conPend("MAR CHK")).toBe("MAR CHK PEND");
+    expect(conPend("MAR CHK PEND")).toBe("MAR CHK PEND");
+    expect(conPend("mar chk pend")).toBe("mar chk pend");
+    expect(conPend("SUSPEND")).toBe("SUSPEND PEND");
+    expect(conPend("X".repeat(60))).toBe(`${"X".repeat(55)} PEND`);
+    expect(conPend("X".repeat(60)).length).toBe(60);
+    const plan = { nombre: "MIE CHK", nombreCalPerf: "MIE C/P CHK", pickeados: true };
+    expect(nombreDeOla(plan, "RESTO")).toBe("MIE CHK PEND");
+    expect(nombreDeOla(plan, "RESTO B")).toBe("MIE CHK B PEND");
+    expect(nombreDeOla(plan, "CAL/PERF")).toBe("MIE C/P CHK PEND");
+    expect(nombreDeOla({ ...plan, pickeados: false }, "RESTO")).toBe("MIE CHK");
   });
 });

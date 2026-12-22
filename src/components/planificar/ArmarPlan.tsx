@@ -7,6 +7,7 @@ import type { NotificacionNueva } from "@/components/planificar/CabeceraLectura"
 import { entero, ETIQUETA, NUM, PILL, TONO } from "@/components/planificar/comunes";
 import { useCerrarPlan, useOpcionesGrt, type CerrarPlanEntrada } from "@/hooks/queries/usePlanificar";
 import {
+  conPend,
   dividirEnTandas,
   nombreDeOla,
   nombreDeTanda,
@@ -143,7 +144,7 @@ function TablaAwada({ resumen }: { resumen: ReturnType<typeof resumenAwada> }) {
 }
 
 /** Lista de olas del WMS de un plan (o de una tanda) con el nombre con que se mandan. */
-function ListaOlas({ olas, nombres }: { olas: readonly OlaPlan[]; nombres: { nombre: string; nombreCalPerf: string | null } }) {
+function ListaOlas({ olas, nombres }: { olas: readonly OlaPlan[]; nombres: { nombre: string; nombreCalPerf: string | null; pickeados?: boolean } }) {
   return (
     <ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border/70">
       {olas.map((o) => (
@@ -851,7 +852,7 @@ export function ArmarPlan({
                         ))}
                       </p>
                       {o.ok ? (
-                        <ListaOlas olas={o.olas} nombres={nombresDeTanda(tanda.numero)} />
+                        <ListaOlas olas={o.olas} nombres={{ ...nombresDeTanda(tanda.numero), pickeados }} />
                       ) : (
                         <Aviso tono="rose" role="alert">
                           {o.error}
@@ -866,7 +867,7 @@ export function ArmarPlan({
             <div className="flex flex-col gap-1">
               <span className={ETIQUETA}>Olas en el WMS</span>
               {olasUnico.ok ? (
-                <ListaOlas olas={olasUnico.olas} nombres={{ nombre: valorNombre, nombreCalPerf: valorCalPerf.trim() !== "" ? valorCalPerf : null }} />
+                <ListaOlas olas={olasUnico.olas} nombres={{ nombre: valorNombre, nombreCalPerf: valorCalPerf.trim() !== "" ? valorCalPerf : null, pickeados }} />
               ) : (
                 <Aviso tono="rose" role="alert">
                   {olasUnico.error}
@@ -886,6 +887,11 @@ export function ArmarPlan({
         {enTandas && resumen.lineas > 0 && <p className="text-xs text-muted-foreground">Nombre base: a cada tanda se le agrega su número.</p>}
         {esAwada && resumen.lineas > 0 && (
           <p className="text-xs text-muted-foreground">Todas las olas llevan el mismo nombre; las distingue el número de plan del WMS.</p>
+        )}
+        {pickeados && resumen.lineas > 0 && (
+          <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+            Pickeados: las olas se mandan al WMS terminadas en &quot;PEND&quot; (ej.: {conPend(valorNombre || "MAR CHK")}).
+          </p>
         )}
         <input
           id={idNombre}

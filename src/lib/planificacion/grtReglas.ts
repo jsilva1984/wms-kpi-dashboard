@@ -128,15 +128,26 @@ export function conLetra(nombre: string, letra: string): string {
   return /\d$/.test(base) ? `${base}${letra}` : `${base} ${letra}`;
 }
 
+/** Terminación de las olas del modo Pickeados (pedido del usuario 22/12/2026, AWADA y otras marcas). */
+export const SUFIJO_PICKEADOS = "PEND";
+
+/** Nombre terminado en " PEND" (recortando la base para no pasar del largo máximo); igual si ya termina así. */
+export function conPend(nombre: string): string {
+  const n = nombre.trimEnd();
+  if (n === "" || new RegExp(`(^|\\s)${SUFIJO_PICKEADOS}$`, "i").test(n)) return n;
+  return `${n.slice(0, MAX_LARGO_NOMBRE_OLA - SUFIJO_PICKEADOS.length - 1).trimEnd()} ${SUFIJO_PICKEADOS}`;
+}
+
 /**
  * Nombre con el que se manda al WMS una ola del plan. Las de CAL/PERF pueden llevar su propio nombre; una ola partida
- * ("RESTO A", "CAL/PERF B") agrega su letra al nombre.
+ * ("RESTO A", "CAL/PERF B") agrega su letra al nombre. En el modo Pickeados el nombre termina en " PEND".
  */
-export function nombreDeOla(plan: { nombre: string; nombreCalPerf: string | null }, subola: string): string {
+export function nombreDeOla(plan: { nombre: string; nombreCalPerf: string | null; pickeados?: boolean }, subola: string): string {
   const esCalPerf = subola === SUBOLA_CAL_PERF || subola.startsWith(`${SUBOLA_CAL_PERF} `);
   const base = esCalPerf && plan.nombreCalPerf ? plan.nombreCalPerf : plan.nombre;
   const letra = subola.match(/^(?:CAL\/PERF|RESTO|TODOS) ([A-Z])$/)?.[1];
-  return letra ? conLetra(base, letra) : base;
+  const nombre = letra ? conLetra(base, letra) : base;
+  return plan.pickeados ? conPend(nombre) : nombre;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -418,6 +418,15 @@ describe("ejecutarOlasAwada", () => {
     expect(enviados).toEqual(["ok"]);
   });
 
+  it("(h''') en modo Pickeados las olas se mandan terminadas en PEND", async () => {
+    const lineas = [ln("P1", "REMERAS", 40)];
+    const wms = crearWms();
+    wms.cargar(lineas);
+    const plan = planAwada(lineas, 30, { pickeados: true });
+    await correr(plan, wms.deps, { enviados: [] });
+    expect(wms.envios.map((e) => e.get("nombre"))).toEqual([`${plan.nombre} PEND`, `${plan.nombre} PEND`]);
+  });
+
   it("(i) sin sector: error sin leer ni enviar", async () => {
     const wms = crearWms();
     wms.cargar(LINEAS_BASE);

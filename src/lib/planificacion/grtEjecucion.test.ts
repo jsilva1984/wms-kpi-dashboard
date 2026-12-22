@@ -781,6 +781,8 @@ describe("ejecutarPlan en modo Pickeados (otras marcas)", () => {
     expect(r).toMatchObject({ resultado: "ok", envios: 2 });
     expect(r.planificadas).toHaveLength(4);
     expect(wms.envios.every((e) => e.get("paquetes[0].punto_picking") === "2")).toBe(true);
+    // Las olas de Pickeados terminan en PEND.
+    expect(wms.envios.map((e) => e.get("nombre"))).toEqual(["CHEEKY REP 02/11 · 1 PEND", "CHEEKY REP 02/11 · 1 PEND"]);
   });
 
   it("sin el modo Pickeados, un pedido en OD_PICKEADA se toma como ya planificado (no se envía)", async () => {
