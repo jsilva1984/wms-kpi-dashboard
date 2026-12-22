@@ -253,12 +253,20 @@ export function advertenciaDePlanGenerado(cuerpo: string): string[] | null {
 }
 
 const SIN_STOCK = /no puede surtirse porque no hay stock/i;
+/** ERROR del WMS cuando ninguna unidad de la ola tiene stock (visto el 22/12/2026 en un plan AWADA · Pickeados). */
+const SIN_UNIDADES_DISPONIBLES = /no se encontraron unidades disponibles/i;
+export const MENSAJE_SIN_UNIDADES = "No se encontraron unidades disponibles (sin stock)";
 
 /**
- * Respuesta ADVERTENCIA SIN "PLAN GENERADO" cuyos mensajes son todos "El SKU … no puede surtirse porque no hay stock en el
- * sector indicado": no había nada con stock para planificar. Es el resultado normal de planificar algo sin stock (por
- * ejemplo las unidades que quedaron pendientes de un plan anterior), no una falla: la línea sigue pendiente en el WMS.
- * Devuelve los avisos limpios, o null si la respuesta es otra cosa.
+ * Respuesta del WMS que solo dice que no había nada con stock para planificar. Es el resultado normal de planificar
+ * algo sin stock (por ejemplo las unidades que quedaron pendientes de un plan anterior), no una falla: la línea sigue
+ * pendiente en el WMS (pedido del usuario: "esto no es un error, es el resultado esperado cuando no hay stock"). Dos
+ * formas:
+ *  - ADVERTENCIA sin "PLAN GENERADO" con todos los mensajes "El SKU … no puede surtirse porque no hay stock en el sector
+ *    indicado" → devuelve esos avisos limpios.
+ *  - ERROR con todos los mensajes "… No se han podido planificar los paquetes, no se encontraron unidades disponibles"
+ *    → devuelve [MENSAJE_SIN_UNIDADES].
+ * null si la respuesta es otra cosa (eso sí es una falla).
  */
 export function soloSinStock(cuerpo: string): string[] | null {
   let json: unknown;
@@ -267,12 +275,15 @@ export function soloSinStock(cuerpo: string): string[] | null {
   } catch {
     return null;
   }
-  if (!esObjeto(json) || json.resultado !== "ADVERTENCIA" || !Array.isArray(json.mensajes)) return null;
+  if (!esObjeto(json) || !Array.isArray(json.mensajes)) return null;
   const mensajes = (json.mensajes as unknown[])
     .filter((m): m is string => typeof m === "string")
     .map((m) => m.replace(/<[^>]*>/g, "").replace(/^@/, "").trim())
     .filter(Boolean);
-  if (mensajes.length === 0 || mensajes.some((m) => /PLAN GENERADO/i.test(m) || !SIN_STOCK.test(m))) return null;
+  if (mensajes.length === 0) return null;
+  if (json.resultado === "ERROR") return mensajes.every((m) => SIN_UNIDADES_DISPONIBLES.test(m)) ? [MENSAJE_SIN_UNIDADES] : null;
+  if (json.resultado !== "ADVERTENCIA") return null;
+  if (mensajes.some((m) => /PLAN GENERADO/i.test(m) || !SIN_STOCK.test(m))) return null;
   return mensajes;
 }
 
