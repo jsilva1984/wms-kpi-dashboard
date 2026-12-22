@@ -127,7 +127,7 @@ export function esPendiente(l: LineaWms): boolean {
  */
 export const ESTADOS_PICKEADOS: readonly string[] = ["OD_PICKEADA", "OD_PLANIFICADA"];
 
-/** Línea del modo Pickeados: igual que esPendiente pero con el pedido en OD_PICKEADA u OD_PLANIFICADA (el seller lo filtra quien llama). */
+/** Línea del modo Pickeados (cualquier marca): igual que esPendiente pero con el pedido en OD_PICKEADA u OD_PLANIFICADA. */
 export function esPendientePickeado(l: LineaWms): boolean {
   return (
     l.tipoOrden !== null &&
@@ -144,6 +144,12 @@ export function esPendientePickeado(l: LineaWms): boolean {
 /** Una línea ya no espera planificación: el pedido salió de OD_PENDIENTE o no le quedan unidades sin planificar. */
 export const estaPlanificada = (l: Pick<LineaWms, "estado" | "uniPend">): boolean => l.estado !== ESTADO_PENDIENTE || !(l.uniPend >= 1);
 
+/**
+ * Modo Pickeados: el pedido nunca está en OD_PENDIENTE, así que una línea ya no espera planificación cuando no le quedan
+ * unidades sin planificar (o el pedido pasó a OD_TERMINADO: no se le planifica nada más).
+ */
+export const estaPlanificadaPickeado = (l: Pick<LineaWms, "estado" | "uniPend">): boolean => l.estado === "OD_TERMINADO" || !(l.uniPend >= 1);
+
 // ---------------------------------------------------------------------------------------------
 // Ejecución
 // ---------------------------------------------------------------------------------------------
@@ -157,6 +163,8 @@ export type PlanEjecutable = {
   sectorIds: number[] | null;
   pickerId: number | null;
   lineas: LineaPlan[];
+  /** Modo Pickeados: "ya planificada" se decide por las unidades sin planificar, no por OD_PENDIENTE. */
+  pickeados?: boolean;
 };
 
 /**
@@ -339,6 +347,7 @@ export async function ejecutarPlan(
   opciones: { enviados: ("ok" | "error")[]; pausaSeg: number }
 ): Promise<{ resultado: ResultadoPlan; mensaje: string; planificadas: ClaveLinea[]; envios: number }> {
   const { enviados, pausaSeg } = opciones;
+  const planificada = plan.pickeados ? estaPlanificadaPickeado : estaPlanificada;
   const sinEnvio = (resultado: "error" | "omitida", mensaje: string) => ({ resultado, mensaje, planificadas: [], envios: 0 });
   const desde = desdeDelPlan(plan);
 
@@ -384,7 +393,7 @@ export async function ejecutarPlan(
   // planes de la corrida, ver planificar_grt_resultado).
   for (const s of subolas) {
     const actuales = s.lineas.map(enWms);
-    const yaPlanificadas = actuales.filter(estaPlanificada).length;
+    const yaPlanificadas = actuales.filter(planificada).length;
     if (yaPlanificadas === actuales.length) {
       salteadas++;
       planificadas.push(...clavesDe(s.lineas));
@@ -450,7 +459,7 @@ export async function ejecutarPlan(
   for (const m of mandadas) {
     const hechas = m.s.lineas.every((l) => {
       const v = despuesPorClave.get(claveLinea(l));
-      return v !== undefined && estaPlanificada(v);
+      return v !== undefined && planificada(v);
     });
     if (m.sinStock) {
       // No había nada con stock: las líneas siguen pendientes (vuelven al árbol) y no es una falla.

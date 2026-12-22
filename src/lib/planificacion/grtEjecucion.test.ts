@@ -762,3 +762,42 @@ describe("esPendientePickeado (AWADA modo Pickeados)", () => {
     expect(esPendientePickeado(linea({ estado_pedido: "OD_PICKEADA", tipo_orden: "ECOM" }))).toBe(false);
   });
 });
+
+describe("ejecutarPlan en modo Pickeados (otras marcas)", () => {
+  const pickear = (wms: ReturnType<typeof crearWms>, lineas: ClaveLinea[], uniPend = 2) => {
+    wms.marcar(lineas, "OD_PICKEADA");
+    for (const l of lineas) {
+      const k = `${l.pedido}|${l.grupo}|${l.tienda}`;
+      const v = wms.estado.get(k);
+      if (v) wms.estado.set(k, { ...v, uniPend, puntoPicking: String(uniPend) });
+    }
+  };
+
+  it("planifica las unidades que le quedan a pedidos en OD_PICKEADA y confirma por las unidades, no por el estado", async () => {
+    const wms = crearWms();
+    const plan = { ...planDe(1), pickeados: true };
+    pickear(wms, plan.lineas);
+    const r = await correr(plan, wms.deps);
+    expect(r).toMatchObject({ resultado: "ok", envios: 2 });
+    expect(r.planificadas).toHaveLength(4);
+    expect(wms.envios.every((e) => e.get("paquetes[0].punto_picking") === "2")).toBe(true);
+  });
+
+  it("sin el modo Pickeados, un pedido en OD_PICKEADA se toma como ya planificado (no se envía)", async () => {
+    const wms = crearWms();
+    const plan = planDe(1);
+    pickear(wms, plan.lineas);
+    const r = await correr(plan, wms.deps);
+    expect(r.resultado).toBe("omitida");
+    expect(wms.envios).toHaveLength(0);
+  });
+
+  it("en Pickeados, una línea sin unidades restantes o de un pedido OD_TERMINADO ya no se envía", async () => {
+    const wms = crearWms();
+    const plan = { ...planDe(1), pickeados: true };
+    pickear(wms, plan.lineas, 0);
+    const r = await correr(plan, wms.deps);
+    expect(r.resultado).toBe("omitida");
+    expect(wms.envios).toHaveLength(0);
+  });
+});

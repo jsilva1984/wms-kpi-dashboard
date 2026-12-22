@@ -234,6 +234,20 @@ describe("AWADA en el tablero", () => {
     });
   });
 
+  it("modo Pickeados en otras marcas: el plan normal también puede ser de líneas pickeadas, sin mezclar", () => {
+    const vig = new Map<string, LineaVigente>([
+      [claveLinea({ pedido: "C1", grupo: "REMERAS", tienda: "1" }), v({ uniPend: 2, marcaId: CHEEKY, seller: "CHEEKY", pickeado: true })],
+      [claveLinea({ pedido: "C2", grupo: "REMERAS", tienda: "1" }), v({ uniPend: 5, marcaId: CHEEKY, seller: "CHEEKY" })],
+    ]);
+    const base = { ...plan([{ pedido: "C1", grupo: "REMERAS", tienda: "1" }], null), marcaId: CHEEKY };
+    const ok = emparejarConLineasVigentes({ ...base, pickeados: true }, vig);
+    if (!ok.ok) throw new Error(ok.error);
+    expect(ok.unidades).toBe(2);
+    expect(emparejarConLineasVigentes(base, vig)).toMatchObject({ ok: false, error: expect.stringMatching(/Pickeados/) });
+    const mezcla = { ...base, pickeados: true, lineas: [...base.lineas, { pedido: "C2", grupo: "REMERAS", tienda: "1" }] };
+    expect(emparejarConLineasVigentes(mezcla, vig).ok).toBe(false);
+  });
+
   it("AWADA y las otras marcas no se mezclan", () => {
     const conOtra = emparejarConLineasVigentes(plan([{ pedido: "P2", grupo: "REMERAS", tienda: "1" }], { unidadesPorOla: 30, unificar: false }), vigentes);
     expect(conOtra.ok).toBe(false);
