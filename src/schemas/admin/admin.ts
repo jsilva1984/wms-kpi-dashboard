@@ -255,7 +255,7 @@ export const PLANTILLAS_ROL = [
   {
     id: "precios",
     nombre: "Precios",
-    descripcion: "Validar SKU en PT de ingreso y transferirlos a una PA del sector de precios.",
+    descripcion: "Validar SKU (PT más nueva con stock) y transferirlos a una PA del sector de precios.",
     permisos: ["precios.transferir"],
   },
 ] as const satisfies ReadonlyArray<{

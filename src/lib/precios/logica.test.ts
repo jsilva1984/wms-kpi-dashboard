@@ -5,7 +5,8 @@ import {
   disponiblesDeStock,
   formTransferirSku,
   paDeRespuesta,
-  ptsDeIngreso,
+  paginaDePallets,
+  ptsDelSku,
   resultadoDeTransferencia,
 } from "@/lib/precios/logica";
 import { TransferirPreciosBodySchema, ValidarPreciosBodySchema } from "@/schemas/precios/precios";
@@ -21,21 +22,33 @@ describe("agruparLecturas", () => {
   });
 });
 
-describe("ptsDeIngreso", () => {
-  // Forma real de pallet/find_by_paginated?sku=I2700141%2540U (21/12/2026), recortada.
+describe("ptsDelSku", () => {
+  // Formas reales de pallet/find_by_paginated?sku=&tipo=PT (22/12/2026), recortadas.
   const pagina = {
     content: [
-      { palletId: 1598227, numero: "PA1598227", tipo: "PA", es_ingreso: null, estadoValor: null, ubicacionCodigo: "SP2", unidades: 60 },
-      { palletId: 1616151, numero: "PT1616151", tipo: "PT", es_ingreso: true, estadoValor: "PA_CONTEO_CERRADO", ubicacionCodigo: "SP", unidades: 7400 },
-      { palletId: 323901, numero: "DE323901", tipo: "PT", es_ingreso: true, estadoValor: null, ubicacionCodigo: "SU" },
-      { palletId: 70153, numero: "PT70153", tipo: "PT", es_ingreso: null, estadoValor: null, ubicacionCodigo: null },
+      { palletId: 37522, numero: "PT37522", fecha: "2023-09-25T13:20:13.000+00:00", tipo: "PT", es_ingreso: null, estadoValor: null, ubicacionCodigo: "A1" },
+      { palletId: 1192332, numero: "90000000338080", fecha: "2026-02-20T17:26:24.000+00:00", tipo: "PT", es_ingreso: null },
+      { palletId: 1616151, numero: "PT1616151", fecha: "2026-12-18T17:55:18.000+00:00", tipo: "PT", es_ingreso: true, estadoValor: "PA_CONTEO_CERRADO", ubicacionCodigo: "SP" },
+      { palletId: 1500000, numero: "pt1500000", fecha: "2026-12-18T17:55:18.000+00:00", tipo: "PT", es_ingreso: false },
+      { palletId: 1616151, numero: "PT1616151", fecha: "2026-12-18T17:55:18.000+00:00", tipo: "PT" },
+      { palletId: 999, numero: "PT999", fecha: null, tipo: "PT" },
     ],
-    totalElements: 4,
+    totalElements: 6,
   };
-  it("solo PT con la marca de ingreso (y número que empieza con PT)", () => {
-    expect(ptsDeIngreso(pagina)).toEqual([
-      { palletId: 1616151, numero: "PT1616151", estado: "PA_CONTEO_CERRADO", ubicacion: "SP" },
-    ]);
+  it("cualquier PT (con o sin marca de ingreso), de la más nueva a la más vieja, sin repetidas", () => {
+    const { filas, total } = paginaDePallets(pagina);
+    expect(total).toBe(6);
+    expect(ptsDelSku(filas).map((p) => p.numero)).toEqual(["PT1616151", "PT1500000", "PT37522", "PT999"]);
+    expect(ptsDelSku(filas)[0]).toEqual({
+      palletId: 1616151,
+      numero: "PT1616151",
+      estado: "PA_CONTEO_CERRADO",
+      ubicacion: "SP",
+      fecha: "2026-12-18T17:55:18.000+00:00",
+    });
+  });
+  it("sin totalElements usa el largo de la página", () => {
+    expect(paginaDePallets({ content: [{}, {}] }).total).toBe(2);
   });
 });
 

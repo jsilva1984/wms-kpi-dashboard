@@ -3,8 +3,8 @@ import { z } from "zod";
 /**
  * CONTRATO — Precios. Llevar mercadería al sector de precios sin Agente, todo por endpoint del WMS:
  *  1. Se cargan SKU (escáner USB o pegado). Los repetidos se suman: cantidad = cantidad de lecturas.
- *  2. Validar: por cada SKU, las PT de INGRESO (`es_ingreso`) con stock de ese SKU
- *     (`pallet/find_by_paginated?sku=&tipo=PT` + `pallet/{id}/stock`).
+ *  2. Validar: por cada SKU, la PT MÁS NUEVA (por fecha del contenedor) que tiene stock de ese SKU, tenga o no
+ *     la marca de ingreso (`pallet/find_by_paginated?sku=&tipo=PT` + `pallet/{id}/stock`).
  *  3. Transferir: lo seleccionado, de su PT a una PA que se pide antes (`pallet/find_by_paginated?numero=`), con
  *     `POST wms/transferir_sku` (opción 6 "Transfer.SKU/EAN" de la handheld), un SKU por llamada, con el
  *     usuario del WMS del tablero. Cada transferencia queda registrada en `precios_transferencias`.
@@ -54,7 +54,7 @@ export const ValidarPreciosBodySchema = z.object({
 });
 export type ValidarPreciosBody = z.input<typeof ValidarPreciosBodySchema>;
 
-/** Una PT de ingreso que tiene el SKU. */
+/** La PT de la que se toma el SKU. */
 export const PtDisponibleSchema = z.object({
   palletId: z.number().int().positive(),
   numero: z.string(),
@@ -62,13 +62,16 @@ export const PtDisponibleSchema = z.object({
   disponibles: z.number().int().min(0),
   estado: z.string().nullable(),
   ubicacion: z.string().nullable(),
+  /** Fecha del contenedor en el WMS (ISO), la que define cuál es la más nueva. */
+  fecha: z.string().nullable(),
 });
 export type PtDisponible = z.infer<typeof PtDisponibleSchema>;
 
 /**
- * Resultado de validar un SKU. `pts` viene ordenado por `disponibles` desc (la primera es la sugerida).
- *  - ok: tiene al menos una PT de ingreso con stock.
- *  - sin_pt: no hay PT de ingreso con stock del SKU.
+ * Resultado de validar un SKU. `pts` trae como mucho una PT: la más nueva con stock del SKU (decisión del
+ * usuario 22/12/2026: no importa la marca de ingreso, siempre una PT y siempre la más nueva).
+ *  - ok: hay una PT con stock del SKU.
+ *  - sin_pt: ninguna PT tiene stock del SKU.
  *  - error: el WMS falló al consultar ese SKU (`mensaje`).
  */
 export const SkuValidadoSchema = z.object({

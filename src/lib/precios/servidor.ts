@@ -10,7 +10,8 @@ import {
   disponiblesDeStock,
   formTransferirSku,
   paDeRespuesta,
-  ptsDeIngreso,
+  paginaDePallets,
+  ptsDelSku,
   resultadoDeTransferencia,
 } from "@/lib/precios/logica";
 import { abrirSesionWms, endpointStockPallet, WmsError, type SesionWms } from "@/lib/wms/cliente";
@@ -39,10 +40,13 @@ const MENSAJE_INTERNO = "Ocurrió un error inesperado. Intentá de nuevo.";
 
 /** SKU consultados a la vez al validar (cada uno hace 1 + N lecturas al WMS). */
 const SKU_EN_PARALELO = 4;
-/** PT de un mismo SKU consultadas a la vez. */
-const PT_EN_PARALELO = 4;
-/** Contenedores por página al buscar un SKU (un SKU rara vez está en más). */
-const LIMITE_PALLETS = 200;
+/**
+ * Contenedores por página al buscar un SKU. El WMS no deja ordenar (devuelve del más viejo al más nuevo), así que
+ * hay que traerlos todos para saber cuál es la PT más nueva. Verificado: limit=1000 funciona (66 filas en ~4 s).
+ */
+const LIMITE_PALLETS = 1000;
+/** Tope de páginas por SKU (5.000 contenedores). */
+const MAX_PAGINAS = 5;
 
 /* ---------------- Errores ---------------- */
 
@@ -137,21 +141,35 @@ const mensajeDe = (err: unknown): string =>
 
 async function validarSku(sesion: SesionWms, sku: string, cantidad: number): Promise<SkuValidado> {
   try {
-    const pts = ptsDeIngreso(
-      await sesion.getJson(
-        "pallet/find_by_paginated",
-        new URLSearchParams({ sku, tipo: "PT", page: "1", start: "0", limit: String(LIMITE_PALLETS) }),
-      ),
-    );
-    const conStock: PtDisponible[] = (
-      await mapLimitado(pts, PT_EN_PARALELO, async (pt) => ({
-        ...pt,
-        disponibles: disponiblesDeStock(await sesion.getJson(endpointStockPallet(pt.palletId), new URLSearchParams()), sku),
-      }))
-    )
-      .filter((p) => p.disponibles > 0)
-      .sort((a, b) => b.disponibles - a.disponibles || a.numero.localeCompare(b.numero));
-    return { sku, cantidad, resultado: conStock.length > 0 ? "ok" : "sin_pt", pts: conStock, mensaje: null };
+    const filas: unknown[] = [];
+    for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+      const { filas: lote, total } = paginaDePallets(
+        await sesion.getJson(
+          "pallet/find_by_paginated",
+          new URLSearchParams({
+            sku,
+            tipo: "PT",
+            page: String(pagina),
+            start: String((pagina - 1) * LIMITE_PALLETS),
+            limit: String(LIMITE_PALLETS),
+          }),
+        ),
+      );
+      filas.push(...lote);
+      if (lote.length < LIMITE_PALLETS || filas.length >= total) break;
+    }
+    // De la más nueva a la más vieja: la primera con stock del SKU es la elegida.
+    for (const pt of ptsDelSku(filas)) {
+      const disponibles = disponiblesDeStock(
+        await sesion.getJson(endpointStockPallet(pt.palletId), new URLSearchParams()),
+        sku,
+      );
+      if (disponibles > 0) {
+        const elegida: PtDisponible = { ...pt, disponibles };
+        return { sku, cantidad, resultado: "ok", pts: [elegida], mensaje: null };
+      }
+    }
+    return { sku, cantidad, resultado: "sin_pt", pts: [], mensaje: null };
   } catch (err) {
     if (err instanceof WmsError && err.codigo === "WMS_LOGIN") throw err;
     return { sku, cantidad, resultado: "error", pts: [], mensaje: mensajeDe(err) };
