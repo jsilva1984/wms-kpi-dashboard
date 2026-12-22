@@ -7,6 +7,7 @@ import {
   Encabezado,
   estadoFila,
   filasTexto,
+  fmtDiaHora,
   NUM,
   PILL,
   ptElegida,
@@ -22,7 +23,7 @@ const ESTADOS: Record<EstadoFila, { texto: string; clase: string }> = {
   listo: { texto: "Listo", clase: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   supera: { texto: "Supera stock", clase: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
   cantidad: { texto: "Cantidad inválida", clase: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
-  sin_pt: { texto: "Sin PT de ingreso", clase: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
+  sin_pt: { texto: "Sin PT con stock", clase: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
   error: { texto: "Error WMS", clase: "bg-rose-500/15 text-rose-700 dark:text-rose-300" },
 };
 
@@ -81,7 +82,7 @@ export function TablaValidacion({
         icono={ListChecks}
         paso={2}
         titulo="Validación"
-        descripcion="Elegí la PT de ingreso de cada SKU, ajustá la cantidad y marcá lo que se transfiere."
+        descripcion="Se toma la PT más nueva con stock de cada SKU. Ajustá la cantidad y marcá lo que se transfiere."
       />
 
       {desactualizada && (
@@ -104,7 +105,7 @@ export function TablaValidacion({
                 />
               </th>
               <th scope="col" className="px-3 py-2.5">SKU</th>
-              <th scope="col" className="px-3 py-2.5">PT de ingreso</th>
+              <th scope="col" className="px-3 py-2.5">PT más nueva</th>
               <th scope="col" className="px-3 py-2.5 text-right">Disponible en PT</th>
               <th scope="col" className="px-3 py-2.5 text-right">Cantidad</th>
               <th scope="col" className="px-3 py-2.5">Estado</th>
@@ -197,7 +198,7 @@ function FilaTabla({
         {f.pts.length > 1 ? (
           <div className="flex items-center gap-2">
             <select
-              aria-label={`PT de ingreso de ${f.sku}`}
+              aria-label={`PT de ${f.sku}`}
               value={f.ptNumero ?? ""}
               disabled={bloqueada}
               onChange={(e) => onCambiar({ ptNumero: e.target.value })}
@@ -214,9 +215,14 @@ function FilaTabla({
             </span>
           </div>
         ) : tienePt ? (
-          <span className={cn(NUM, "font-semibold text-blue-700 dark:text-blue-300")} title={pt.ubicacion ?? undefined}>
-            {pt.numero}
-          </span>
+          <div className="flex flex-col leading-tight">
+            <span className={cn(NUM, "font-semibold text-blue-700 dark:text-blue-300")} title={pt.ubicacion ?? undefined}>
+              {pt.numero}
+            </span>
+            {pt.fecha && !Number.isNaN(Date.parse(pt.fecha)) && (
+              <span className={cn(NUM, "text-xs text-muted-foreground")}>{fmtDiaHora.format(new Date(pt.fecha))}</span>
+            )}
+          </div>
         ) : (
           <span className="text-muted-foreground">—</span>
         )}

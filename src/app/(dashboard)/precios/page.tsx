@@ -14,7 +14,7 @@ export default function PreciosPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Precios</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Escaneá los SKU que van al sector de precios, validá en qué PT de ingreso están y transferilos a una PA.
+          Escaneá los SKU que van al sector de precios, validá de qué PT salen (la más nueva con stock) y transferilos a una PA.
         </p>
       </div>
       <Suspense fallback={<PreciosSkeleton />}>

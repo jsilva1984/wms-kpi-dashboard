@@ -29,36 +29,49 @@ const PalletFilaSchema = z
     palletId: z.number().int(),
     numero: z.string(),
     tipo: z.string().nullable().optional(),
-    es_ingreso: z.boolean().nullable().optional(),
+    fecha: z.string().nullable().optional(),
     estadoValor: z.string().nullable().optional(),
     ubicacionCodigo: z.string().nullable().optional(),
   })
   .loose();
-const PaginaPalletsSchema = z.object({ content: z.array(z.unknown()) }).loose();
+const PaginaPalletsSchema = z.object({ content: z.array(z.unknown()), totalElements: z.number().optional() }).loose();
 
-export type PtIngreso = Omit<PtDisponible, "disponibles">;
+export type PtDelSku = Omit<PtDisponible, "disponibles">;
+
+/** Página de `pallet/find_by_paginated`: filas crudas y total. */
+export function paginaDePallets(json: unknown): { filas: unknown[]; total: number } {
+  const pagina = PaginaPalletsSchema.parse(json);
+  return { filas: pagina.content, total: pagina.totalElements ?? pagina.content.length };
+}
+
+const tiempo = (fecha: string | null): number => {
+  const t = fecha === null ? Number.NaN : Date.parse(fecha);
+  return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+};
 
 /**
- * `pallet/find_by_paginated?sku=&tipo=PT` → PT marcadas como ingreso (`es_ingreso: true`, columna "Ingreso?"
- * de Contenedores). El prefijo del número también tiene que ser PT: con algunos filtros el WMS devuelve otros
- * tipos con `tipo` = "PT".
+ * Filas de `pallet/find_by_paginated?sku=&tipo=PT` → PT que tienen el SKU, de la MÁS NUEVA a la más vieja (fecha
+ * del contenedor; a igual fecha, mayor palletId). La marca de ingreso no importa. Solo números que empiezan con
+ * PT: con `tipo=PT` el WMS también devuelve contenedores numerados 9000… con `tipo` = "PT".
  */
-export function ptsDeIngreso(json: unknown): PtIngreso[] {
-  const pagina = PaginaPalletsSchema.parse(json);
-  const out: PtIngreso[] = [];
-  for (const crudo of pagina.content) {
+export function ptsDelSku(filas: readonly unknown[]): PtDelSku[] {
+  const out: PtDelSku[] = [];
+  const vistos = new Set<number>();
+  for (const crudo of filas) {
     const p = PalletFilaSchema.safeParse(crudo);
     if (!p.success) continue;
     const f = p.data;
-    if (f.es_ingreso !== true || !f.numero.toUpperCase().startsWith("PT")) continue;
+    if (!f.numero.toUpperCase().startsWith("PT") || vistos.has(f.palletId)) continue;
+    vistos.add(f.palletId);
     out.push({
       palletId: f.palletId,
       numero: f.numero.toUpperCase(),
       estado: f.estadoValor ?? null,
       ubicacion: f.ubicacionCodigo ?? null,
+      fecha: f.fecha ?? null,
     });
   }
-  return out;
+  return out.sort((a, b) => tiempo(b.fecha) - tiempo(a.fecha) || b.palletId - a.palletId);
 }
 
 const StockFilaSchema = z
