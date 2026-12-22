@@ -69,6 +69,11 @@ export const OpcionesAwadaSchema = z.object({
   unidadesPorOla: z.number().int().min(1).max(MAX_UNIDADES_POR_OLA),
   /** true = los grupos comparten olas (subola TODOS LOS GRUPOS); false = olas por grupo. */
   unificar: z.boolean(),
+  /**
+   * Modo "Pickeados" (22/12/2026): líneas de pedidos en OD_PICKEADA u OD_PLANIFICADA con unidades sin planificar; se
+   * planifican solo esas unidades. false = modo actual (OD_PENDIENTE). Un plan no mezcla los dos.
+   */
+  pickeados: z.boolean().default(false),
 });
 export type OpcionesAwada = z.infer<typeof OpcionesAwadaSchema>;
 export const SIN_GRUPO_CLIENTE = "Sin grupo de clientes";
@@ -107,6 +112,8 @@ export const LineaGrtSchema = z.object({
   pes: z.boolean(),
   /** "Es retira?" (B2B); false = transporte o sin dato. */
   retira: z.boolean(),
+  /** Solo AWADA: el pedido ya está pickeado (OD_PICKEADA / OD_PLANIFICADA) y se planifica lo que le queda (modo Pickeados). */
+  pickeado: z.boolean().default(false),
 });
 export type LineaGrt = z.infer<typeof LineaGrtSchema>;
 
@@ -206,7 +213,7 @@ export const PlanGrtSchema = z.object({
   /** Líneas y unidades por subola (= ola del WMS). En AWADA, por grupo, con cuántas olas tiene cada uno. */
   subolas: z.array(z.object({ subola: z.string(), lineas: entero, unidades: entero, olas: entero.optional() })),
   /** Solo planes AWADA. */
-  awada: z.object({ unidadesPorOla: entero, unificado: z.boolean() }).nullable(),
+  awada: z.object({ unidadesPorOla: entero, unificado: z.boolean(), pickeados: z.boolean().default(false) }).nullable(),
   estado: EstadoPlanGrtSchema,
   mensaje: z.string().nullable(),
   corridaId: entero.nullable(),

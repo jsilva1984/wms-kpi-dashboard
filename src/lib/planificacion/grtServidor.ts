@@ -8,7 +8,7 @@ import { cargarMaestros } from "@/lib/maestros/cargar";
 import { leerPaginado, llamarRpc } from "@/lib/maestros/supabase";
 import { esMarcaAwada, subolaAwada } from "@/lib/planificacion/grtAwada";
 import { ejecutarOlasAwada, PROGRESO_VACIO, type PlanAwadaEjecutable, type ProgresoAwada } from "@/lib/planificacion/grtEjecucionAwada";
-import { aLineaWms, ejecutarPlan, type ResultadoPlan, esPendiente, type DepsEjecucion, type LineaWms, type PlanEjecutable } from "@/lib/planificacion/grtEjecucion";
+import { aLineaWms, ejecutarPlan, type ResultadoPlan, esPendiente, esPendientePickeado, type DepsEjecucion, type LineaWms, type PlanEjecutable } from "@/lib/planificacion/grtEjecucion";
 import {
   claveLinea,
   emparejarConLineasVigentes,
@@ -66,13 +66,19 @@ async function leerGrilla(sesion: SesionWms, desde: string, tipo: TipoGrt | null
 
 /**
  * Líneas pendientes de planificar: Reposición de la grilla completa y B2B de la consulta filtrada por tipo
- * (la única en la que el WMS completa "Es retira?").
+ * (la única en la que el WMS completa "Es retira?"). Además, solo de AWADA, las de pedidos pickeados con unidades sin
+ * planificar (modo Pickeados), marcadas con `pickeado`.
  */
-async function leerPendientesWms(sesion: SesionWms): Promise<LineaWms[]> {
+async function leerPendientesWms(sesion: SesionWms): Promise<(LineaWms & { pickeado: boolean })[]> {
   const desde = fechaHaceDias(DIAS_LECTURA);
   const [general, b2b] = await Promise.all([leerGrilla(sesion, desde, null), leerGrilla(sesion, desde, "B2B")]);
   if (general.length === 0) throw new ErrorGrt("CONFLICTO", `El WMS no devolvió pedidos por GR&T desde ${desde}: no se actualizó nada.`);
-  return [...general.filter((l) => l.tipoOrden !== "B2B"), ...b2b.filter((l) => l.tipoOrden === "B2B")].filter(esPendiente);
+  const out: (LineaWms & { pickeado: boolean })[] = [];
+  for (const l of [...general.filter((x) => x.tipoOrden !== "B2B"), ...b2b.filter((x) => x.tipoOrden === "B2B")]) {
+    if (esPendiente(l)) out.push({ ...l, pickeado: false });
+    else if (esMarcaAwada(l.seller) && esPendientePickeado(l)) out.push({ ...l, pickeado: true });
+  }
+  return out;
 }
 
 const MarcaRowSchema = z.object({ id: z.uuid(), nombre_wms: z.string() });
@@ -119,6 +125,7 @@ export async function actualizarLineas(supabase: SupabaseClient): Promise<Lectur
       uni_pend: l.uniPend,
       fecha_creacion: l.fecha,
       retira: l.tipoOrden === "B2B" ? l.retira : null,
+      pickeado: l.pickeado,
     });
   });
   await llamarRpc(supabase, "planificar_grt_reemplazar_lineas", { p_filas: filas });
@@ -151,11 +158,12 @@ const LineaRowSchema = z.object({
   uni_pend: z.number().int(),
   fecha_creacion: z.string().nullable(),
   retira: z.boolean().nullable(),
+  pickeado: z.boolean(),
 });
 type LineaRow = z.infer<typeof LineaRowSchema>;
 
 const COLUMNAS_LINEA =
-  "pedido, grupo, tienda, tipo_orden, marca_id, seller, nombre_pedido, tienda_nombre, grupo_cliente, subola, uni, uni_pend, fecha_creacion, retira";
+  "pedido, grupo, tienda, tipo_orden, marca_id, seller, nombre_pedido, tienda_nombre, grupo_cliente, subola, uni, uni_pend, fecha_creacion, retira, pickeado";
 
 const leerFilasLineas = (supabase: SupabaseClient) =>
   leerPaginado("planificar_grt_lineas", LineaRowSchema, (d, h) =>
@@ -194,6 +202,7 @@ const aLineaGrt = (r: LineaRow, hoy: string): LineaGrt => ({
   uniPend: r.uni_pend,
   pes: esPedidoPes(r.pedido),
   retira: r.retira === true,
+  pickeado: r.pickeado,
 });
 
 const LecturaRowSchema = z.object({ leido_en: z.string(), leido_por_email: z.string().nullable() });
@@ -269,6 +278,7 @@ const PlanRowSchema = z.object({
   subolas: z.array(z.object({ subola: z.string(), lineas: z.number().int(), unidades: z.number().int(), olas: z.number().int().optional() })),
   unidades_por_ola: z.number().int().nullable(),
   olas: z.array(TrozoAwadaSchema).nullable(),
+  pickeados: z.boolean(),
   progreso: z.unknown(),
   estado: z.enum(["cerrado", "pendiente", "ok", "sin_stock", "error", "omitida"]),
   mensaje: z.string().nullable(),
@@ -279,7 +289,7 @@ const PlanRowSchema = z.object({
 });
 type PlanRow = z.infer<typeof PlanRowSchema>;
 const COLUMNAS_PLAN =
-  "id, nombre, nombre_cal_perf, una_sola_ola, tipo_orden, es_pes, retira, marca_id, seller, sector_id, sector_nombre, picker_id, picker_sso, lineas, cantidad_lineas, cantidad_subolas, unidades, subolas, unidades_por_ola, olas, progreso, estado, mensaje, corrida_id, creado_por_email, creado_en, ejecutado_en";
+  "id, nombre, nombre_cal_perf, una_sola_ola, tipo_orden, es_pes, retira, marca_id, seller, sector_id, sector_nombre, picker_id, picker_sso, lineas, cantidad_lineas, cantidad_subolas, unidades, subolas, unidades_por_ola, olas, pickeados, progreso, estado, mensaje, corrida_id, creado_por_email, creado_en, ejecutado_en";
 
 const iso = (v: string) => new Date(v).toISOString();
 const aPlan = (r: PlanRow): PlanGrt => ({
@@ -300,7 +310,7 @@ const aPlan = (r: PlanRow): PlanGrt => ({
   subolas: r.subolas,
   awada:
     r.unidades_por_ola !== null
-      ? { unidadesPorOla: r.unidades_por_ola, unificado: (r.olas ?? []).some((t) => t.subola === SUBOLA_UNIFICADA) }
+      ? { unidadesPorOla: r.unidades_por_ola, unificado: (r.olas ?? []).some((t) => t.subola === SUBOLA_UNIFICADA), pickeados: r.pickeados }
       : null,
   estado: r.estado,
   mensaje: r.mensaje,
@@ -352,6 +362,7 @@ export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody)
         nombrePedido: f.nombre_pedido,
         fecha: f.fecha_creacion ? f.fecha_creacion.slice(0, 10) : null,
         retira: f.retira,
+        pickeado: f.pickeado,
       },
     ]),
   );
@@ -381,6 +392,7 @@ export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody)
       subolas: r.subolas,
       unidades_por_ola: body.awada?.unidadesPorOla ?? null,
       olas: r.olas,
+      pickeados: body.awada?.pickeados === true,
     },
   });
   return aPlan(await leerPlanRow(supabase, z.coerce.number().int().parse(id)));
@@ -527,6 +539,7 @@ export async function ejecutarSiguiente(supabase: SupabaseClient, corridaId: num
         pickerId: row.picker_id,
         lineas: row.lineas,
         olas: row.olas ?? [],
+        pickeados: row.pickeados,
       };
       r = await ejecutarOlasAwada(plan, { ...deps, ahora: () => Date.now() }, {
         enviados,

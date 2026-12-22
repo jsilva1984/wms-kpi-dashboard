@@ -78,6 +78,7 @@ function TarjetaPlan({
             <span className={cn(PILL, TONO.amber)}>
               {MARCA_AWADA} · <span className={NUM}>{entero(plan.awada.unidadesPorOla)}</span> u./ola
               {plan.awada.unificado && <> · unificado</>}
+              {plan.awada.pickeados && <> · pickeados</>}
             </span>
           )}
           {!enCorrida && (

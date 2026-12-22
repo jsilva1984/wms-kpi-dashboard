@@ -121,6 +121,26 @@ export function esPendiente(l: LineaWms): boolean {
   );
 }
 
+/**
+ * Estados de pedido del modo AWADA "Pickeados" (decisión del usuario 22/12/2026): el pedido ya se pickeó (o se
+ * planificó en parte) y le quedan unidades sin planificar. OD_TERMINADO queda afuera aunque tenga unidades restantes.
+ */
+export const ESTADOS_PICKEADOS: readonly string[] = ["OD_PICKEADA", "OD_PLANIFICADA"];
+
+/** Línea del modo Pickeados: igual que esPendiente pero con el pedido en OD_PICKEADA u OD_PLANIFICADA (el seller lo filtra quien llama). */
+export function esPendientePickeado(l: LineaWms): boolean {
+  return (
+    l.tipoOrden !== null &&
+    TIPOS.includes(l.tipoOrden) &&
+    esGrupoPlanificable(l.grupo) &&
+    l.estado !== null &&
+    ESTADOS_PICKEADOS.includes(l.estado) &&
+    Number.isFinite(l.uniPend) &&
+    l.uniPend >= 1 &&
+    Number.isFinite(l.uni)
+  );
+}
+
 /** Una línea ya no espera planificación: el pedido salió de OD_PENDIENTE o no le quedan unidades sin planificar. */
 export const estaPlanificada = (l: Pick<LineaWms, "estado" | "uniPend">): boolean => l.estado !== ESTADO_PENDIENTE || !(l.uniPend >= 1);
 

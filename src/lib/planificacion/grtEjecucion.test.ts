@@ -10,6 +10,7 @@ import {
   desdeDelPlan,
   ejecutarPlan,
   esPendiente,
+  esPendientePickeado,
   estaPlanificada,
   formularioDe,
   resultadoDe,
@@ -734,5 +735,17 @@ describe("ejecutarPlan", () => {
     expect(r.mensaje).toMatch(/el WMS respondió ADVERTENCIA/);
     expect(r.planificadas).toHaveLength(0);
     expect(enviados).toEqual(["error"]);
+  });
+});
+
+describe("esPendientePickeado (AWADA modo Pickeados)", () => {
+  it("pedidos en OD_PICKEADA u OD_PLANIFICADA con unidades sin planificar; nunca OD_PENDIENTE ni OD_TERMINADO", () => {
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_PICKEADA" }))).toBe(true);
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_PLANIFICADA" }))).toBe(true);
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_PENDIENTE" }))).toBe(false);
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_TERMINADO" }))).toBe(false);
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_PICKEADA", unidades_restantes: 0 }))).toBe(false);
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_PICKEADA", grupo: "PACKAGING" }))).toBe(false);
+    expect(esPendientePickeado(linea({ estado_pedido: "OD_PICKEADA", tipo_orden: "ECOM" }))).toBe(false);
   });
 });
