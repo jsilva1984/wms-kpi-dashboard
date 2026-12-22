@@ -402,6 +402,22 @@ describe("ejecutarOlasAwada", () => {
     expect(enviados).toEqual(["ok", "ok", "ok"]);
   });
 
+  it("(h'') el ERROR 'no se encontraron unidades disponibles' es sin stock, no falla (plan Pickeados del 22/12/2026)", async () => {
+    const SIN_UNIDADES = JSON.stringify({
+      resultado: "ERROR",
+      mensajes: ["@Error al guardar planificación de picking: No se han podido planificar los paquetes, no se encontraron unidades disponibles"],
+    });
+    const lineas = [ln("P1", "DECO", 2)];
+    const wms = crearWms({ responder: () => ({ status: 200, cuerpo: SIN_UNIDADES, planifica: false }) });
+    wms.cargar(lineas);
+    const enviados: ("ok" | "error")[] = [];
+    const r = await correr(planAwada(lineas, 30), wms.deps, { enviados });
+    expect(r.resultado).toBe("sin_stock");
+    expect(r.mensaje).toMatch(/No se encontraron unidades disponibles \(sin stock\)/);
+    expect(wms.pend("P1", "DECO", "T-1")).toBe(2);
+    expect(enviados).toEqual(["ok"]);
+  });
+
   it("(i) sin sector: error sin leer ni enviar", async () => {
     const wms = crearWms();
     wms.cargar(LINEAS_BASE);

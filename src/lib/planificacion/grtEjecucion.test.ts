@@ -333,6 +333,19 @@ describe("formularioDe, subolasDe y desdeDelPlan", () => {
       expect(soloSinStock(otro), otro).toBeNull();
     }
   });
+
+  it("soloSinStock: ERROR 'no se encontraron unidades disponibles' también es sin stock (respuesta real del 22/12/2026)", () => {
+    const real = JSON.stringify({
+      resultado: "ERROR",
+      mensajes: [
+        "@Error al guardar planificación de picking: @Error al guardar planificacion de picking: No se han podido planificar los paquetes, no se encontraron unidades disponibles",
+      ],
+    });
+    expect(soloSinStock(real)).toEqual(["No se encontraron unidades disponibles (sin stock)"]);
+    // Otro ERROR (o uno que mezcla) sigue siendo una falla.
+    const mezcla = JSON.stringify({ resultado: "ERROR", mensajes: ["no se encontraron unidades disponibles", "Sector inexistente"] });
+    for (const otro of [ERROR, mezcla, JSON.stringify({ resultado: "ERROR", mensajes: [] })]) expect(soloSinStock(otro), otro).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
