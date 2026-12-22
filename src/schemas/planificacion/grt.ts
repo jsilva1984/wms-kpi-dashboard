@@ -112,7 +112,7 @@ export const LineaGrtSchema = z.object({
   pes: z.boolean(),
   /** "Es retira?" (B2B); false = transporte o sin dato. */
   retira: z.boolean(),
-  /** Solo AWADA: el pedido ya está pickeado (OD_PICKEADA / OD_PLANIFICADA) y se planifica lo que le queda (modo Pickeados). */
+  /** El pedido ya está pickeado (OD_PICKEADA / OD_PLANIFICADA) y se planifica lo que le queda (modo Pickeados, todas las marcas). */
   pickeado: z.boolean().default(false),
 });
 export type LineaGrt = z.infer<typeof LineaGrtSchema>;
@@ -183,6 +183,11 @@ export const CerrarPlanBodySchema = z
     lineas: z.array(ClaveLineaSchema).min(1).max(MAX_LINEAS_POR_PLAN),
     /** Solo planes AWADA (todas sus líneas de AWADA); null = plan normal (otras marcas). */
     awada: OpcionesAwadaSchema.nullable().default(null),
+    /**
+     * Modo Pickeados (cualquier marca): todas las líneas son de pedidos pickeados y se planifica solo lo que les queda.
+     * En AWADA también vale `awada.pickeados` (compatibilidad); alcanza con uno de los dos.
+     */
+    pickeados: z.boolean().default(false),
   })
   .refine((b) => b.tipo !== "B2B" || (b.esPes !== null && b.retira !== null), {
     message: "Un plan B2B tiene que indicar si es de pedidos PES y si es Retira o Transporte.",
@@ -214,6 +219,8 @@ export const PlanGrtSchema = z.object({
   subolas: z.array(z.object({ subola: z.string(), lineas: entero, unidades: entero, olas: entero.optional() })),
   /** Solo planes AWADA. */
   awada: z.object({ unidadesPorOla: entero, unificado: z.boolean(), pickeados: z.boolean().default(false) }).nullable(),
+  /** Plan del modo Pickeados (cualquier marca). */
+  pickeados: z.boolean().default(false),
   estado: EstadoPlanGrtSchema,
   mensaje: z.string().nullable(),
   corridaId: entero.nullable(),

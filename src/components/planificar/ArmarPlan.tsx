@@ -300,7 +300,7 @@ export function ArmarPlan({
   onCerrado: () => void;
   notificar: (n: NotificacionNueva) => void;
   deshabilitado: boolean;
-  /** AWADA modo Pickeados: las líneas son de pedidos pickeados y se planifica solo lo que les queda. */
+  /** Modo Pickeados (AWADA u otras marcas): las líneas son de pedidos pickeados y se planifica solo lo que les queda. */
   pickeados?: boolean;
 }) {
   const opciones = useOpcionesGrt();
@@ -449,6 +449,7 @@ export function ArmarPlan({
       sector: sector ? { id: sector.id, nombre: sector.nombre } : null,
       picker: pickerVigente ? { id: pickerVigente.id, ssoId: pickerVigente.ssoId } : null,
       awada: esAwada && unidadesAw !== null ? { unidadesPorOla: unidadesAw, unificar, pickeados } : null,
+      pickeados,
     } satisfies Omit<CerrarPlanEntrada, "nombre" | "nombreCalPerf" | "lineas">;
     const aClave = (ls: readonly LineaGrt[]) => ls.map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda }));
 

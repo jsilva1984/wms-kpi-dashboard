@@ -66,8 +66,8 @@ async function leerGrilla(sesion: SesionWms, desde: string, tipo: TipoGrt | null
 
 /**
  * Líneas pendientes de planificar: Reposición de la grilla completa y B2B de la consulta filtrada por tipo
- * (la única en la que el WMS completa "Es retira?"). Además, solo de AWADA, las de pedidos pickeados con unidades sin
- * planificar (modo Pickeados), marcadas con `pickeado`.
+ * (la única en la que el WMS completa "Es retira?"). Además, de todas las marcas, las de pedidos pickeados con unidades
+ * sin planificar (modo Pickeados), marcadas con `pickeado`.
  */
 async function leerPendientesWms(sesion: SesionWms): Promise<(LineaWms & { pickeado: boolean })[]> {
   const desde = fechaHaceDias(DIAS_LECTURA);
@@ -76,7 +76,7 @@ async function leerPendientesWms(sesion: SesionWms): Promise<(LineaWms & { picke
   const out: (LineaWms & { pickeado: boolean })[] = [];
   for (const l of [...general.filter((x) => x.tipoOrden !== "B2B"), ...b2b.filter((x) => x.tipoOrden === "B2B")]) {
     if (esPendiente(l)) out.push({ ...l, pickeado: false });
-    else if (esMarcaAwada(l.seller) && esPendientePickeado(l)) out.push({ ...l, pickeado: true });
+    else if (esPendientePickeado(l)) out.push({ ...l, pickeado: true });
   }
   return out;
 }
@@ -312,6 +312,7 @@ const aPlan = (r: PlanRow): PlanGrt => ({
     r.unidades_por_ola !== null
       ? { unidadesPorOla: r.unidades_por_ola, unificado: (r.olas ?? []).some((t) => t.subola === SUBOLA_UNIFICADA), pickeados: r.pickeados }
       : null,
+  pickeados: r.pickeados,
   estado: r.estado,
   mensaje: r.mensaje,
   corridaId: r.corrida_id,
@@ -392,7 +393,7 @@ export async function cerrarPlan(supabase: SupabaseClient, body: CerrarPlanBody)
       subolas: r.subolas,
       unidades_por_ola: body.awada?.unidadesPorOla ?? null,
       olas: r.olas,
-      pickeados: body.awada?.pickeados === true,
+      pickeados: body.pickeados || body.awada?.pickeados === true,
     },
   });
   return aPlan(await leerPlanRow(supabase, z.coerce.number().int().parse(id)));
@@ -556,6 +557,7 @@ export async function ejecutarSiguiente(supabase: SupabaseClient, corridaId: num
         sectorIds: row.sector_id ? [row.sector_id] : null,
         pickerId: row.picker_id,
         lineas: row.lineas,
+        pickeados: row.pickeados,
       };
       // La pausa de la corrida también separa los envíos de las subolas de un mismo plan (como el Agente del Panel).
       r = await ejecutarPlan(plan, deps, { enviados, pausaSeg: antes.pausaSeg });

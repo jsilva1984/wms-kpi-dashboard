@@ -81,6 +81,7 @@ function TarjetaPlan({
               {plan.awada.pickeados && <> · pickeados</>}
             </span>
           )}
+          {plan.pickeados && !plan.awada && <span className={cn(PILL, TONO.violet)}>Pickeados</span>}
           {!enCorrida && (
             <button
               type="button"
