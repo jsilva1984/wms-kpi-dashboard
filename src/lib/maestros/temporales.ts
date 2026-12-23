@@ -33,9 +33,16 @@ export function aplicarTemporal(
   return salida;
 }
 
-/** ¿El temporal regía el día `fecha`? Desde el día en que se activó hasta su vencimiento, inclusive. */
+/**
+ * ¿El temporal rige para un pedido que entró el día `fecha`? Desde el día en que se activó hasta su vencimiento,
+ * inclusive. Lo que entra el fin de semana se prepara el lunes: toma el grupo que rige ese lunes.
+ */
 export function regiaEl(t: { desde: string; hasta: string | null }, fecha: string): boolean {
-  return fecha >= t.desde && (t.hasta === null || fecha <= t.hasta);
+  const d = new Date(fecha);
+  const dia = d.getUTCDay();
+  d.setUTCDate(d.getUTCDate() + (dia === 6 ? 2 : dia === 0 ? 1 : 0));
+  const habil = d.toISOString().slice(0, 10);
+  return habil >= t.desde && (t.hasta === null || habil <= t.hasta);
 }
 
 /* ---------------- Mensajes de las rutas ---------------- */
