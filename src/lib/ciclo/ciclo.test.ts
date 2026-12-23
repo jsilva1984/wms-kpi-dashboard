@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { agruparOlas, clavePedido, esCajaDePedido, EstadosWmsSchema, hitosDe, instanteAr, mercaderiaPorPedido, pedidosDeCaja, trackingPedido } from "@/lib/ciclo/mapear";
-import { aPedidoCiclo, etapaDe, faltanDespachar, percentil, textoHoras, tiemposDe } from "@/lib/ciclo/reglas";
+import { aPedidoCiclo, etapaDe, faltanDespachar, horasHabiles, percentil, previstoDe, textoHoras, tiemposDe } from "@/lib/ciclo/reglas";
 import type { HechosCiclo } from "@/schemas/ciclo/ciclo";
 
 const base: HechosCiclo = {
@@ -10,6 +10,7 @@ const base: HechosCiclo = {
   ingresoEn: "2026-12-21T12:00:00-03:00", planificadoEn: "2026-12-21T13:00:00-03:00", primerPickEn: null,
   ultimaSeparacionEn: "2026-12-22T12:00:00-03:00", despachadoEn: null, estadoGuia: null, guias: [], olas: [], cajas: [],
 };
+const FERIADOS = new Set(["2026-12-24", "2026-12-25"]);
 const etapa = (p: Partial<HechosCiclo>) => etapaDe({ ...base, ...p });
 
 describe("etapaDe", () => {
@@ -43,7 +44,7 @@ describe("etapaDe", () => {
 });
 
 describe("faltanDespachar", () => {
-  const faltan = (p: Partial<HechosCiclo>) => faltanDespachar(aPedidoCiclo({ ...base, ...p }, new Date("2026-12-23T12:00:00-03:00")));
+  const faltan = (p: Partial<HechosCiclo>) => faltanDespachar(aPedidoCiclo({ ...base, ...p }, new Date("2026-12-23T12:00:00-03:00"), FERIADOS));
   it("cuenta lo separado que no está en guía, aunque el pedido esté terminado en el WMS", () => {
     expect(faltan({ estadoWms: "OD_TERMINADO", separadas: 22, enPreDespacho: 20, enGuia: 2 })).toBe(20);
     expect(faltan({})).toBe(49);
@@ -56,18 +57,59 @@ describe("faltanDespachar", () => {
   });
 });
 
+describe("día previsto y demora", () => {
+  const el = (dia: string, hora = "12:00") => `2026-12-${dia}T${hora}:00-03:00`;
+  const previsto = (dia: string, grupo: string | null) => previstoDe(el(dia), grupo, FERIADOS).slice(8);
+  it("Propios: el primer día del grupo desde el ingreso, incluido el mismo día", () => {
+    expect([previsto("14", "Viernes Propios 1"), previsto("14", "Lunes Propios"), previsto("15", "Lunes Propios")]).toEqual(["18", "14", "21"]);
+    expect([previsto("16", "Miercoles Propios"), previsto("19", "Martes Propios"), previsto("20", "Lunes Propios")]).toEqual(["16", "22", "21"]);
+  });
+  it("Franquicias: el día en que sale la guía", () => {
+    expect(["1", "2", "3", "4"].map((n) => previsto("14", `Franquicias ${n}`))).toEqual(["17", "18", "22", "23"]);
+    expect([previsto("17", "Franquicias 3"), previsto("13", "Franquicias 3"), previsto("18", "Franquicias 1")]).toEqual(["22", "22", "28"]);
+  });
+  it("si cae en feriado pasa al hábil siguiente; sin día de despacho son 3 hábiles", () => {
+    expect(previsto("21", "Viernes Propios 2")).toBe("28");
+    expect([previsto("14", null), previsto("18", null), previsto("22", "Internos")]).toEqual(["17", "23", "29"]);
+  });
+  const demora = (p: Partial<HechosCiclo>, ahora: string) => {
+    const r = aPedidoCiclo({ ...base, ingresoEn: el("14"), grupoCliente: "Viernes Propios 1", ...p }, new Date(ahora), FERIADOS);
+    return [r.diasDemora, r.demorado];
+  };
+  it("recién el hábil siguiente cuenta 1 día", () => {
+    expect(demora({}, el("18", "23:59"))).toEqual([0, false]);
+    expect(demora({}, el("20"))).toEqual([0, false]);
+    expect(demora({}, el("21", "00:01"))).toEqual([1, true]);
+    expect(demora({}, el("28"))).toEqual([4, true]);
+  });
+  it("despachado: la demora queda fija y no suma en demorados; cerrado sin guía no tiene", () => {
+    expect(demora({ enGuia: 49, despachadoEn: el("22") }, el("28"))).toEqual([2, false]);
+    expect(demora({ enGuia: 49, despachadoEn: el("16") }, el("28"))).toEqual([0, false]);
+    expect(demora({ estadoWms: "OD_TERMINADO" }, el("28"))).toEqual([null, false]);
+  });
+  it("horas hábiles: sin fines de semana ni feriados", () => {
+    expect(horasHabiles(el("18", "12:00"), el("21", "12:00"), FERIADOS)).toBe(24);
+    expect(horasHabiles(el("19"), el("20"), FERIADOS)).toBe(0);
+    expect(horasHabiles(el("23", "22:00"), el("28", "01:00"), FERIADOS)).toBe(3);
+    expect(horasHabiles(el("22"), el("21"), FERIADOS)).toBeNull();
+  });
+});
+
 describe("tiempos", () => {
   const ahora = new Date("2026-12-25T12:00:00-03:00");
-  it("mide hasta el despacho o hasta ahora, y marca demorados solo a los abiertos", () => {
-    const abierto = aPedidoCiclo(base, ahora);
-    expect([abierto.horas, abierto.demorado]).toEqual([96, true]);
-    const listo = aPedidoCiclo({ ...base, enGuia: 49, despachadoEn: "2026-12-22T14:00:00-03:00" }, ahora);
-    expect([listo.etapa, listo.horas, listo.demorado, listo.parcial]).toEqual(["despachado", 26, false, false]);
-    expect(aPedidoCiclo({ ...base, enGuia: 1 }, ahora).parcial).toBe(true);
-    const t = tiemposDe([abierto, listo]);
+  it("los cuatro tramos salen de los mismos pedidos: el total nunca es menor que un tramo", () => {
+    const p = (plan: string | null, sep: string, desp: string | null) =>
+      aPedidoCiclo({ ...base, enGuia: desp ? 49 : 0, planificadoEn: plan, ultimaSeparacionEn: sep, despachadoEn: desp }, ahora, FERIADOS);
+    const t = tiemposDe(
+      [
+        p("2026-12-21T13:00:00-03:00", "2026-12-22T12:00:00-03:00", "2026-12-22T14:00:00-03:00"),
+        p("2026-12-21T13:00:00-03:00", "2026-12-23T12:00:00-03:00", null), // abierto
+        p(null, "2026-12-21T12:30:00-03:00", "2026-12-21T13:00:00-03:00"), // sin planificación registrada
+      ],
+      FERIADOS,
+    );
     expect(t.cicloTotal).toEqual({ p50: 26, p90: 26, casos: 1 });
-    expect(t.separadoADespacho.p50).toBe(2);
-    expect(t.planificacionASeparado.casos).toBe(2);
+    expect([t.ingresoAPlanificacion.p50, t.planificacionASeparado.p50, t.separadoADespacho.p50]).toEqual([1, 23, 2]);
   });
   it("percentil = primer valor cuyo acumulado llega a p %", () => {
     expect(percentil([], 50)).toBeNull();

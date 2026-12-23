@@ -1,8 +1,74 @@
-import { HORAS_DEMORA, type EtapaCiclo, type HechosCiclo, type PedidoCiclo } from "@/schemas/ciclo/ciclo";
+import { diasHabilesEntre, esDiaHabil } from "@/lib/avance/calcular";
+import { diaDeGrupoCliente } from "@/lib/reglas/noecom";
+import { DIAS_HABILES_SIN_DIA, type EtapaCiclo, type HechosCiclo, type PedidoCiclo } from "@/schemas/ciclo/ciclo";
 
 /** Reglas puras del Ciclo del pedido: etapa actual, demora y percentiles de tiempos. */
 
 const MS_HORA = 3_600_000;
+const MS_DIA = 24 * MS_HORA;
+/** Argentina: UTC-3 todo el año. */
+const MS_AR = 3 * MS_HORA;
+
+type Feriados = ReadonlySet<string>;
+
+/* ---------------- Días hábiles y demora ---------------- */
+
+const fechaAr = (iso: string): string => new Date(Date.parse(iso) - MS_AR).toISOString().slice(0, 10);
+const sumarDias = (fecha: string, n: number): string => new Date(Date.parse(fecha) + n * MS_DIA).toISOString().slice(0, 10);
+/** 1 = lunes … 7 = domingo. */
+const diaSemana = (fecha: string): number => new Date(fecha).getUTCDay() || 7;
+
+/**
+ * Franquicias: el día del grupo (martes a viernes) es el de preparación; la guía sale otro día. Medido en los
+ * despachos del 17 al 23/12/2026 y confirmado por Logística: 1 jueves, 2 viernes, 3 martes y 4 miércoles siguientes.
+ */
+const SALIDA_FRANQUICIAS: Readonly<Record<string, { dia: number; semanaSiguiente: boolean }>> = {
+  "1": { dia: 4, semanaSiguiente: false },
+  "2": { dia: 5, semanaSiguiente: false },
+  "3": { dia: 2, semanaSiguiente: true },
+  "4": { dia: 3, semanaSiguiente: true },
+};
+
+/**
+ * Día en que tiene que salir: el primer día de despacho del grupo desde el ingreso (puede ser el mismo día); si cae
+ * en feriado, el hábil siguiente. Sin día de despacho (Clientes, Internos): DIAS_HABILES_SIN_DIA después del ingreso.
+ */
+export function previstoDe(ingresoEn: string, grupo: string | null, feriados: Feriados): string {
+  const ingreso = fechaAr(ingresoEn);
+  const franquicia = SALIDA_FRANQUICIAS[/^\s*franquicias?\s*(\d)\b/i.exec(grupo ?? "")?.[1] ?? ""];
+  const dia = franquicia?.dia ?? (grupo === null ? null : diaDeGrupoCliente(grupo));
+  let fecha = ingreso;
+  if (dia === null) {
+    for (let faltan = DIAS_HABILES_SIN_DIA; faltan > 0; ) {
+      fecha = sumarDias(fecha, 1);
+      if (esDiaHabil(fecha, feriados)) faltan--;
+    }
+    return fecha;
+  }
+  if (franquicia?.semanaSiguiente) {
+    // Lunes de la semana siguiente; lo que entra el fin de semana cuenta como del lunes.
+    const d = diaSemana(ingreso);
+    fecha = sumarDias(ingreso, (d > 5 ? 15 : 8) - d);
+  }
+  fecha = sumarDias(fecha, (dia - diaSemana(fecha) + 7) % 7);
+  while (!esDiaHabil(fecha, feriados)) fecha = sumarDias(fecha, 1);
+  return fecha;
+}
+
+/** Horas entre dos instantes contando solo días hábiles (24 h por día). null si falta uno o están al revés. */
+export function horasHabiles(desde: string | null, hasta: string | null, feriados: Feriados): number | null {
+  if (desde === null || hasta === null) return null;
+  const a = Date.parse(desde) - MS_AR;
+  const b = Date.parse(hasta) - MS_AR;
+  if (!(b >= a)) return null;
+  let ms = 0;
+  for (let dia = Math.floor(a / MS_DIA) * MS_DIA; dia < b; dia += MS_DIA) {
+    if (esDiaHabil(new Date(dia).toISOString().slice(0, 10), feriados)) ms += Math.min(b, dia + MS_DIA) - Math.max(a, dia);
+  }
+  return ms / MS_HORA;
+}
+
+/* ---------------- Etapa ---------------- */
 
 type Cantidades = Pick<
   HechosCiclo,
@@ -38,22 +104,21 @@ export function faltanDespachar(p: Pick<PedidoCiclo, "etapa" | "separadas" | "en
   return toca && p.etapa !== "cerrado_sin_guia" ? Math.max(0, p.separadas - p.enGuia) : 0;
 }
 
-function horasEntre(desde: string | null, hasta: string | null): number | null {
-  if (desde === null || hasta === null) return null;
-  const ms = Date.parse(hasta) - Date.parse(desde);
-  return Number.isFinite(ms) && ms >= 0 ? ms / MS_HORA : null;
-}
-
-export function aPedidoCiclo(h: HechosCiclo, ahora: Date): PedidoCiclo {
+export function aPedidoCiclo(h: HechosCiclo, ahora: Date, feriados: Feriados): PedidoCiclo {
   const etapa = etapaDe(h);
-  const cerrado = etapa === "despachado" || etapa === "cerrado_sin_guia";
-  const horas =
-    etapa === "despachado"
-      ? horasEntre(h.ingresoEn, h.despachadoEn)
-      : etapa === "cerrado_sin_guia"
-        ? null
-        : horasEntre(h.ingresoEn, ahora.toISOString());
-  return { ...h, etapa, parcial: etapa !== "despachado" && h.enGuia > 0, horas, demorado: !cerrado && (horas ?? 0) > HORAS_DEMORA };
+  /** Hasta cuándo corre el reloj: la última guía, o ahora si sigue abierto. */
+  const fin = etapa === "despachado" ? h.despachadoEn : etapa === "cerrado_sin_guia" ? null : ahora.toISOString();
+  const previsto = previstoDe(h.ingresoEn, h.grupoCliente, feriados);
+  const diasDemora = fin === null ? null : diasHabilesEntre(sumarDias(previsto, 1), fechaAr(fin), feriados);
+  return {
+    ...h,
+    etapa,
+    parcial: etapa !== "despachado" && h.enGuia > 0,
+    horas: horasHabiles(h.ingresoEn, fin, feriados),
+    previsto,
+    diasDemora,
+    demorado: etapa !== "despachado" && (diasDemora ?? 0) > 0,
+  };
 }
 
 /** Percentil: primer valor cuyo acumulado alcanza p % (misma regla del Panel). null sin datos. */
@@ -71,18 +136,27 @@ export type TiemposCiclo = {
   cicloTotal: TramoTiempo;
 };
 
-/** Horas por tramo. Los que dependen de separación o despacho solo cuentan pedidos que ya completaron esa etapa. */
-export function tiemposDe(pedidos: readonly PedidoCiclo[]): TiemposCiclo {
-  const tramo = (f: (p: PedidoCiclo) => number | null): TramoTiempo => {
-    const v = pedidos.map(f).filter((x) => x !== null);
+/**
+ * Horas hábiles por tramo. Los cuatro salen de los mismos pedidos (despachados y con todos los pasos registrados):
+ * como el total de cada pedido es la suma de sus tramos, el ciclo total nunca queda por debajo de uno de ellos.
+ */
+export function tiemposDe(pedidos: readonly PedidoCiclo[], feriados: Feriados): TiemposCiclo {
+  const filas = pedidos.flatMap((p) => {
+    if (p.etapa !== "despachado") return [];
+    const plan = horasHabiles(p.ingresoEn, p.planificadoEn, feriados);
+    const separado = horasHabiles(p.planificadoEn, p.ultimaSeparacionEn, feriados);
+    const despacho = horasHabiles(p.ultimaSeparacionEn, p.despachadoEn, feriados);
+    return plan === null || separado === null || despacho === null ? [] : [{ plan, separado, despacho, total: plan + separado + despacho }];
+  });
+  const tramo = (k: "plan" | "separado" | "despacho" | "total"): TramoTiempo => {
+    const v = filas.map((x) => x[k]);
     return { p50: percentil(v, 50), p90: percentil(v, 90), casos: v.length };
   };
-  const separado = (p: PedidoCiclo) => p.etapa === "separado" || p.etapa === "pre_despacho" || p.etapa === "despachado";
   return {
-    ingresoAPlanificacion: tramo((p) => horasEntre(p.ingresoEn, p.planificadoEn)),
-    planificacionASeparado: tramo((p) => (separado(p) ? horasEntre(p.planificadoEn, p.ultimaSeparacionEn) : null)),
-    separadoADespacho: tramo((p) => (p.etapa === "despachado" ? horasEntre(p.ultimaSeparacionEn, p.despachadoEn) : null)),
-    cicloTotal: tramo((p) => (p.etapa === "despachado" ? p.horas : null)),
+    ingresoAPlanificacion: tramo("plan"),
+    planificacionASeparado: tramo("separado"),
+    separadoADespacho: tramo("despacho"),
+    cicloTotal: tramo("total"),
   };
 }
 

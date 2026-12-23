@@ -13,7 +13,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Aviso, Dialogo } from "@/components/admin/primitivas";
-import { BadgeEtapa } from "@/components/ciclo/TablaCiclo";
+import { diaMes } from "@/components/avance/fechas";
+import { BadgeEtapa, Demora } from "@/components/ciclo/TablaCiclo";
 import { ErrorCarga } from "@/components/noecom/Estados";
 import { entero, NUM } from "@/components/noecom/util";
 import { useDetalleCiclo } from "@/hooks/queries/useCiclo";
@@ -379,17 +380,14 @@ export function DetalleCicloDialogo({
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             <BadgeEtapa etapa={pedido.etapa} parcial={pedido.parcial} />
+            <span title="En días hábiles">
+              Tiempo: <Num>{textoHoras(pedido.horas)}</Num>
+            </span>
             <span>
-              Tiempo:{" "}
-              <span
-                className={cn(
-                  NUM,
-                  "font-semibold",
-                  pedido.demorado ? "text-rose-600 dark:text-rose-400" : "text-foreground"
-                )}
-              >
-                {textoHoras(pedido.horas)}
-              </span>
+              Previsto: <Num>{diaMes(pedido.previsto)}</Num>
+            </span>
+            <span>
+              Demora: <Demora pedido={pedido} />
             </span>
           </div>
           {isError && (

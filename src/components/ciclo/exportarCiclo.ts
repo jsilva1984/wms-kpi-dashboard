@@ -8,6 +8,9 @@ import { ETIQUETA_MERCADERIA } from "@/schemas/noecom/noecom";
 const fechaHora = (iso: string | null): string =>
   iso === null ? "" : fmtFechaHora.format(new Date(iso)).replace(",", "");
 
+/** 'YYYY-MM-DD' → 'DD/MM/YYYY', sin pasar por Date (evita el corrimiento de zona horaria). */
+const fechaLarga = (iso: string): string => iso.split("-").reverse().join("/");
+
 type Columna = { titulo: string; ancho: number; valor: (p: PedidoCiclo) => Celda };
 
 const COLUMNAS: readonly Columna[] = [
@@ -26,7 +29,9 @@ const COLUMNAS: readonly Columna[] = [
   { titulo: "Etapa", ancho: 18, valor: (p) => ESTILO_ETAPA[p.etapa].etiqueta },
   { titulo: "Parcial", ancho: 9, valor: (p) => (p.parcial ? "Sí" : "No") },
   { titulo: "Demorado", ancho: 10, valor: (p) => (p.demorado ? "Sí" : "No") },
-  { titulo: "Horas", ancho: 9, valor: (p) => (p.horas === null ? null : Math.round(p.horas * 10) / 10) },
+  { titulo: "Despacho previsto", ancho: 17, valor: (p) => fechaLarga(p.previsto) },
+  { titulo: "Días hábiles de demora", ancho: 22, valor: (p) => p.diasDemora },
+  { titulo: "Horas hábiles", ancho: 13, valor: (p) => (p.horas === null ? null : Math.round(p.horas * 10) / 10) },
   { titulo: "Estado WMS", ancho: 18, valor: (p) => p.estadoWms },
   { titulo: "Pedidas", ancho: 10, valor: (p) => p.unidades },
   { titulo: "Planificadas", ancho: 12, valor: (p) => p.planificadas },
