@@ -1,13 +1,24 @@
 "use client";
 
 import { useDeferredValue, useId, useMemo, useState } from "react";
-import { AlarmClock, ClipboardList, FileDown, Loader2, PackageCheck, Route, Truck } from "lucide-react";
+import {
+  AlarmClock,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ClipboardList,
+  FileDown,
+  Loader2,
+  PackageCheck,
+  Route,
+  Truck,
+} from "lucide-react";
 import { Aviso, BOTON_SECUNDARIO } from "@/components/admin/primitivas";
 import { CicloSkeleton } from "@/components/ciclo/CicloSkeletons";
 import { DetalleCicloDialogo } from "@/components/ciclo/DetalleCiclo";
 import { resumirEtapas } from "@/components/ciclo/etapas";
 import { EtapasCiclo } from "@/components/ciclo/EtapasCiclo";
 import { hojasCiclo } from "@/components/ciclo/exportarCiclo";
+import { ordenarMarcas, SelectorMarcasCiclo } from "@/components/ciclo/SelectorMarcasCiclo";
 import {
   SelectorMercaderiaCiclo,
   type FiltroMercaderia,
@@ -34,6 +45,7 @@ import {
   valoresUnicos,
 } from "@/components/noecom/util";
 import { useCiclo } from "@/hooks/queries/useCiclo";
+import { agruparPorLocal } from "@/lib/ciclo/agrupar";
 import { textoHoras, tiemposDe, type TramoTiempo } from "@/lib/ciclo/reglas";
 import { descargarXlsx, escribirXlsx } from "@/lib/productividad/escribirXlsx";
 import { hoyArgentina } from "@/lib/reglas/ecom";
@@ -185,16 +197,26 @@ function Tablero({
 
   /** Es una vista, no un filtro: "Limpiar" no la cambia. */
   const [mercaderia, setMercaderia] = useState<FiltroMercaderia>("producto");
+  const [marcas, setMarcas] = useState<string[]>([]);
   const [tipo, setTipo] = useState("");
   const [grupos, setGrupos] = useState<string[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [soloDemorados, setSoloDemorados] = useState(false);
   const [etapa, setEtapa] = useState<EtapaCiclo | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
+  /** Claves de los locales desplegados: se conservan al filtrar. */
+  const [desplegados, setDesplegados] = useState<ReadonlySet<string>>(() => new Set());
 
   const busquedaDiferida = useDeferredValue(busqueda);
 
   const indice = useMemo(() => indexar(pedidos), [pedidos]);
+
+  const opcionesMarca = useMemo(() => ordenarMarcas(pedidos.map((p) => p.marca)), [pedidos]);
+  /** Ignora las elegidas que ya no están en los datos (cambió la marca del encabezado). */
+  const marcasActivas = useMemo(
+    () => opcionesMarca.filter((m) => marcas.includes(m)),
+    [opcionesMarca, marcas]
+  );
 
   const opcionesGrupo = useMemo(() => {
     const opciones: OpcionFiltro[] = valoresUnicos(
@@ -206,11 +228,13 @@ function Tablero({
     return opciones;
   }, [pedidos]);
 
-  /** Pedidos del período completo por mercadería, sin los otros filtros. */
+  /** Pedidos del período por mercadería: solo respeta el filtro de marca. */
   const cantidades = useMemo<Record<FiltroMercaderia, number>>(() => {
-    const insumos = pedidos.filter((p) => mercaderiaDe(p) === "insumos").length;
-    return { producto: pedidos.length - insumos, insumos, todos: pedidos.length };
-  }, [pedidos]);
+    const deMarca =
+      marcasActivas.length === 0 ? pedidos : pedidos.filter((p) => marcasActivas.includes(p.marca));
+    const insumos = deMarca.filter((p) => mercaderiaDe(p) === "insumos").length;
+    return { producto: deMarca.length - insumos, insumos, todos: deMarca.length };
+  }, [pedidos, marcasActivas]);
 
   /** Mercadería y todos los filtros menos el de etapa: base de las tarjetas y los KPIs. */
   const base = useMemo(() => {
@@ -219,6 +243,7 @@ function Tablero({
     const res: PedidoCiclo[] = [];
     for (const { pedido: p, texto } of indice) {
       if (mercaderia !== "todos" && mercaderiaDe(p) !== mercaderia) continue;
+      if (marcasActivas.length > 0 && !marcasActivas.includes(p.marca)) continue;
       if (tipo !== "" && p.tipo !== tipo) continue;
       if (soloDemorados && !p.demorado) continue;
       if (elegidos.size > 0 && !elegidos.has(claveGrupoCliente(p.grupoCliente))) continue;
@@ -226,7 +251,7 @@ function Tablero({
       res.push(p);
     }
     return res;
-  }, [indice, mercaderia, tipo, soloDemorados, grupos, busquedaDiferida]);
+  }, [indice, mercaderia, marcasActivas, tipo, soloDemorados, grupos, busquedaDiferida]);
 
   const resumen = useMemo(() => resumirEtapas(base), [base]);
   const feriados = useMemo(() => new Set(datos.feriados), [datos.feriados]);
@@ -236,22 +261,56 @@ function Tablero({
     () => (etapa === null ? base : base.filter((p) => p.etapa === etapa)),
     [base, etapa]
   );
+  const locales = useMemo(() => agruparPorLocal(filas), [filas]);
   const pedidoAbierto = useMemo(
     () => (abierto === null ? null : (pedidos.find((p) => p.tracking === abierto) ?? null)),
     [pedidos, abierto]
   );
 
-  // Paginación en el cliente: vuelve a 100 cuando cambian los filtros.
-  const firma = JSON.stringify([dias, mercaderia, tipo, grupos, busquedaDiferida, soloDemorados, etapa]);
+  // Paginación por locales en el cliente: vuelve a 100 cuando cambian los filtros.
+  const firma = JSON.stringify([
+    dias,
+    mercaderia,
+    marcasActivas,
+    tipo,
+    grupos,
+    busquedaDiferida,
+    soloDemorados,
+    etapa,
+  ]);
   const [pagina, setPagina] = useState({ firma, n: PASO });
   const visibles = pagina.firma === firma ? pagina.n : PASO;
-  const filasVisibles = filas.slice(0, visibles);
+  const localesVisibles = locales.slice(0, visibles);
+  const todosDesplegados = localesVisibles.every((l) => desplegados.has(l.clave));
+
+  const alternarLocal = (clave: string) =>
+    setDesplegados((previos) => {
+      const s = new Set(previos);
+      if (!s.delete(clave)) s.add(clave);
+      return s;
+    });
+
+  /** Solo actúa sobre los locales visibles. */
+  const alternarTodos = () => {
+    const s = new Set(desplegados);
+    for (const { clave } of localesVisibles) {
+      if (todosDesplegados) s.delete(clave);
+      else s.add(clave);
+    }
+    setDesplegados(s);
+  };
 
   const hayFiltrosTabla =
-    tipo !== "" || grupos.length > 0 || busqueda !== "" || soloDemorados || etapa !== null;
+    marcasActivas.length > 0 ||
+    tipo !== "" ||
+    grupos.length > 0 ||
+    busqueda !== "" ||
+    soloDemorados ||
+    etapa !== null;
 
   const limpiar = () => {
     onDias(DIAS_PERIODO_DEFECTO);
+    setMarcas([]);
     setTipo("");
     setGrupos([]);
     setBusqueda("");
@@ -280,6 +339,7 @@ function Tablero({
       <SelectorMercaderiaCiclo valor={mercaderia} onCambiar={setMercaderia} cantidades={cantidades} />
 
       <PanelFiltros>
+        <SelectorMarcasCiclo opciones={opcionesMarca} seleccion={marcasActivas} onCambiar={setMarcas} />
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <SelectFiltro
             etiqueta="Período (ingreso)"
@@ -371,16 +431,32 @@ function Tablero({
       </p>
 
       <TablaContenedor
-        titulo="Pedidos"
+        titulo="Pedidos por local"
         descripcion={
           <>
+            <span className={cn(NUM, "font-semibold text-foreground")}>{entero(locales.length)}</span>{" "}
+            {locales.length === 1 ? "local" : "locales"} ·{" "}
             <span className={cn(NUM, "font-semibold text-foreground")}>{entero(filas.length)}</span>{" "}
-            {filas.length === 1 ? "pedido" : "pedidos"} por tienda. Hacé click en una fila para ver su línea de
-            tiempo.
+            {filas.length === 1 ? "pedido" : "pedidos"}. Desplegá un local para ver sus pedidos y tocá un pedido
+            para ver su línea de tiempo.
           </>
         }
         acento="violet"
-        acciones={<BotonExportar pedidos={filas} />}
+        acciones={
+          <>
+            {filas.length > 0 && (
+              <button type="button" onClick={alternarTodos} className={cn(BOTON_SECUNDARIO, "h-8 px-3")}>
+                {todosDesplegados ? (
+                  <ChevronsDownUp aria-hidden className="h-4 w-4 text-blue-500" strokeWidth={1.75} />
+                ) : (
+                  <ChevronsUpDown aria-hidden className="h-4 w-4 text-blue-500" strokeWidth={1.75} />
+                )}
+                {todosDesplegados ? "Plegar todo" : "Desplegar todo"}
+              </button>
+            )}
+            <BotonExportar pedidos={filas} />
+          </>
+        }
       >
         {filas.length === 0 ? (
           <EstadoVacio
@@ -398,13 +474,15 @@ function Tablero({
         ) : (
           <>
             <TablaCiclo
-              filas={filasVisibles}
+              locales={localesVisibles}
+              abiertos={desplegados}
+              onAlternar={alternarLocal}
               atenuada={cambiandoPeriodo || busqueda !== busquedaDiferida}
               onAbrir={setAbierto}
             />
             <MostrarMas
-              visibles={filasVisibles.length}
-              total={filas.length}
+              visibles={localesVisibles.length}
+              total={locales.length}
               paso={PASO}
               onMostrarMas={() => setPagina({ firma, n: visibles + PASO })}
             />
