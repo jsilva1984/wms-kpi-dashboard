@@ -19,6 +19,8 @@ export const ENDPOINTS_WMS = [
   // Pendiente de Despacho: Bandeja comercial (Clientes) y Pre despacho (Propios).
   "pallet/find_bandeja_comercial",
   "pallet/find_pre_despacho",
+  // Pendiente de Despacho: catálogo de productos por seller y master (marca de las cajas sin pedido).
+  "producto/find_by_paginated",
   // Status Carga Inicial: lista de pedidos (combo "Pedido" de Resumen CI).
   "carga_inicial/find_all",
   // Seguimiento de Remanentes: despachos (guía) de un contenedor.

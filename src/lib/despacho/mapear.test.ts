@@ -8,6 +8,7 @@ import {
   fechaDesde,
   marcaDeContenido,
   marcasDeContenedoresCsv,
+  masterPrincipal,
   normalizarNumero,
   propioPendiente,
 } from "@/lib/despacho/mapear";
@@ -73,6 +74,15 @@ describe("marcaDeContenido", () => {
     expect(marcaDeContenido([])).toBeNull();
     expect(marcaDeContenido([linea(null), linea("ECOM")])).toBeNull();
     expect(marcaDeContenido([linea("REP-99-5-1-1")])).toBeNull();
+  });
+});
+
+describe("masterPrincipal", () => {
+  it("el master con más unidades, sumando sus talles", () => {
+    const l = (sku: string | null, unidades: number) => ({ sku, unidades });
+    expect(masterPrincipal([l("V2610761%4022", 3), l("S2700211%70S", 2), l("S2700211%70M", 2)])).toBe("S2700211");
+    expect(masterPrincipal([l(null, 5)])).toBeNull();
+    expect(masterPrincipal([])).toBeNull();
   });
 });
 
