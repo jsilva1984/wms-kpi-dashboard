@@ -6,6 +6,7 @@ import {
   clientePendiente,
   codigoCliente,
   fechaDesde,
+  marcaDeContenido,
   marcasDeContenedoresCsv,
   normalizarNumero,
   propioPendiente,
@@ -55,6 +56,23 @@ describe("marcasDeContenedoresCsv", () => {
 
   it("falla si no están las columnas Numero y Marca", () => {
     expect(() => marcasDeContenedoresCsv("Numero; Tipo\nCI1; CI\n")).toThrow(/Marca/);
+  });
+});
+
+describe("marcaDeContenido", () => {
+  const linea = (tracking_number_colecta: string | null, unidades = 1) => ({ tracking_number_colecta, unidades });
+  it("sale del seller del pedido que lleva la caja", () => {
+    expect(marcaDeContenido([linea("B2B-2-2803-WMS0000256135-1", 400)])).toBe("CQQTQ");
+    expect(marcaDeContenido([linea("REP-1-55-256268-3")])).toBe("CHEEKY");
+    expect(marcaDeContenido([linea("B2B-4-10-PEN0000003021-1")])).toBe("AWADA");
+  });
+  it("si mezcla marcas, la de más unidades", () => {
+    expect(marcaDeContenido([linea("REP-1-5-1-1", 2), linea("REP-2-5-2-1", 3), linea("REP-2-5-2-2", 1)])).toBe("CQQTQ");
+  });
+  it("null sin pedido, vacía o con un seller desconocido", () => {
+    expect(marcaDeContenido([])).toBeNull();
+    expect(marcaDeContenido([linea(null), linea("ECOM")])).toBeNull();
+    expect(marcaDeContenido([linea("REP-99-5-1-1")])).toBeNull();
   });
 });
 

@@ -6,21 +6,25 @@ import { z } from "zod";
 import {
   aFilaCliente,
   aFilaPropio,
+  clientePendiente,
+  ContenidoCajaSchema,
   fechaDesde,
+  marcaDeContenido,
   marcasDeContenedoresCsv,
   PalletsWmsSchema,
+  propioPendiente,
   type PalletWms,
 } from "@/lib/despacho/mapear";
 import { fmtEntero } from "@/lib/format";
 import { cargarTabla, correrEjecucion, progreso } from "@/lib/ingesta/ejecutar";
 import { hoyArgentina } from "@/lib/reglas/ecom";
-import { abrirSesionWms, WmsError, type SesionWms } from "@/lib/wms/cliente";
+import { abrirSesionWms, endpointContenidoCaja, WmsError, type SesionWms } from "@/lib/wms/cliente";
 import type { Ejecucion } from "@/schemas/ingesta/ingesta";
 
 /**
  * Ingesta de Pendiente de Despacho (módulo "despacho"), foto completa:
  *   ingesta_iniciar_despacho() → login → en paralelo Bandeja comercial, Pre despacho y CSV de
- *   Contenedores (marca) → staging `despacho_clientes` / `despacho_propios` (despacho_cargar_lote)
+ *   Contenedores (marca) → contenido de las cajas pendientes sin marca (la da su pedido) → staging `despacho_clientes` / `despacho_propios` (despacho_cargar_lote)
  *   → despacho_confirmar (reemplazo atómico; 0 filas en cualquiera de las dos = SIN_DATOS).
  * Errores: mapeo y `ingesta_fallar` de `correrEjecucion`.
  */
@@ -80,6 +84,57 @@ async function leerMarcas(sesion: SesionWms): Promise<Map<string, string>> {
   }
 }
 
+const EN_PARALELO = 10;
+/** Tope de cada lectura y del total: es un complemento, no puede demorar ni voltear la actualización. */
+const TOPE_LECTURA_MS = 20_000;
+const LIMITE_MARCAS_MS = 60_000;
+
+async function marcaDeCaja(sesion: SesionWms, numero: string): Promise<string | null> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const tope = new Promise<never>((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new Error("la lectura tardó demasiado")), TOPE_LECTURA_MS);
+  });
+  try {
+    const cuerpo = await Promise.race([sesion.getJson(endpointContenidoCaja(numero), new URLSearchParams()), tope]);
+    return marcaDeContenido(ContenidoCajaSchema.parse(cuerpo));
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
+/**
+ * Completa `marca_wms` de las cajas que el CSV no trae (las DP), con el pedido que llevan adentro.
+ * Las que no se puedan leer quedan "Sin marca" hasta la próxima actualización.
+ */
+async function completarMarcas(
+  sesion: SesionWms,
+  filas: readonly { numero: string; marca_wms: string | null }[],
+): Promise<void> {
+  const limite = Date.now() + LIMITE_MARCAS_MS;
+  const numeros = [...new Set(filas.map((f) => f.numero))];
+  const marcas = new Map<string, string>();
+  let siguiente = 0;
+  let sinLeer = 0;
+  const trabajador = async () => {
+    while (siguiente < numeros.length) {
+      const numero = numeros[siguiente++];
+      if (Date.now() >= limite) {
+        sinLeer++;
+        continue;
+      }
+      try {
+        const marca = await marcaDeCaja(sesion, numero);
+        if (marca) marcas.set(numero, marca);
+      } catch {
+        sinLeer++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: EN_PARALELO }, trabajador));
+  for (const f of filas) f.marca_wms = marcas.get(f.numero) ?? null;
+  if (sinLeer > 0) console.error(`[despacho] Marca por contenido: ${sinLeer} de ${numeros.length} cajas sin leer.`);
+}
+
 /** Lee el WMS y reemplaza la foto de Pendiente de Despacho. */
 export async function ejecutarActualizacionDespacho(supabase: SupabaseClient): Promise<Ejecucion> {
   return correrEjecucion(
@@ -103,6 +158,15 @@ export async function ejecutarActualizacionDespacho(supabase: SupabaseClient): P
 
       const clientes = bandeja.map((p) => aFilaCliente(p, marcas)).filter((f) => f !== null);
       const propios = preDespacho.map((p) => aFilaPropio(p, marcas)).filter((f) => f !== null);
+
+      const sinMarca = [
+        ...clientes.filter((f) => f.marca_wms === null && clientePendiente(f)),
+        ...propios.filter((f) => f.marca_wms === null && propioPendiente(f)),
+      ];
+      if (sinMarca.length > 0) {
+        await progreso(supabase, id, `Buscando la marca de ${fmtEntero.format(sinMarca.length)} cajas…`);
+        await completarMarcas(sesion, sinMarca);
+      }
 
       await progreso(
         supabase,

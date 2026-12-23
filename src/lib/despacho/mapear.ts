@@ -108,6 +108,30 @@ export function marcasDeContenedoresCsv(csv: string): Map<string, string> {
   return marcas;
 }
 
+/* ---------------- Marca por el pedido que lleva la caja ---------------- */
+
+/** Nº de seller del tracking del WMS → marca (`marcas.nombre_wms`). */
+const MARCA_DE_SELLER: Readonly<Record<string, string>> = { "1": "CHEEKY", "2": "CQQTQ", "3": "FLY", "4": "AWADA" };
+
+/** Contenido de una caja (pallet/{numero}/contenido_by_numero_as_dto): solo lo que se usa. */
+export const ContenidoCajaSchema = z.array(
+  z.object({ tracking_number_colecta: z.string().nullish(), unidades: z.number().nullish() }),
+);
+
+/**
+ * Marca de una caja según el tracking de su contenido ("B2B-2-2803-WMS0000256135-1" → seller 2 → CQQTQ).
+ * Si mezcla marcas, la de más unidades. Null si no lleva pedido o el seller no se conoce.
+ */
+export function marcaDeContenido(lineas: z.infer<typeof ContenidoCajaSchema>): string | null {
+  const unidades = new Map<string, number>();
+  for (const l of lineas) {
+    const seller = /^(?:REP|B2B)-(\d+)-/.exec(l.tracking_number_colecta?.trim() ?? "")?.[1];
+    const marca = seller ? MARCA_DE_SELLER[seller] : undefined;
+    if (marca) unidades.set(marca, (unidades.get(marca) ?? 0) + (l.unidades ?? 0));
+  }
+  return [...unidades].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 /* ---------------- Filas del WMS ---------------- */
 
 /** Fila cruda de pallet/find_bandeja_comercial y pallet/find_pre_despacho (solo lo que se usa). */
