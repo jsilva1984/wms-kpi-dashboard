@@ -1,5 +1,5 @@
 /**
- * Skeletons de Ciclo del pedido (barra + filtros + etapas + KPIs + tabla).
+ * Skeletons de Ciclo del pedido (barra + selector de mercadería + filtros + etapas + KPIs + tabla).
  * Sin "use client": se usan en `loading.tsx` y como fallback de `<Suspense>`.
  */
 
@@ -24,6 +24,8 @@ const BORDES_ETAPA = [
 export function CicloSkeleton() {
   return (
     <div className="flex flex-col gap-6" aria-busy="true" aria-label="Cargando ciclo del pedido">
+      {/* Selector de mercadería: dos renglones en celular, uno desde sm. */}
+      <div className="h-[86px] w-full max-w-[30rem] animate-pulse rounded-xl border border-border/70 bg-muted sm:h-[46px]" />
       <FiltrosSkeletonSimple campos={5} />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {BORDES_ETAPA.map((borde, i) => (
@@ -37,7 +39,7 @@ export function CicloSkeleton() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         <KpisSkeletonFila cantidad={5} />
       </div>
-      <TablaSkeleton filas={10} columnas={8} />
+      <TablaSkeleton filas={10} columnas={9} />
     </div>
   );
 }

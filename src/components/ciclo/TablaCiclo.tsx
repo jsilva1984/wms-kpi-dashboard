@@ -7,6 +7,7 @@ import { textoHoras } from "@/lib/ciclo/reglas";
 import { fmtFechaHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { EtapaCiclo, PedidoCiclo } from "@/schemas/ciclo/ciclo";
+import { ETIQUETA_MERCADERIA } from "@/schemas/noecom/noecom";
 
 export function BadgeEtapa({ etapa, parcial }: { etapa: EtapaCiclo; parcial: boolean }) {
   const s = ESTILO_ETAPA[etapa];
@@ -102,7 +103,7 @@ export function TablaCiclo({
       aria-busy={atenuada}
       className={cn(
         TABLA_CLASS,
-        "min-w-[1080px] transition-opacity duration-150 ease-out",
+        "min-w-[1190px] transition-opacity duration-150 ease-out",
         atenuada && "opacity-70"
       )}
     >
@@ -111,6 +112,7 @@ export function TablaCiclo({
           <Th>Pedido · tienda</Th>
           <Th>Grupo</Th>
           <Th>Tipo</Th>
+          <Th>Mercadería</Th>
           <Th>Etapa</Th>
           <Th>Avance</Th>
           <Th numerico>Unidades</Th>
@@ -156,6 +158,24 @@ export function TablaCiclo({
               >
                 {p.tipo}
               </span>
+            </td>
+            <td className="px-3 py-2">
+              {p.mercaderia === null ? (
+                <span className="text-muted-foreground" title="Todavía no se leyó del WMS">
+                  —
+                </span>
+              ) : (
+                <span
+                  className={cn(
+                    "rounded-md px-2 py-0.5 text-xs font-semibold",
+                    p.mercaderia === "producto"
+                      ? "bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                      : "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                  )}
+                >
+                  {ETIQUETA_MERCADERIA[p.mercaderia]}
+                </span>
+              )}
             </td>
             <td className="px-3 py-2">
               <BadgeEtapa etapa={p.etapa} parcial={p.parcial} />

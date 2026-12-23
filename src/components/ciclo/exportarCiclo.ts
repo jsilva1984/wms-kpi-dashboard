@@ -3,6 +3,7 @@ import { etiquetaGrupoCliente } from "@/components/noecom/util";
 import { fmtFechaHora } from "@/lib/format";
 import type { Celda, Hoja } from "@/lib/productividad/escribirXlsx";
 import { ETAPAS_CICLO, type PedidoCiclo } from "@/schemas/ciclo/ciclo";
+import { ETIQUETA_MERCADERIA } from "@/schemas/noecom/noecom";
 
 const fechaHora = (iso: string | null): string =>
   iso === null ? "" : fmtFechaHora.format(new Date(iso)).replace(",", "");
@@ -13,6 +14,11 @@ const COLUMNAS: readonly Columna[] = [
   { titulo: "Pedido", ancho: 14, valor: (p) => p.pedido },
   { titulo: "Nombre", ancho: 30, valor: (p) => p.nombre },
   { titulo: "Tipo", ancho: 8, valor: (p) => p.tipo },
+  {
+    titulo: "Mercadería",
+    ancho: 12,
+    valor: (p) => (p.mercaderia === null ? null : ETIQUETA_MERCADERIA[p.mercaderia]),
+  },
   { titulo: "Marca", ancho: 18, valor: (p) => p.marca },
   { titulo: "Tienda", ancho: 28, valor: (p) => p.tienda },
   { titulo: "Cliente", ancho: 32, valor: (p) => p.cliente },

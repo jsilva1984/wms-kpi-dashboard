@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { agruparOlas, esCajaDePedido, EstadosWmsSchema, hitosDe, instanteAr, pedidosDeCaja, trackingPedido } from "@/lib/ciclo/mapear";
+import { agruparOlas, clavePedido, esCajaDePedido, EstadosWmsSchema, hitosDe, instanteAr, mercaderiaPorPedido, pedidosDeCaja, trackingPedido } from "@/lib/ciclo/mapear";
 import { aPedidoCiclo, etapaDe, faltanDespachar, percentil, textoHoras, tiemposDe } from "@/lib/ciclo/reglas";
 import type { HechosCiclo } from "@/schemas/ciclo/ciclo";
 
 const base: HechosCiclo = {
-  tracking: "REP-1-99-000001", pedido: "000001", nombre: null, tipo: "REP", marca: "CHEEKY", tienda: "1000", cliente: "TIENDA", grupoCliente: null,
+  tracking: "REP-1-99-000001", pedido: "000001", nombre: null, tipo: "REP", marca: "CHEEKY", tienda: "1000", cliente: "TIENDA", grupoCliente: null, mercaderia: "producto",
   estadoWms: "OD_PICKEADA", unidades: 56, planificadas: 49, pickeadas: 49, separadas: 49, pendientesOla: 0, enPreDespacho: 0, enGuia: 0,
   ingresoEn: "2026-12-21T12:00:00-03:00", planificadoEn: "2026-12-21T13:00:00-03:00", primerPickEn: null,
   ultimaSeparacionEn: "2026-12-22T12:00:00-03:00", despachadoEn: null, estadoGuia: null, guias: [], olas: [], cajas: [],
@@ -89,6 +89,19 @@ describe("mapeo del WMS", () => {
   });
   it("solo DP, PA y PT llevan pedidos", () => {
     expect(["DP1", "PA22", "PT3", "CI4", "GU5", "DP1/../x"].map(esCajaDePedido)).toEqual([true, true, true, false, false, false]);
+  });
+  it("producto o insumos según lo que tenga más unidades", () => {
+    const f = (nro_pedido: string, grupo: string | null, unidades: number, tienda = "1000") => ({
+      tipo_orden: "REP", razon_social: "CHEEKY", nro_pedido, tienda, grupo, unidades,
+    });
+    const m = mercaderiaPorPedido([
+      f("1", "PACKAGING", 90), f("1", "ROPA", 10),
+      f("2", "Materiales Empaque ", 10), f("2", "ROPA", 90),
+      f("3", "VIDRIERA", 5), f("3", "ROPA", 5),
+      f("1", null, 7, "2000"),
+    ]);
+    const de = (p: string, tienda = "1000") => m.get(clavePedido(f(p, null, 0, tienda)));
+    expect([de("1"), de("2"), de("3"), de("1", "2000"), de("4")]).toEqual(["insumos", "producto", "producto", "producto", undefined]);
   });
   it("fecha local de Argentina", () => {
     expect(instanteAr("21/12/2026 12:53:58")).toBe("2026-12-21T12:53:58-03:00");

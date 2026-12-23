@@ -1,6 +1,8 @@
 import { z } from "zod";
 
+import { esGrupoContable } from "@/lib/reglas/noecom";
 import { TipoCicloSchema, type TipoCiclo } from "@/schemas/ciclo/ciclo";
+import type { Mercaderia } from "@/schemas/noecom/noecom";
 
 /**
  * Respuestas crudas del WMS que usa el Ciclo del pedido → filas de `ciclo_guardar`.
@@ -36,6 +38,17 @@ export const PedidoTiendaWmsSchema = z.object({
   fecha_creacion_str: z.string(),
 });
 export type PedidoTiendaWms = z.infer<typeof PedidoTiendaWmsSchema>;
+
+/** Una fila = pedido × tienda × grupo de artículo. No trae el tracking: se cruza con `clavePedido`. */
+export const GrupoTiendaWmsSchema = z.object({
+  tipo_orden: texto,
+  razon_social: texto,
+  nro_pedido: z.string().min(1),
+  tienda: texto,
+  grupo: texto,
+  unidades,
+});
+export type GrupoTiendaWms = z.infer<typeof GrupoTiendaWmsSchema>;
 
 export const EstadosWmsSchema = z.array(
   z.object({
@@ -101,6 +114,20 @@ export function instanteAr(texto: string): string | null {
 export function tipoDe(tracking: string): TipoCiclo | null {
   const t = TipoCicloSchema.safeParse(tracking.split("-", 1)[0]);
   return t.success ? t.data : null;
+}
+
+/** Identifica un pedido × tienda en las dos grillas de pedidos (una no trae el tracking). */
+export const clavePedido = (p: Pick<GrupoTiendaWms, "tipo_orden" | "razon_social" | "nro_pedido" | "tienda">): string =>
+  JSON.stringify([p.tipo_orden, p.razon_social, p.nro_pedido, p.tienda]);
+
+/** Pedido × tienda → producto o insumos, según lo que tenga más unidades (empate = producto). */
+export function mercaderiaPorPedido(filas: readonly GrupoTiendaWms[]): Map<string, Mercaderia> {
+  const saldo = new Map<string, number>();
+  for (const f of filas) {
+    const clave = clavePedido(f);
+    saldo.set(clave, (saldo.get(clave) ?? 0) + (esGrupoContable(f.grupo) ? -f.unidades : f.unidades));
+  }
+  return new Map([...saldo].map(([clave, s]) => [clave, s > 0 ? "insumos" : "producto"]));
 }
 
 export type FilaEstados = {
