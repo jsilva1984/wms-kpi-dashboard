@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hoyArgentina } from "@/lib/reglas/ecom";
 
-import { aplicarTemporal, esVigente, fechaCorta, mensajeActivar, mensajeGuardar } from "./temporales";
+import { aplicarTemporal, esVigente, fechaCorta, mensajeActivar, mensajeGuardar, regiaEl } from "./temporales";
 
 describe("esVigente", () => {
   const hoy = "2026-12-24";
@@ -32,6 +32,16 @@ describe("esVigente", () => {
     expect(hoyAr).toBe("2026-12-24");
     expect(esVigente({ activo: true, hasta: "2026-12-24" }, hoyAr)).toBe(true);
     expect(esVigente({ activo: true, hasta: "2026-12-24" }, hoyArgentina(new Date("2026-12-25T03:00:00Z")))).toBe(false);
+  });
+});
+
+describe("regiaEl", () => {
+  it("desde el día de activación hasta el vencimiento; el fin de semana cuenta como el lunes", () => {
+    const t = { desde: "2026-12-21", hasta: "2026-12-30" };
+    const dias = ["2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-30", "2026-12-31"];
+    expect(dias.map((d) => regiaEl(t, d))).toEqual([false, true, true, true, true, false]);
+    expect(regiaEl({ desde: "2026-12-21", hasta: null }, "2027-01-15")).toBe(true);
+    expect(regiaEl({ desde: "2026-12-21", hasta: "2026-12-25" }, "2026-12-26")).toBe(false);
   });
 });
 
