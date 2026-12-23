@@ -14,7 +14,7 @@ import { z } from "zod";
  * permiso de catálogo: es `perfiles.es_admin` y da acceso total a todas las marcas.
  */
 
-export const MODULOS = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial", "remanentes", "exportaciones", "expedicion", "precios"] as const;
+export const MODULOS = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial", "remanentes", "exportaciones", "expedicion", "precios", "ciclo"] as const;
 export const ModuloSchema = z.enum(MODULOS);
 export type Modulo = z.infer<typeof ModuloSchema>;
 
@@ -69,6 +69,8 @@ export const PERMISOS = [
   "exportaciones.clientes",
   "expedicion.etiquetas",
   "precios.transferir",
+  "ciclo.ver",
+  "ciclo.actualizar",
 ] as const;
 export const PermisoSchema = z.enum(PERMISOS);
 export type Permiso = z.infer<typeof PermisoSchema>;

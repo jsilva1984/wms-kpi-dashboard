@@ -12,6 +12,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   exportaciones: "Exportaciones",
   expedicion: "Expedición",
   precios: "Precios",
+  ciclo: "Ciclo del pedido",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -66,6 +67,8 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "exportaciones.clientes": "Clientes: editar",
   "expedicion.etiquetas": "Etiquetas",
   "precios.transferir": "Validar y transferir a PA",
+  "ciclo.ver": "Ver",
+  "ciclo.actualizar": "Actualizar desde WMS",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -120,4 +123,6 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "exportaciones.clientes": "Exportaciones · Clientes: editar",
   "expedicion.etiquetas": "Expedición · Etiquetas",
   "precios.transferir": "Precios · Validar y transferir a PA",
+  "ciclo.ver": "Ciclo del pedido · Ver",
+  "ciclo.actualizar": "Ciclo del pedido · Actualizar desde WMS",
 };

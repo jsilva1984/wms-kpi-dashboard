@@ -77,6 +77,12 @@ const MODULO_ESTILO: Record<
     barra: "bg-amber-500",
     accent: "accent-amber-500",
   },
+  ciclo: {
+    texto: "text-violet-700 dark:text-violet-300",
+    fondo: "bg-violet-500/10",
+    barra: "bg-violet-500",
+    accent: "accent-violet-500",
+  },
   remanentes: {
     texto: "text-teal-700 dark:text-teal-300",
     fondo: "bg-teal-500/10",

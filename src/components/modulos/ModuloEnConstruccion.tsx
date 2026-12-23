@@ -13,6 +13,7 @@ import {
   Recycle,
   Ship,
   Tag,
+  Workflow,
 } from "lucide-react";
 import { useMarca } from "@/components/auth/MarcaProvider";
 import { colorDeMarca } from "@/components/auth/marca-color";
@@ -73,6 +74,11 @@ const TEMAS: Record<Tema, { icon: LucideIcon; iconBox: string; borde: string }> 
     icon: Tag,
     iconBox: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
     borde: "border-t-amber-500",
+  },
+  ciclo: {
+    icon: Workflow,
+    iconBox: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+    borde: "border-t-violet-500",
   },
   admin: {
     icon: ShieldCheck,
