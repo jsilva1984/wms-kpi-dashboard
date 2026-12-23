@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   EjecucionSchema,
@@ -16,6 +17,8 @@ import {
 
 const STALE_TIME = 30_000;
 const POLL_MS = 2_000;
+/** Cada cuánto se mira si otra persona actualizó (solo con la pestaña a la vista). */
+const VIGILAR_MS = 60_000;
 
 /**
  * Prefijo de las query keys de datos de cada módulo (convención F4/F5):
@@ -132,6 +135,33 @@ export function useEstadoIngesta(modulo: ModuloIngesta) {
       return mutando || data?.enCurso ? POLL_MS : false;
     },
   });
+}
+
+/**
+ * Refresca los datos del módulo cuando los actualiza otra persona: consulta el estado cada
+ * VIGILAR_MS y al volver a la pestaña, y si hay una ejecución OK nueva invalida ["datos", modulo, …].
+ * Tampoco lee el WMS. Va en el layout del módulo, para que siga montado al cambiar de página.
+ */
+export function useRefrescoAutomatico(modulo: ModuloIngesta) {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ingestaKeys.estado(modulo),
+    queryFn: ({ signal }) => fetchEstado(modulo, signal),
+    staleTime: STALE_TIME,
+    refetchInterval: VIGILAR_MS,
+    refetchOnWindowFocus: true,
+  });
+  /** undefined = todavía no se sabe; null = nunca hubo una actualización. */
+  const ultima = data === undefined ? undefined : (data?.ultimaOk?.id ?? null);
+  const vista = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (ultima === undefined) return;
+    const anterior = vista.current;
+    vista.current = ultima;
+    if (anterior !== undefined && anterior !== ultima) {
+      void qc.invalidateQueries({ queryKey: datosModuloKey(modulo) });
+    }
+  }, [ultima, modulo, qc]);
 }
 
 /**

@@ -68,8 +68,9 @@ export function BarraArmarPlan({
   /** Foto del WMS (ISO) de Pendiente de Despacho. */
   actualizadoEn: string | null;
 }) {
-  const [abierto, setAbierto] = useState(false);
   const totales = useMemo(() => totalesDe(filas), [filas]);
+  /** Lo que se veía al abrir el diálogo: si la lista se refresca sola, el plan no cambia por debajo. */
+  const [abierto, setAbierto] = useState<Omit<React.ComponentProps<typeof DialogoArmarPlan>, "onCerrar"> | null>(null);
   const n = totales.contenedores.length;
   const demasiados = n > MAX_DESPACHO;
 
@@ -94,7 +95,7 @@ export function BarraArmarPlan({
         )}
         <button
           type="button"
-          onClick={() => setAbierto(true)}
+          onClick={() => setAbierto({ totales, filtros, actualizadoEn })}
           disabled={demasiados || n === 0}
           className={BOTON_PRIMARIO}
         >
@@ -103,12 +104,7 @@ export function BarraArmarPlan({
         </button>
       </div>
       {abierto && (
-        <DialogoArmarPlan
-          totales={totales}
-          filtros={filtros}
-          actualizadoEn={actualizadoEn}
-          onCerrar={() => setAbierto(false)}
-        />
+        <DialogoArmarPlan {...abierto} onCerrar={() => setAbierto(null)} />
       )}
     </div>
   );
