@@ -17,7 +17,8 @@ import { z } from "zod";
  *
  * Reglas (iguales al Panel):
  *   - Clientes pendiente = `pedido_gaci` no vacío y `remito` vacío.  Propios pendiente = `remito` vacío.
- *   - Marca = marca del contenedor (CSV de Contenedores, tipo CI); sin match → marca "Sin marca".
+ *   - Marca = marca del contenedor (CSV de Contenedores, tipo CI). Si está pendiente y no figura ahí (las DP),
+ *     la del seller del pedido que lleva adentro (pallet/{numero}/contenido_by_numero_as_dto); si no → "Sin marca".
  *     En la base: `marca_wms` (texto del WMS) y `marca_id` (resuelto por `marcas.nombre_wms`;
  *     null → tipo sin_marca; desconocida → tipo sin_seller).
  *   - Código de cliente = dígitos iniciales de "250150 - NOMBRE (SUC)"; si no hay, `clienteCodigo` del WMS.
