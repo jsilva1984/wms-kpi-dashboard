@@ -81,7 +81,7 @@ export function EtapasCiclo({
           )}
         >
           <span className={cn(NUM, "font-semibold")}>{entero(sinGuia)}</span>{" "}
-          {sinGuia === 1 ? "terminado" : "terminados"} a mano sin guía
+          {sinGuia === 1 ? "terminado" : "terminados"} en el WMS sin guía
         </button>
       )}
     </section>

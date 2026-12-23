@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CircleCheck,
   CircleSlash,
   ClipboardList,
   Container,
@@ -194,8 +195,10 @@ function PasoGuia({ guia: g }: { guia: DetalleCiclo["guias"][number] }) {
 /* ---------------- Línea de tiempo ---------------- */
 
 function LineaDeTiempo({ pedido: p, detalle: d }: { pedido: PedidoCiclo; detalle: DetalleCiclo }) {
-  // En un pedido cerrado a mano ya no se espera nada: "Pendiente" sería engañoso.
-  const textoPendiente = p.etapa === "cerrado_sin_guia" ? "Sin registro" : "Pendiente";
+  // El cierre en el WMS es habitual; solo es una alerta si no salió nada en una guía.
+  const sinGuia = p.etapa === "cerrado_sin_guia";
+  // Ahí ya no se espera nada: "Pendiente" sería engañoso.
+  const textoPendiente = sinGuia ? "Sin registro" : "Pendiente";
 
   // Lo no planificado más lo planificado que quedó sin pickear con las olas ya finalizadas.
   const sinStock =
@@ -301,9 +304,9 @@ function LineaDeTiempo({ pedido: p, detalle: d }: { pedido: PedidoCiclo; detalle
 
       {d.terminado && (
         <Paso
-          titulo="Terminado a mano"
-          icono={CircleSlash}
-          tono="rose"
+          titulo="Terminado en el WMS"
+          icono={sinGuia ? CircleSlash : CircleCheck}
+          tono={sinGuia ? "rose" : "blue"}
           hecho
           textoPendiente={textoPendiente}
           momento={d.terminado}
