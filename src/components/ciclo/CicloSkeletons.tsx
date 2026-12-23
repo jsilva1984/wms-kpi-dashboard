@@ -39,7 +39,9 @@ export function CicloSkeleton() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5">
         <KpisSkeletonFila cantidad={5} />
       </div>
-      <TablaSkeleton filas={10} columnas={9} />
+      {/* Nota de días hábiles: ocupa más renglones cuanto más angosta la pantalla. */}
+      <div className="-mt-4 h-20 w-full animate-pulse rounded bg-muted/70 sm:h-12 lg:h-8" />
+      <TablaSkeleton filas={10} columnas={11} />
     </div>
   );
 }

@@ -109,6 +109,31 @@ export async function leerTemporalVigente(
   return { id: cab.id, nombre: cab.nombre, miembros: await leerMiembrosTemporal(supabase, cab.id) };
 }
 
+/**
+ * El temporal activado, aunque ya haya vencido, con el período en que rige: para resolver el grupo que tenía un pedido
+ * en su fecha. Los desactivados no cuentan (no se guarda hasta cuándo rigieron).
+ */
+export async function leerTemporalConPeriodo(
+  supabase: SupabaseClient,
+): Promise<{ desde: string; hasta: string | null; miembros: MiembroTemporal[] } | null> {
+  const { data, error } = await supabase
+    .from("grupos_temporales")
+    .select("id, hasta, activado_en")
+    .eq("activo", true)
+    .not("activado_en", "is", null)
+    .order("activado_en", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new ErrorSupabase("leer grupos_temporales (período)", error);
+  if (!data) return null;
+  const cab = z.object({ id: z.string(), hasta: z.string().nullable(), activado_en: z.string() }).parse(data);
+  return {
+    desde: hoyArgentina(new Date(cab.activado_en)),
+    hasta: cab.hasta,
+    miembros: await leerMiembrosTemporal(supabase, cab.id),
+  };
+}
+
 /** GET /api/admin/maestros/temporales — lista, grupos base y clientes base. */
 export async function leerTemporales(
   supabase: SupabaseClient,

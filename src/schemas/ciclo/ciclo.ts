@@ -42,8 +42,8 @@ export const TIPOS_CICLO = ["REP", "B2B"] as const;
 export const TipoCicloSchema = z.enum(TIPOS_CICLO);
 export type TipoCiclo = z.infer<typeof TipoCicloSchema>;
 
-/** Un pedido sin despachar con más de estas horas desde el ingreso cuenta como demorado. */
-export const HORAS_DEMORA = 72;
+/** Días hábiles para despachar un pedido cuyo grupo no tiene día de despacho (Clientes, Internos). */
+export const DIAS_HABILES_SIN_DIA = 3;
 /** Días de ingreso que lee "Actualizar"; los pedidos abiertos más viejos se siguen hasta DIAS_MAX_SEGUIMIENTO. */
 export const DIAS_LECTURA = 10;
 export const DIAS_MAX_SEGUIMIENTO = 45;
@@ -101,8 +101,13 @@ export const PedidoCicloSchema = HechosCicloSchema.extend({
   etapa: EtapaCicloSchema,
   /** Ya salió una parte en una guía, pero todavía queda algo por despachar. */
   parcial: z.boolean(),
-  /** Horas desde el ingreso hasta el despacho (o hasta ahora si sigue abierto; null si está cerrado sin guía). */
+  /** Horas de días hábiles (24 por día) desde el ingreso hasta el despacho, o hasta ahora si sigue abierto; null si está cerrado sin guía. */
   horas: z.number().nonnegative().nullable(),
+  /** Día en que tenía que salir según su grupo de clientes. */
+  previsto: z.iso.date(),
+  /** Días hábiles después de `previsto` hasta el despacho, o hasta hoy si sigue abierto; null si está cerrado sin guía. */
+  diasDemora: entero.nonnegative().nullable(),
+  /** Sigue sin despachar y ya pasó su día. */
   demorado: z.boolean(),
 });
 export type PedidoCiclo = z.infer<typeof PedidoCicloSchema>;
@@ -114,6 +119,8 @@ export const CicloResponseSchema = z.object({
   cajasPendientes: entero.nonnegative(),
   /** Pedidos cuyo historial de estados falta leer. */
   pedidosPendientes: entero.nonnegative(),
+  /** Feriados cargados en Maestros (YYYY-MM-DD). */
+  feriados: z.array(z.iso.date()),
   pedidos: z.array(PedidoCicloSchema),
 });
 export type CicloResponse = z.infer<typeof CicloResponseSchema>;

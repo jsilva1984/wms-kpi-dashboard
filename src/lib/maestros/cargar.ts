@@ -41,6 +41,8 @@ const AsignacionRowSchema = z.object({
 export async function cargarMaestros(
   supabase: SupabaseClient,
   hoy: string = hoyArgentina(),
+  /** false = solo grupos base (el Ciclo aplica el temporal según la fecha de cada pedido). */
+  conTemporal = true,
 ): Promise<Maestros> {
   const [clientesRows, miembrosRows, remaRows, asignacionesRows, temporal] = await Promise.all([
     leerPaginado("clientes", ClienteRowSchema, (d, h) =>
@@ -65,7 +67,7 @@ export async function cargarMaestros(
         .range(d, h),
     ),
     // Temporal VIGENTE (activo y no vencido en AR): sus códigos reemplazan el grupo base.
-    leerTemporalVigente(supabase, hoy),
+    conTemporal ? leerTemporalVigente(supabase, hoy) : null,
   ]);
 
   const clientes = new Map<string, ClienteInfo>();

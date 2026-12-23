@@ -33,6 +33,11 @@ export function aplicarTemporal(
   return salida;
 }
 
+/** ¿El temporal regía el día `fecha`? Desde el día en que se activó hasta su vencimiento, inclusive. */
+export function regiaEl(t: { desde: string; hasta: string | null }, fecha: string): boolean {
+  return fecha >= t.desde && (t.hasta === null || fecha <= t.hasta);
+}
+
 /* ---------------- Mensajes de las rutas ---------------- */
 
 /** YYYY-MM-DD → DD/MM/YYYY (si no tiene ese formato, se devuelve tal cual). */

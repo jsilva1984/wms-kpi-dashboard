@@ -1,5 +1,6 @@
 "use client";
 
+import { diaMes } from "@/components/avance/fechas";
 import { ESTILO_ETAPA } from "@/components/ciclo/etapas";
 import { FILA_CLASS, TABLA_CLASS, Th } from "@/components/noecom/TablaMetricas";
 import { entero, etiquetaGrupoCliente, NUM } from "@/components/noecom/util";
@@ -85,6 +86,31 @@ function Avance({ pedido }: { pedido: PedidoCiclo }) {
   );
 }
 
+/* ---------------- Demora ---------------- */
+
+/** Días hábiles después del previsto: rosa si sigue sin despachar, ámbar si ya salió tarde. */
+export function Demora({ pedido: p }: { pedido: Pick<PedidoCiclo, "etapa" | "diasDemora" | "demorado"> }) {
+  const dias = p.diasDemora;
+  if (dias === null || (dias === 0 && p.etapa !== "despachado")) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  if (dias === 0) return <span className="text-emerald-700 dark:text-emerald-300">A tiempo</span>;
+  return (
+    <span
+      title={p.demorado ? undefined : `Salió ${entero(dias)} ${dias === 1 ? "día hábil" : "días hábiles"} tarde`}
+      className={cn(
+        NUM,
+        // relative: contiene al texto sr-only (absolute), que si no ensancha la página en celular.
+        "relative whitespace-nowrap",
+        p.demorado ? "font-semibold text-rose-600 dark:text-rose-400" : "text-amber-700 dark:text-amber-300"
+      )}
+    >
+      {entero(dias)} {dias === 1 ? "día" : "días"}
+      {p.demorado && <span className="sr-only"> (demorado)</span>}
+    </span>
+  );
+}
+
 /* ---------------- Tabla ---------------- */
 
 /** Filas ya filtradas, ordenadas y paginadas. */
@@ -103,7 +129,7 @@ export function TablaCiclo({
       aria-busy={atenuada}
       className={cn(
         TABLA_CLASS,
-        "min-w-[1190px] transition-opacity duration-150 ease-out",
+        "min-w-[1360px] transition-opacity duration-150 ease-out",
         atenuada && "opacity-70"
       )}
     >
@@ -117,7 +143,9 @@ export function TablaCiclo({
           <Th>Avance</Th>
           <Th numerico>Unidades</Th>
           <Th>Ingreso</Th>
+          <Th>Previsto</Th>
           <Th numerico>Tiempo</Th>
+          <Th numerico>Demora</Th>
         </tr>
       </thead>
       <tbody>
@@ -193,16 +221,15 @@ export function TablaCiclo({
             <td className={cn(NUM, "px-3 py-2 whitespace-nowrap text-muted-foreground")}>
               {fmtFechaHora.format(new Date(p.ingresoEn))}
             </td>
+            <td className={cn(NUM, "px-3 py-2 whitespace-nowrap text-muted-foreground")}>{diaMes(p.previsto)}</td>
             <td
-              className={cn(
-                NUM,
-                // relative: contiene al texto sr-only (absolute), que si no ensancha la página en celular.
-                "relative px-3 py-2 text-right whitespace-nowrap",
-                p.demorado ? "font-semibold text-rose-600 dark:text-rose-400" : "text-foreground"
-              )}
+              className={cn(NUM, "px-3 py-2 text-right whitespace-nowrap text-foreground")}
+              title="En días hábiles"
             >
               {textoHoras(p.horas)}
-              {p.demorado && <span className="sr-only"> (demorado)</span>}
+            </td>
+            <td className="px-3 py-2 text-right whitespace-nowrap">
+              <Demora pedido={p} />
             </td>
           </tr>
         ))}

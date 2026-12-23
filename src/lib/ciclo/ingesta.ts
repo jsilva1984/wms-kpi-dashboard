@@ -26,6 +26,8 @@ import { fmtEntero } from "@/lib/format";
 import { correrEjecucion, progreso } from "@/lib/ingesta/ejecutar";
 import { cargarMaestros } from "@/lib/maestros/cargar";
 import { llamarRpc } from "@/lib/maestros/supabase";
+import { aplicarTemporal, regiaEl } from "@/lib/maestros/temporales";
+import { leerTemporalConPeriodo } from "@/lib/maestros/temporalesServidor";
 import type { Maestros } from "@/lib/reglas/derivados";
 import { resolverGrupoClienteUnico } from "@/lib/reglas/noecom";
 import {
@@ -99,12 +101,21 @@ function validarFilas<S extends z.ZodType>(que: string, crudos: WmsFilaCruda[], 
   return parsed.data;
 }
 
-function aFilaPedido(p: PedidoTiendaWms, m: Maestros, mercaderias: ReadonlyMap<string, Mercaderia>) {
+type GruposPorCodigo = Maestros["gruposPorCodigo"];
+
+function aFilaPedido(
+  p: PedidoTiendaWms,
+  m: Maestros,
+  /** Grupos que regían en esa fecha: un temporal no cambia el grupo de los pedidos anteriores a su activación. */
+  gruposEl: (fecha: string) => GruposPorCodigo,
+  mercaderias: ReadonlyMap<string, Mercaderia>,
+) {
   const tipo = tipoDe(p.tracking_pedido);
   if (tipo === null) return null;
   const creado = instanteAr(p.fecha_creacion_str);
   if (creado === null) throw new WmsError("WMS_ERROR", `Fecha de creación ilegible en el pedido ${p.nro_pedido}.`);
   const tienda = p.tienda ?? "SIN TIENDA";
+  const fecha = creado.slice(0, 10);
   return {
     tracking: p.tracking_pedido,
     pedido_id: p.pedido_id,
@@ -116,7 +127,7 @@ function aFilaPedido(p: PedidoTiendaWms, m: Maestros, mercaderias: ReadonlyMap<s
     cliente: m.clientes.get(tienda)?.nombre ?? "SIN CLIENTE",
     grupo_cliente:
       m.asignaciones.get(p.nro_pedido) ??
-      resolverGrupoClienteUnico(p.nombre, m.gruposPorCodigo.get(tienda) ?? [], creado.slice(0, 10)),
+      resolverGrupoClienteUnico(p.nombre, gruposEl(fecha).get(tienda) ?? [], fecha),
     // Sin dato (pedido que entró entre las dos lecturas): la base conserva el que tenía.
     mercaderia: mercaderias.get(clavePedido(p)) ?? null,
     estado: p.estado_pedido,
@@ -143,7 +154,14 @@ export async function ejecutarActualizacionCiclo(supabase: SupabaseClient): Prom
       const porLeer = async () => PorLeerSchema.parse(await llamarRpc(supabase, "ciclo_por_leer", { p_id: id }));
 
       await progreso(supabase, id, "Entrando al WMS…");
-      const [sesion, maestros, { desde }] = await Promise.all([abrirSesionWms(), cargarMaestros(supabase), porLeer()]);
+      const [sesion, maestros, temporal, { desde }] = await Promise.all([
+        abrirSesionWms(),
+        cargarMaestros(supabase, undefined, false),
+        leerTemporalConPeriodo(supabase),
+        porLeer(),
+      ]);
+      const conTemporal = temporal ? aplicarTemporal(maestros.gruposPorCodigo, temporal.miembros) : maestros.gruposPorCodigo;
+      const gruposEl = (fecha: string) => (temporal && regiaEl(temporal, fecha) ? conTemporal : maestros.gruposPorCodigo);
 
       /* 1. Fotos completas. */
       await progreso(supabase, id, "Leyendo pedidos, olas, guías y Pre despacho…");
@@ -158,7 +176,7 @@ export async function ejecutarActualizacionCiclo(supabase: SupabaseClient): Prom
       ]);
       const pedidos = validarFilas("Pedidos", crudos, PedidoTiendaWmsSchema);
       const mercaderias = mercaderiaPorPedido(validarFilas("Pedidos por grupo", crudosGrupo, GrupoTiendaWmsSchema));
-      const filasPedidos = pedidos.map((p) => aFilaPedido(p, maestros, mercaderias)).filter((f) => f !== null);
+      const filasPedidos = pedidos.map((p) => aFilaPedido(p, maestros, gruposEl, mercaderias)).filter((f) => f !== null);
       const guias = guiasWms.filter((g) => g.tipo.toUpperCase() !== "ECOM");
       // Sin pedidos o sin guías en 10 días algo anduvo mal: confirmar borraría lo ya guardado.
       if (filasPedidos.length === 0) throw new WmsError("SIN_DATOS", "El WMS no devolvió pedidos: no se cambió nada.");

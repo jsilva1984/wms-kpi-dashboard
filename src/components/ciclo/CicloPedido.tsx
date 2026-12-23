@@ -39,10 +39,10 @@ import { descargarXlsx, escribirXlsx } from "@/lib/productividad/escribirXlsx";
 import { hoyArgentina } from "@/lib/reglas/ecom";
 import { cn } from "@/lib/utils";
 import {
+  DIAS_HABILES_SIN_DIA,
   DIAS_PERIODO,
   DIAS_PERIODO_DEFECTO,
   DiasPeriodoSchema,
-  HORAS_DEMORA,
   TIPOS_CICLO,
   type CicloResponse,
   type DiasPeriodo,
@@ -67,7 +67,13 @@ const normalizar = (s: string): string =>
 
 type FilaIndexada = { pedido: PedidoCiclo; texto: string };
 
-/** Ordena (demorados primero, después más viejo primero) y arma el texto de búsqueda, una vez por respuesta. */
+/** Días de demora para ordenar: solo cuentan los que siguen sin despachar. */
+const demoraAbierta = (p: PedidoCiclo): number => (p.demorado ? (p.diasDemora ?? 0) : 0);
+
+/**
+ * Ordena (demorados primero, con más días de demora arriba; después más viejo primero) y arma el texto de
+ * búsqueda, una vez por respuesta.
+ */
 function indexar(pedidos: readonly PedidoCiclo[]): FilaIndexada[] {
   return pedidos
     .map((pedido) => ({
@@ -85,9 +91,7 @@ function indexar(pedidos: readonly PedidoCiclo[]): FilaIndexada[] {
         ].join("\n")
       ),
     }))
-    .sort(
-      (a, b) => Number(b.pedido.demorado) - Number(a.pedido.demorado) || a.ingreso - b.ingreso
-    );
+    .sort((a, b) => demoraAbierta(b.pedido) - demoraAbierta(a.pedido) || a.ingreso - b.ingreso);
 }
 
 const detalleTramo = (t: TramoTiempo): string =>
@@ -225,7 +229,8 @@ function Tablero({
   }, [indice, mercaderia, tipo, soloDemorados, grupos, busquedaDiferida]);
 
   const resumen = useMemo(() => resumirEtapas(base), [base]);
-  const tiempos = useMemo(() => tiemposDe(base), [base]);
+  const feriados = useMemo(() => new Set(datos.feriados), [datos.feriados]);
+  const tiempos = useMemo(() => tiemposDe(base, feriados), [base, feriados]);
   const demorados = useMemo(() => base.filter((p) => p.demorado).length, [base]);
   const filas = useMemo(
     () => (etapa === null ? base : base.filter((p) => p.etapa === etapa)),
@@ -352,11 +357,18 @@ function Tablero({
         <KpiCard
           title="Demorados"
           value={entero(demorados)}
-          detalle={`más de ${HORAS_DEMORA} h sin despachar`}
+          detalle="sin despachar, pasado su día"
           icon={AlarmClock}
           status={demorados > 0 ? "critical" : "optimal"}
         />
       </div>
+
+      {/* -mt-4: pega la nota a los KPIs (el contenedor separa con gap-6). */}
+      <p className="-mt-4 text-xs text-muted-foreground">
+        Tiempos y demora en días hábiles (lunes a viernes, sin feriados). Los tiempos salen de los pedidos
+        despachados con todos los pasos registrados. La demora se cuenta después del día de despacho del grupo; si no
+        tiene, el plazo es de <span className={NUM}>{DIAS_HABILES_SIN_DIA}</span> días hábiles desde el ingreso.
+      </p>
 
       <TablaContenedor
         titulo="Pedidos"
