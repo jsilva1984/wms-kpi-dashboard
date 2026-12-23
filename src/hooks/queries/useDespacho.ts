@@ -14,7 +14,7 @@ import {
   type PendientesDespachoResponse,
 } from "@/schemas/despacho/despacho";
 
-/** La foto solo cambia al "Actualizar", que invalida `datosModuloKey("despacho")`. */
+/** La foto solo cambia al "Actualizar" (propio o de otra persona), que invalida `datosModuloKey("despacho")`. */
 const STALE_DATOS = 5 * 60_000;
 
 const NOMBRE_ORIGEN: Record<OrigenDespacho, string> = {
