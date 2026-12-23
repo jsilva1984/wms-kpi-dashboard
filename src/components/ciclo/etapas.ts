@@ -62,7 +62,7 @@ export const ESTILO_ETAPA: Record<EtapaCiclo, EstiloEtapa> = {
   despachado: { etiqueta: "Despachado", ayuda: "Todo lo separado está en una guía", icono: Truck, ...ESMERALDA },
   cerrado_sin_guia: {
     etiqueta: "Terminado sin guía",
-    ayuda: "Terminado a mano en el WMS, sin cajas en guía ni en Pre despacho",
+    ayuda: "Terminado en el WMS, sin cajas en guía ni en Pre despacho",
     icono: CircleSlash,
     ...ROSA,
   },
