@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import {
   CircleCheck,
   CircleSlash,
@@ -11,12 +12,12 @@ import {
   Truck,
   type LucideIcon,
 } from "lucide-react";
-import { Dialogo } from "@/components/admin/primitivas";
+import { Aviso, Dialogo } from "@/components/admin/primitivas";
 import { BadgeEtapa } from "@/components/ciclo/TablaCiclo";
 import { ErrorCarga } from "@/components/noecom/Estados";
 import { entero, NUM } from "@/components/noecom/util";
 import { useDetalleCiclo } from "@/hooks/queries/useCiclo";
-import { textoHoras } from "@/lib/ciclo/reglas";
+import { faltanDespachar, textoHoras } from "@/lib/ciclo/reglas";
 import { fmtFecha, fmtFechaHora, fmtHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DetalleCiclo, PedidoCiclo } from "@/schemas/ciclo/ciclo";
@@ -138,7 +139,7 @@ function ListaCajas({ cajas }: { cajas: readonly Caja[] }) {
 /* ---------------- Guías ---------------- */
 
 const ESTADO_GUIA: Record<string, { texto: string; clase: string }> = {
-  DP_INICIADO: { texto: "Guía iniciada", clase: "bg-blue-500/15 text-blue-700 dark:text-blue-300" },
+  DP_INICIADO: { texto: "Iniciada", clase: "bg-blue-500/15 text-blue-700 dark:text-blue-300" },
   DP_CARGA_CAMION: { texto: "Cargando camión", clase: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
   DP_COT_OK: { texto: "COT OK", clase: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
 };
@@ -177,7 +178,7 @@ function PasoGuia({ guia: g }: { guia: DetalleCiclo["guias"][number] }) {
             estado?.clase ?? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
           )}
         >
-          {estado?.texto ?? g.estado}
+          Guía: {estado?.texto ?? g.estado}
         </span>
         <span>{g.tipo}</span>
         <span>Transporte: {g.transporte ?? "—"}</span>
@@ -189,6 +190,43 @@ function PasoGuia({ guia: g }: { guia: DetalleCiclo["guias"][number] }) {
       </p>
       <ListaCajas cajas={g.cajas} />
     </Paso>
+  );
+}
+
+/* ---------------- Aviso ---------------- */
+
+/** Lo separado que todavía no salió en una guía. */
+function FaltaDespachar({ pedido: p, detalle: d }: { pedido: PedidoCiclo; detalle: DetalleCiclo }) {
+  const faltan = faltanDespachar(p);
+  if (faltan === 0) return null;
+  const cajas = d.preDespacho.length;
+  const sinRemito = Math.max(0, faltan - p.enPreDespacho);
+  const partes: React.ReactNode[] = [];
+  if (cajas > 0) {
+    partes.push(
+      <span key="cajas">
+        <span className={NUM}>{entero(cajas)}</span> {cajas === 1 ? "caja" : "cajas"} con remito, sin guía
+      </span>
+    );
+  }
+  if (sinRemito > 0) {
+    partes.push(
+      <span key="sinRemito">
+        <span className={NUM}>{entero(sinRemito)}</span> u. todavía sin remito
+      </span>
+    );
+  }
+  return (
+    <Aviso tono="amber" role="status">
+      Faltan despachar <span className={cn(NUM, "font-semibold")}>{entero(faltan)}</span> de{" "}
+      <span className={NUM}>{entero(p.separadas)}</span> u.
+      {partes.map((parte, i) => (
+        <Fragment key={i}>
+          {i === 0 ? ": " : " y "}
+          {parte}
+        </Fragment>
+      ))}
+    </Aviso>
   );
 }
 
@@ -363,7 +401,10 @@ export function DetalleCicloDialogo({
             />
           )}
           {data ? (
-            <LineaDeTiempo pedido={pedido} detalle={data} />
+            <>
+              <FaltaDespachar pedido={pedido} detalle={data} />
+              <LineaDeTiempo pedido={pedido} detalle={data} />
+            </>
           ) : (
             !isError && (
               <div className="flex flex-col gap-5" aria-busy="true" aria-label="Cargando el ciclo del pedido">

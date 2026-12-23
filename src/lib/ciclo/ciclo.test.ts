@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { agruparOlas, esCajaDePedido, EstadosWmsSchema, hitosDe, instanteAr, pedidosDeCaja, trackingPedido } from "@/lib/ciclo/mapear";
-import { aPedidoCiclo, etapaDe, percentil, textoHoras, tiemposDe } from "@/lib/ciclo/reglas";
+import { aPedidoCiclo, etapaDe, faltanDespachar, percentil, textoHoras, tiemposDe } from "@/lib/ciclo/reglas";
 import type { HechosCiclo } from "@/schemas/ciclo/ciclo";
 
 const base: HechosCiclo = {
@@ -39,6 +39,20 @@ describe("etapaDe", () => {
     expect(etapa({ ...t, enPreDespacho: 49 })).toBe("pre_despacho");
     expect(etapa({ ...t, enGuia: 45 })).toBe("despachado");
     expect(etapa(t)).toBe("cerrado_sin_guia");
+  });
+});
+
+describe("faltanDespachar", () => {
+  const faltan = (p: Partial<HechosCiclo>) => faltanDespachar(aPedidoCiclo({ ...base, ...p }, new Date("2026-12-23T12:00:00-03:00")));
+  it("cuenta lo separado que no está en guía, aunque el pedido esté terminado en el WMS", () => {
+    expect(faltan({ estadoWms: "OD_TERMINADO", separadas: 22, enPreDespacho: 20, enGuia: 2 })).toBe(20);
+    expect(faltan({})).toBe(49);
+    expect(faltan({ separadas: 30, enGuia: 10 })).toBe(20);
+  });
+  it("0 si salió todo, si todavía se está separando o si se cerró sin guía", () => {
+    expect(faltan({ enGuia: 49 })).toBe(0);
+    expect(faltan({ separadas: 30 })).toBe(0);
+    expect(faltan({ estadoWms: "OD_TERMINADO" })).toBe(0);
   });
 });
 

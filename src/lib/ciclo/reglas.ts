@@ -32,6 +32,12 @@ export function etapaDe(p: Cantidades): EtapaCiclo {
   return p.planificadas > 0 || p.estadoWms === "OD_PLANIFICADA" ? "planificado" : "ingresado";
 }
 
+/** Unidades separadas que todavía no están en una guía; 0 si aún no toca despachar o si se cerró sin guía. */
+export function faltanDespachar(p: Pick<PedidoCiclo, "etapa" | "separadas" | "enGuia">): number {
+  const toca = p.etapa === "separado" || p.etapa === "pre_despacho" || p.enGuia > 0;
+  return toca && p.etapa !== "cerrado_sin_guia" ? Math.max(0, p.separadas - p.enGuia) : 0;
+}
+
 function horasEntre(desde: string | null, hasta: string | null): number | null {
   if (desde === null || hasta === null) return null;
   const ms = Date.parse(hasta) - Date.parse(desde);
