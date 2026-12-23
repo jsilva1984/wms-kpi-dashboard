@@ -108,26 +108,44 @@ export function marcasDeContenedoresCsv(csv: string): Map<string, string> {
   return marcas;
 }
 
-/* ---------------- Marca por el pedido que lleva la caja ---------------- */
+/* ---------------- Marca por el contenido de la caja (pedido o artículos) ---------------- */
 
 /** Nº de seller del tracking del WMS → marca (`marcas.nombre_wms`). */
-const MARCA_DE_SELLER: Readonly<Record<string, string>> = { "1": "CHEEKY", "2": "CQQTQ", "3": "FLY", "4": "AWADA" };
+export const MARCA_DE_SELLER: Readonly<Record<string, string>> = { "1": "CHEEKY", "2": "CQQTQ", "3": "FLY", "4": "AWADA" };
 
 /** Contenido de una caja (pallet/{numero}/contenido_by_numero_as_dto): solo lo que se usa. */
 export const ContenidoCajaSchema = z.array(
-  z.object({ tracking_number_colecta: z.string().nullish(), unidades: z.number().nullish() }),
+  z.object({
+    sku: z.string().nullish(),
+    tracking_number_colecta: z.string().nullish(),
+    unidades: z.number().nullish(),
+  }),
 );
+export type ContenidoCaja = z.infer<typeof ContenidoCajaSchema>;
+
+/** Respuesta de producto/find_by_paginated: solo importa si el master existe en ese seller. */
+export const ProductosWmsSchema = z.object({ content: z.array(z.object({ master: z.string().nullish() })) });
 
 /**
  * Marca de una caja según el tracking de su contenido ("B2B-2-2803-WMS0000256135-1" → seller 2 → CQQTQ).
  * Si mezcla marcas, la de más unidades. Null si no lleva pedido o el seller no se conoce.
  */
-export function marcaDeContenido(lineas: z.infer<typeof ContenidoCajaSchema>): string | null {
+export function marcaDeContenido(lineas: ContenidoCaja): string | null {
   const unidades = new Map<string, number>();
   for (const l of lineas) {
     const seller = /^(?:REP|B2B)-(\d+)-/.exec(l.tracking_number_colecta?.trim() ?? "")?.[1];
     const marca = seller ? MARCA_DE_SELLER[seller] : undefined;
     if (marca) unidades.set(marca, (unidades.get(marca) ?? 0) + (l.unidades ?? 0));
+  }
+  return [...unidades].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/** Master del artículo con más unidades de la caja ("S2700211%70S" → "S2700211"); null si está vacía. */
+export function masterPrincipal(lineas: ContenidoCaja): string | null {
+  const unidades = new Map<string, number>();
+  for (const l of lineas) {
+    const master = (l.sku ?? "").split("%")[0].trim();
+    if (master) unidades.set(master, (unidades.get(master) ?? 0) + (l.unidades ?? 0));
   }
   return [...unidades].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }

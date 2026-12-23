@@ -9,9 +9,12 @@ import {
   clientePendiente,
   ContenidoCajaSchema,
   fechaDesde,
+  MARCA_DE_SELLER,
   marcaDeContenido,
   marcasDeContenedoresCsv,
+  masterPrincipal,
   PalletsWmsSchema,
+  ProductosWmsSchema,
   propioPendiente,
   type PalletWms,
 } from "@/lib/despacho/mapear";
@@ -24,7 +27,7 @@ import type { Ejecucion } from "@/schemas/ingesta/ingesta";
 /**
  * Ingesta de Pendiente de Despacho (módulo "despacho"), foto completa:
  *   ingesta_iniciar_despacho() → login → en paralelo Bandeja comercial, Pre despacho y CSV de
- *   Contenedores (marca) → contenido de las cajas pendientes sin marca (la da su pedido) → staging `despacho_clientes` / `despacho_propios` (despacho_cargar_lote)
+ *   Contenedores (marca) → contenido de las cajas pendientes sin marca (la da su pedido o sus artículos) → staging `despacho_clientes` / `despacho_propios` (despacho_cargar_lote)
  *   → despacho_confirmar (reemplazo atómico; 0 filas en cualquiera de las dos = SIN_DATOS).
  * Errores: mapeo y `ingesta_fallar` de `correrEjecucion`.
  */
@@ -89,21 +92,42 @@ const EN_PARALELO = 10;
 const TOPE_LECTURA_MS = 20_000;
 const LIMITE_MARCAS_MS = 60_000;
 
+/** Marca del seller que tiene ese master en el catálogo; null si no está o figura en más de uno. */
+async function marcaDeMaster(sesion: SesionWms, master: string): Promise<string | null> {
+  const encontradas = await Promise.all(
+    Object.entries(MARCA_DE_SELLER).map(async ([sellerId, marca]) => {
+      const params = new URLSearchParams({ page: "1", start: "0", limit: "5", sellerId, color: "", talle: "", master, marca: "" });
+      const { content } = ProductosWmsSchema.parse(await sesion.getJson("producto/find_by_paginated", params));
+      return content.some((p) => p.master?.trim() === master) ? marca : null;
+    }),
+  );
+  const marcas = encontradas.filter((m) => m !== null);
+  return marcas.length === 1 ? marcas[0] : null;
+}
+
+async function marcaPorContenido(sesion: SesionWms, numero: string): Promise<string | null> {
+  const contenido = ContenidoCajaSchema.parse(await sesion.getJson(endpointContenidoCaja(numero), new URLSearchParams()));
+  const marca = marcaDeContenido(contenido);
+  if (marca) return marca;
+  const master = masterPrincipal(contenido);
+  return master ? marcaDeMaster(sesion, master) : null;
+}
+
 async function marcaDeCaja(sesion: SesionWms, numero: string): Promise<string | null> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
   const tope = new Promise<never>((_, rechazar) => {
     reloj = setTimeout(() => rechazar(new Error("la lectura tardó demasiado")), TOPE_LECTURA_MS);
   });
   try {
-    const cuerpo = await Promise.race([sesion.getJson(endpointContenidoCaja(numero), new URLSearchParams()), tope]);
-    return marcaDeContenido(ContenidoCajaSchema.parse(cuerpo));
+    return await Promise.race([marcaPorContenido(sesion, numero), tope]);
   } finally {
     clearTimeout(reloj);
   }
 }
 
 /**
- * Completa `marca_wms` de las cajas que el CSV no trae (las DP), con el pedido que llevan adentro.
+ * Completa `marca_wms` de las cajas que el CSV no trae (las DP y algunas CI), con el pedido que llevan adentro
+ * o, si no llevan, con la marca de sus artículos.
  * Las que no se puedan leer quedan "Sin marca" hasta la próxima actualización.
  */
 async function completarMarcas(
