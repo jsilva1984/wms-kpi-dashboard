@@ -13,7 +13,7 @@ type Feriados = ReadonlySet<string>;
 
 /* ---------------- Días hábiles y demora ---------------- */
 
-const fechaAr = (iso: string): string => new Date(Date.parse(iso) - MS_AR).toISOString().slice(0, 10);
+export const fechaAr = (iso: string): string => new Date(Date.parse(iso) - MS_AR).toISOString().slice(0, 10);
 const sumarDias = (fecha: string, n: number): string => new Date(Date.parse(fecha) + n * MS_DIA).toISOString().slice(0, 10);
 /** 1 = lunes … 7 = domingo. */
 const diaSemana = (fecha: string): number => new Date(fecha).getUTCDay() || 7;
