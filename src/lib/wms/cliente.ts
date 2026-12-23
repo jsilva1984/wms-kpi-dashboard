@@ -35,6 +35,8 @@ export const ENDPOINTS_WMS = [
   "usuario/find_all",
   // Planeamiento › Asignar pickers: olas de picking (estado, tipo, agrupación) de la ventana "Picking".
   "picking/find_by",
+  // Ciclo del pedido: líneas de las olas (el WMS toma fecha_hh como "desde").
+  "picking/planes_picking/find_by",
 ] as const;
 /** Precios: stock por SKU de un contenedor (`pallet/{palletId}/stock`, GET). Solo ids numéricos. */
 export type EndpointStockPallet = `pallet/${number}/stock`;
@@ -42,7 +44,22 @@ export const endpointStockPallet = (palletId: number): EndpointStockPallet => {
   if (!Number.isSafeInteger(palletId) || palletId <= 0) throw new WmsError("WMS_ERROR", "Id de contenedor inválido.");
   return `pallet/${palletId}/stock`;
 };
-export type EndpointWms = (typeof ENDPOINTS_WMS)[number] | EndpointStockPallet;
+/** Ciclo del pedido: historial de estados de un pedido, cajas de una guía y contenido de una caja (GET). */
+export type EndpointCiclo =
+  | `pedido/${number}/estados`
+  | `despacho/${number}/find_by_det`
+  | `pallet/${string}/contenido_by_numero_as_dto`;
+const idValido = (id: number, que: string): number => {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new WmsError("WMS_ERROR", `Id de ${que} inválido.`);
+  return id;
+};
+export const endpointEstadosPedido = (pedidoId: number): EndpointCiclo => `pedido/${idValido(pedidoId, "pedido")}/estados`;
+export const endpointCajasGuia = (cabId: number): EndpointCiclo => `despacho/${idValido(cabId, "guía")}/find_by_det`;
+export const endpointContenidoCaja = (numero: string): EndpointCiclo => {
+  if (!/^[A-Z]{2}\d{1,12}$/.test(numero)) throw new WmsError("WMS_ERROR", "Número de caja inválido.");
+  return `pallet/${numero}/contenido_by_numero_as_dto`;
+};
+export type EndpointWms = (typeof ENDPOINTS_WMS)[number] | EndpointStockPallet | EndpointCiclo;
 
 /**
  * Exportaciones CSV que el WMS solo sirve por POST de formulario (son lecturas: el botón

@@ -208,6 +208,8 @@ export const PLANTILLAS_ROL = [
       "exportaciones.clientes",
       "expedicion.etiquetas",
       "precios.transferir",
+      "ciclo.ver",
+      "ciclo.actualizar",
     ],
   },
   {
@@ -257,6 +259,12 @@ export const PLANTILLAS_ROL = [
     nombre: "Precios",
     descripcion: "Validar SKU (PT más nueva con stock) y transferirlos a una PA del sector de precios.",
     permisos: ["precios.transferir"],
+  },
+  {
+    id: "ciclo",
+    nombre: "Ciclo del pedido",
+    descripcion: "Seguir cada pedido desde que ingresa hasta que se despacha y actualizar desde el WMS.",
+    permisos: ["ciclo.ver", "ciclo.actualizar"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

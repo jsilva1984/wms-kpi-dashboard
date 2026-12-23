@@ -22,7 +22,7 @@ import { FilaProductividadSchema } from "@/schemas/produccion/produccion";
 
 /* ---------------- Módulos y tablas ---------------- */
 
-export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial", "remanentes"] as const;
+export const MODULOS_INGESTA = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial", "remanentes", "ciclo"] as const;
 export const ModuloIngestaSchema = z.enum(MODULOS_INGESTA);
 export type ModuloIngesta = z.infer<typeof ModuloIngestaSchema>;
 
@@ -55,6 +55,8 @@ export const TABLAS_DE_MODULO = {
   carga_inicial: ["carga_inicial"],
   /** Status Remanentes: reemplazo por pedido (src/lib/remanentes/). */
   remanentes: ["remanentes"],
+  /** Ciclo del pedido: guardado incremental propio, sin staging (src/lib/ciclo/). */
+  ciclo: [],
 } as const satisfies Record<ModuloIngesta, readonly TablaIngesta[]>;
 
 /**

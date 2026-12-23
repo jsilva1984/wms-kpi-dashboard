@@ -28,6 +28,7 @@ import {
   Users,
   UsersRound,
   Waves,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { puede } from "@/lib/auth/permisos";
@@ -56,7 +57,10 @@ export interface NavGroup {
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: "general",
-    items: [{ href: "/", label: "Resumen", icon: LayoutDashboard, accent: "blue" }],
+    items: [
+      { href: "/", label: "Resumen", icon: LayoutDashboard, accent: "blue" },
+      { href: "/ciclo-pedido", label: "Ciclo del pedido", icon: Workflow, accent: "violet", permiso: "ciclo.ver" },
+    ],
   },
   {
     id: "noecom",

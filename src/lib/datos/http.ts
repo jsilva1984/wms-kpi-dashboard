@@ -15,6 +15,9 @@ import type { Permiso } from "@/schemas/auth/permisos";
 
 const SIN_CACHE = { "Cache-Control": "no-store" } as const;
 
+/** Tamaño de cada parte de una respuesta grande. */
+const PARTE_BYTES = 256 * 1024;
+
 const MENSAJE_INTERNO = "Ocurrió un error inesperado. Intentá de nuevo.";
 
 export type ErrorDatos = {
@@ -47,6 +50,25 @@ export function responderValidadoEn<S extends z.ZodType>(
     );
   }
   return NextResponse.json(parsed.data, { status: 200, headers: SIN_CACHE });
+}
+
+/** Igual que `responderValidadoEn`, por partes: Vercel corta en 4,5 MB las respuestas que no van en streaming. */
+export function responderGrandeEn<S extends z.ZodType>(modulo: string, contexto: string, schema: S, datos: z.input<S>): Response {
+  const parsed = schema.safeParse(datos);
+  if (!parsed.success) {
+    console.error(`[${modulo}] ${contexto}: respuesta fuera de contrato:`, z.prettifyError(parsed.error));
+    return responderError("ERROR_INTERNO", "Los datos leídos no cumplen el contrato esperado.", 500);
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(parsed.data));
+  let pos = 0;
+  const cuerpo = new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (pos >= bytes.length) return c.close();
+      c.enqueue(bytes.subarray(pos, pos + PARTE_BYTES));
+      pos += PARTE_BYTES;
+    },
+  });
+  return new Response(cuerpo, { status: 200, headers: { ...SIN_CACHE, "Content-Type": "application/json; charset=utf-8" } });
 }
 
 /**
