@@ -6,13 +6,16 @@ import { z } from "zod";
 import {
   agruparOlas,
   CajasGuiaWmsSchema,
+  clavePedido,
   ContenidoWmsSchema,
   esCajaDePedido,
   EstadosWmsSchema,
+  GrupoTiendaWmsSchema,
   GuiasWmsSchema,
   hitosDe,
   instanteAr,
   LineasOlaWmsSchema,
+  mercaderiaPorPedido,
   pedidosDeCaja,
   PedidoTiendaWmsSchema,
   PreDespachoWmsSchema,
@@ -36,6 +39,8 @@ import {
 } from "@/lib/wms/cliente";
 import { fechaHaceDias, pedirTodo } from "@/lib/wms/paginar";
 import type { Ejecucion } from "@/schemas/ingesta/ingesta";
+import type { Mercaderia } from "@/schemas/noecom/noecom";
+import type { WmsFilaCruda } from "@/schemas/wms/raw/pedidos";
 
 /**
  * Actualización del Ciclo del pedido (incremental):
@@ -84,7 +89,17 @@ function conTope<T>(lectura: Promise<T>): Promise<T> {
 
 const TODO = { page: "1", start: "0", limit: "5000" };
 
-function aFilaPedido(p: PedidoTiendaWms, m: Maestros) {
+/** Filas de una grilla paginada, validadas. */
+function validarFilas<S extends z.ZodType>(que: string, crudos: WmsFilaCruda[], schema: S): z.output<S>[] {
+  const parsed = z.array(schema).safeParse(crudos);
+  if (!parsed.success) {
+    console.error(`[ciclo] ${que} fuera de formato:`, z.prettifyError(parsed.error).slice(0, 500));
+    throw new WmsError("WMS_ERROR", `${que}: el WMS respondió en un formato inesperado.`);
+  }
+  return parsed.data;
+}
+
+function aFilaPedido(p: PedidoTiendaWms, m: Maestros, mercaderias: ReadonlyMap<string, Mercaderia>) {
   const tipo = tipoDe(p.tracking_pedido);
   if (tipo === null) return null;
   const creado = instanteAr(p.fecha_creacion_str);
@@ -102,6 +117,8 @@ function aFilaPedido(p: PedidoTiendaWms, m: Maestros) {
     grupo_cliente:
       m.asignaciones.get(p.nro_pedido) ??
       resolverGrupoClienteUnico(p.nombre, m.gruposPorCodigo.get(tienda) ?? [], creado.slice(0, 10)),
+    // Sin dato (pedido que entró entre las dos lecturas): la base conserva el que tenía.
+    mercaderia: mercaderias.get(clavePedido(p)) ?? null,
     estado: p.estado_pedido,
     unidades: p.unidades,
     planificadas: p.unidades_planificadas,
@@ -132,18 +149,16 @@ export async function ejecutarActualizacionCiclo(supabase: SupabaseClient): Prom
       await progreso(supabase, id, "Leyendo pedidos, olas, guías y Pre despacho…");
       const desdeOlas = [desde, fechaHaceDias(DIAS_OLAS)].sort()[1] as string;
       // planes_picking toma `fecha_hh` como "desde" (verificado 2026-12-23): con la misma fecha en los dos trae todo desde ahí.
-      const [crudos, lineas, guiasWms, pre] = await Promise.all([
+      const [crudos, crudosGrupo, lineas, guiasWms, pre] = await Promise.all([
         pedirTodo(sesion, "pedido/find_resumen_tienda_by", desde),
+        pedirTodo(sesion, "pedido/find_resumen_grupo_tienda_by", desde),
         leer(sesion, "picking/planes_picking/find_by", { fecha_dd: desdeOlas, fecha_hh: desdeOlas }, LineasOlaWmsSchema),
         leer(sesion, "despacho/find_by_cab", { fecha_dd: desde, fecha_hh: fechaHaceDias(-1) }, GuiasWmsSchema),
         leer(sesion, "pallet/find_pre_despacho", { fecha_desde: desde }, PreDespachoWmsSchema),
       ]);
-      const pedidos = z.array(PedidoTiendaWmsSchema).safeParse(crudos);
-      if (!pedidos.success) {
-        console.error("[ciclo] pedidos fuera de formato:", z.prettifyError(pedidos.error).slice(0, 500));
-        throw new WmsError("WMS_ERROR", "Pedidos: el WMS respondió en un formato inesperado.");
-      }
-      const filasPedidos = pedidos.data.map((p) => aFilaPedido(p, maestros)).filter((f) => f !== null);
+      const pedidos = validarFilas("Pedidos", crudos, PedidoTiendaWmsSchema);
+      const mercaderias = mercaderiaPorPedido(validarFilas("Pedidos por grupo", crudosGrupo, GrupoTiendaWmsSchema));
+      const filasPedidos = pedidos.map((p) => aFilaPedido(p, maestros, mercaderias)).filter((f) => f !== null);
       const guias = guiasWms.filter((g) => g.tipo.toUpperCase() !== "ECOM");
       // Sin pedidos o sin guías en 10 días algo anduvo mal: confirmar borraría lo ya guardado.
       if (filasPedidos.length === 0) throw new WmsError("SIN_DATOS", "El WMS no devolvió pedidos: no se cambió nada.");

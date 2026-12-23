@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MercaderiaSchema } from "@/schemas/noecom/noecom";
+
 /**
  * CONTRATO — Ciclo del pedido (módulo "ciclo"): de que el pedido entra a preparación hasta que sale en una guía.
  *
@@ -7,6 +9,7 @@ import { z } from "zod";
  *
  * Fuentes WMS (solo lectura, verificadas en vivo el 2026-12-22/23):
  *   pedido/find_resumen_tienda_by                 unidades y estado por pedido × tienda
+ *   pedido/find_resumen_grupo_tienda_by           grupo de artículo: separa producto de insumos
  *   pedido/{pedidoId}/estados                     quién y cuándo: ingreso, planificación, pickeo, separación
  *   picking/planes_picking/find_by                olas (toma `fecha_hh` como "desde"; futura = vacío)
  *   pallet/find_pre_despacho                      cajas DP con remito que todavía no están en una guía
@@ -65,6 +68,8 @@ export const HechosCicloSchema = z.object({
   tienda: z.string(),
   cliente: z.string(),
   grupoCliente: z.string().nullable(),
+  /** Insumos = más de la mitad de las unidades son de vidriera, empaque, packaging o promoción. null = todavía no se leyó. */
+  mercaderia: MercaderiaSchema.nullable(),
   /** Estado del pedido en el WMS (OD_PENDIENTE, OD_PICKEADA…). */
   estadoWms: z.string(),
   unidades: entero,

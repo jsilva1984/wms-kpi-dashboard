@@ -8,6 +8,10 @@ import { DetalleCicloDialogo } from "@/components/ciclo/DetalleCiclo";
 import { resumirEtapas } from "@/components/ciclo/etapas";
 import { EtapasCiclo } from "@/components/ciclo/EtapasCiclo";
 import { hojasCiclo } from "@/components/ciclo/exportarCiclo";
+import {
+  SelectorMercaderiaCiclo,
+  type FiltroMercaderia,
+} from "@/components/ciclo/SelectorMercaderiaCiclo";
 import { TablaCiclo } from "@/components/ciclo/TablaCiclo";
 import { KpiCard } from "@/components/kpis/KpiCard";
 import {
@@ -53,6 +57,9 @@ const OPCIONES_DIAS: readonly OpcionFiltro[] = DIAS_PERIODO.map((d) => ({
   etiqueta: `Últimos ${d} días`,
 }));
 const OPCIONES_TIPO: readonly OpcionFiltro[] = TIPOS_CICLO.map((t) => ({ valor: t, etiqueta: t }));
+
+/** Sin leer todavía (null) cuenta como Producto. */
+const mercaderiaDe = (p: PedidoCiclo) => p.mercaderia ?? "producto";
 
 /** Minúsculas y sin acentos. */
 const normalizar = (s: string): string =>
@@ -172,6 +179,8 @@ function Tablero({
   const pedidos = datos.pedidos;
   const idDemorados = useId();
 
+  /** Es una vista, no un filtro: "Limpiar" no la cambia. */
+  const [mercaderia, setMercaderia] = useState<FiltroMercaderia>("producto");
   const [tipo, setTipo] = useState("");
   const [grupos, setGrupos] = useState<string[]>([]);
   const [busqueda, setBusqueda] = useState("");
@@ -193,12 +202,19 @@ function Tablero({
     return opciones;
   }, [pedidos]);
 
-  /** Todos los filtros menos el de etapa: base de las tarjetas y los KPIs. */
+  /** Pedidos del período completo por mercadería, sin los otros filtros. */
+  const cantidades = useMemo<Record<FiltroMercaderia, number>>(() => {
+    const insumos = pedidos.filter((p) => mercaderiaDe(p) === "insumos").length;
+    return { producto: pedidos.length - insumos, insumos, todos: pedidos.length };
+  }, [pedidos]);
+
+  /** Mercadería y todos los filtros menos el de etapa: base de las tarjetas y los KPIs. */
   const base = useMemo(() => {
     const q = normalizar(busquedaDiferida);
     const elegidos = new Set(grupos);
     const res: PedidoCiclo[] = [];
     for (const { pedido: p, texto } of indice) {
+      if (mercaderia !== "todos" && mercaderiaDe(p) !== mercaderia) continue;
       if (tipo !== "" && p.tipo !== tipo) continue;
       if (soloDemorados && !p.demorado) continue;
       if (elegidos.size > 0 && !elegidos.has(claveGrupoCliente(p.grupoCliente))) continue;
@@ -206,7 +222,7 @@ function Tablero({
       res.push(p);
     }
     return res;
-  }, [indice, tipo, soloDemorados, grupos, busquedaDiferida]);
+  }, [indice, mercaderia, tipo, soloDemorados, grupos, busquedaDiferida]);
 
   const resumen = useMemo(() => resumirEtapas(base), [base]);
   const tiempos = useMemo(() => tiemposDe(base), [base]);
@@ -221,7 +237,7 @@ function Tablero({
   );
 
   // Paginación en el cliente: vuelve a 100 cuando cambian los filtros.
-  const firma = JSON.stringify([dias, tipo, grupos, busquedaDiferida, soloDemorados, etapa]);
+  const firma = JSON.stringify([dias, mercaderia, tipo, grupos, busquedaDiferida, soloDemorados, etapa]);
   const [pagina, setPagina] = useState({ firma, n: PASO });
   const visibles = pagina.firma === firma ? pagina.n : PASO;
   const filasVisibles = filas.slice(0, visibles);
@@ -255,6 +271,8 @@ function Tablero({
           quedó.
         </Aviso>
       )}
+
+      <SelectorMercaderiaCiclo valor={mercaderia} onCambiar={setMercaderia} cantidades={cantidades} />
 
       <PanelFiltros>
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -359,7 +377,9 @@ function Tablero({
                 ? "Todavía no se actualizó desde el WMS."
                 : hayFiltrosTabla
                   ? "No hay pedidos con estos filtros."
-                  : "No ingresaron pedidos en este período."
+                  : pedidos.length > 0 && mercaderia !== "todos"
+                    ? `No hay pedidos de ${mercaderia} en este período.`
+                    : "No ingresaron pedidos en este período."
             }
             onLimpiar={hayFiltrosTabla ? limpiar : undefined}
           />
