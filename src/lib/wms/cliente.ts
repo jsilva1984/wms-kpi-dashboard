@@ -37,6 +37,8 @@ export const ENDPOINTS_WMS = [
   "usuario/find_all",
   // Planeamiento › Asignar pickers: olas de picking (estado, tipo, agrupación) de la ventana "Picking".
   "picking/find_by",
+  // Planeamiento › Status de oleadas: avance (requeridas, pickeadas, separadas) por ola y piso.
+  "picking/find_avance_by",
   // Ciclo del pedido: líneas de las olas (el WMS toma fecha_hh como "desde").
   "picking/planes_picking/find_by",
 ] as const;
