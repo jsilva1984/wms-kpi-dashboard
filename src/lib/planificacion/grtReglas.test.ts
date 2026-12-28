@@ -11,7 +11,7 @@ import {
   conPend,
   dividirEnTandas,
   emparejarConLineasVigentes,
-  esGrupoPlanificable,
+  esGrupoBolsas,
   esMarcaAwada,
   esPedidoCos,
   esPedidoPes,
@@ -36,12 +36,12 @@ describe("grupos, pedidos y marcas", () => {
     expect(claveLinea({ pedido: "P1", grupo: "G", tienda: "T" })).toBe("P1\u0001G\u0001T");
   });
 
-  it("VIDRIERA, MATERIALES EMPAQUE, PACKAGING y PROMOCION no se planifican, en cualquier combinación de mayúsculas", () => {
+  it("VIDRIERA, MATERIALES EMPAQUE, PACKAGING y PROMOCION son bolsas, en cualquier combinación de mayúsculas", () => {
     for (const grupo of ["VIDRIERA", "MATERIALES EMPAQUE", "PACKAGING", "PROMOCION", " packaging ", "Materiales Empaque", "vidriera"]) {
-      expect(esGrupoPlanificable(grupo), grupo).toBe(false);
+      expect(esGrupoBolsas(grupo), grupo).toBe(true);
     }
     for (const grupo of ["ACCESORIOS", "SHOES", "BUZOS", "EMPAQUE", "DECO", null, undefined]) {
-      expect(esGrupoPlanificable(grupo), String(grupo)).toBe(true);
+      expect(esGrupoBolsas(grupo), String(grupo)).toBe(false);
     }
   });
 

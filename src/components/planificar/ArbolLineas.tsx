@@ -44,7 +44,7 @@ const maxDias = (lineas: readonly LineaGrt[]): number | null =>
 
 /* ---------------- Controles segmentados ---------------- */
 
-function Segmentado<T extends string | boolean>({
+export function Segmentado<T extends string | boolean>({
   etiqueta,
   opciones,
   valor,
@@ -327,6 +327,7 @@ export function ArbolLineas({
   onElegir,
   deshabilitado,
   accionSeleccion,
+  selectorVista,
 }: {
   /** "otras" = todas las marcas menos AWADA; "awada" = solo AWADA (marca fija). */
   modo: ModoGrt;
@@ -344,6 +345,8 @@ export function ArbolLineas({
   deshabilitado: boolean;
   /** Acción sobre los pedidos tildados (p. ej. "Mandar a revisión"); se muestra arriba del árbol. */
   accionSeleccion?: React.ReactNode;
+  /** Selector Mercadería | Bolsas (solo en Pendientes); va arriba de "Tipo". */
+  selectorVista?: React.ReactNode;
 }) {
   const idTitulo = useId();
   const [gruposCerrados, setGruposCerrados] = useState<ReadonlySet<string>>(() => new Set());
@@ -399,6 +402,8 @@ export function ArbolLineas({
           </p>
         </div>
       </div>
+
+      {selectorVista}
 
       <div className="flex flex-wrap items-end gap-4">
         <Segmentado<TipoGrt>

@@ -36,10 +36,10 @@ import {
   type TipoGrt,
 } from "@/schemas/planificacion/grt";
 
-const BOTON_CERRAR =
+export const BOTON_CERRAR =
   "inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3.5 text-sm font-semibold text-white shadow-sm shadow-emerald-500/30 transition-transform duration-150 ease-out hover:-translate-y-0.5 hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-50";
 
-type Picker = OpcionesGrtResponse["pickers"][number];
+export type Picker = OpcionesGrtResponse["pickers"][number];
 
 type Modo = "tandas" | "unico";
 
@@ -163,16 +163,19 @@ function ListaOlas({ olas, nombres }: { olas: readonly OlaPlan[]; nombres: { nom
 
 /* ---------------- Picker (combobox con búsqueda) ---------------- */
 
-function SelectorPicker({
+export function SelectorPicker({
   pickers,
   valor,
   onCambiar,
   deshabilitado,
+  obligatorio = false,
 }: {
   pickers: readonly Picker[];
   valor: Picker | null;
   onCambiar: (p: Picker | null) => void;
   deshabilitado: boolean;
+  /** Solo cambia los textos: quien lo usa controla que haya un picker elegido. */
+  obligatorio?: boolean;
 }) {
   const [q, setQ] = useState("");
   const [abierto, setAbierto] = useState(false);
@@ -211,7 +214,7 @@ function SelectorPicker({
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className={ETIQUETA}>
-        Picker <span className="font-normal normal-case">(opcional)</span>
+        Picker {!obligatorio && <span className="font-normal normal-case">(opcional)</span>}
       </label>
       <div className="relative">
         <Search aria-hidden strokeWidth={1.75} className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-teal-500" />
@@ -232,7 +235,8 @@ function SelectorPicker({
           onKeyDown={(e) => {
             if (e.key === "Escape") setAbierto(false);
           }}
-          placeholder="Sin picker · buscá por usuario o nombre"
+          placeholder={obligatorio ? "Elegí un picker: usuario o nombre" : "Sin picker · buscá por usuario o nombre"}
+          aria-required={obligatorio}
           autoComplete="off"
           disabled={deshabilitado}
           className={cn(INPUT_CLASS, "pl-9")}

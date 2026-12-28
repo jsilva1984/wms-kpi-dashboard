@@ -7,9 +7,11 @@
 // líneas elegidas se pueden dividir en tandas de tiendas (por número), una por plan.
 
 import {
+  GRUPOS_BOLSAS,
   MAX_LARGO_NOMBRE_OLA,
   MAX_LINEAS_POR_PLAN,
   MAX_UNIDADES_POR_OLA,
+  OLA_BOLSAS,
   OLA_RESTO,
   OLA_TODOS,
   SIN_GRUPO_CLIENTE,
@@ -28,13 +30,10 @@ export const claveLinea = (l: { pedido: string; grupo: string; tienda: string })
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Grupos que no se planifican por acá: materiales de vidriera, empaque, packaging y promoción, no mercadería que se
- * pickee. No se leen del WMS ni se muestran en el árbol.
+ * true para los insumos (vidriera, empaque, packaging y promoción): se planifican como Bolsas (ver grtBolsas.ts), nunca
+ * mezclados con mercadería.
  */
-export const GRUPOS_NO_PLANIFICABLES: readonly string[] = ["VIDRIERA", "MATERIALES EMPAQUE", "PACKAGING", "PROMOCION"];
-
-/** false para los grupos que no se planifican (ver GRUPOS_NO_PLANIFICABLES). */
-export const esGrupoPlanificable = (grupo: string | null | undefined): boolean => !GRUPOS_NO_PLANIFICABLES.includes((grupo ?? "").trim().toUpperCase());
+export const esGrupoBolsas = (grupo: string | null | undefined): boolean => GRUPOS_BOLSAS.includes((grupo ?? "").trim().toUpperCase());
 
 const GRUPO_CALZADO = "SHOES";
 const GRUPO_ACCESORIOS = "ACCESORIOS";
@@ -437,6 +436,8 @@ export type LineaPlan = ClaveLinea & { subola: string; fecha: string | null };
 type PlanACerrar = Pick<CerrarPlanBody, "nombre" | "nombreCalPerf" | "unaSolaOla" | "tipo" | "esPes" | "retira" | "marcaId" | "lineas"> & {
   /** Modo Pickeados (cualquier marca); en AWADA también vale awada.pickeados. */
   pickeados?: boolean;
+  /** Plan de Bolsas: un local, una sola ola, solo grupos de insumos (cualquier marca). */
+  bolsas?: boolean;
   /** `pickeados` opcional: sin él es el modo actual (OD_PENDIENTE). */
   awada?: (Omit<NonNullable<CerrarPlanBody["awada"]>, "pickeados"> & { pickeados?: boolean }) | null;
 };
@@ -489,7 +490,18 @@ export function emparejarConLineasVigentes(
     if (v.marcaId !== p.marcaId) {
       return { ok: false, error: `El plan "${p.nombre}" mezcla marcas: la línea ${l.pedido} · ${l.grupo} es de ${v.seller} y el plan es de ${sellerDelPlan ?? "otra marca"}.` };
     }
-    if (esMarcaAwada(v.seller) !== (p.awada != null)) {
+    if (esGrupoBolsas(l.grupo) !== (p.bolsas === true)) {
+      return {
+        ok: false,
+        error: p.bolsas
+          ? `El plan "${p.nombre}" es de Bolsas y la línea ${l.pedido} · ${l.grupo} es de mercadería: no se mezclan.`
+          : `La línea ${l.pedido} · ${l.grupo} es de insumos: planificala desde "Bolsas".`,
+      };
+    }
+    if (p.bolsas && l.tienda !== p.lineas[0]?.tienda) {
+      return { ok: false, error: `El plan "${p.nombre}" mezcla locales (${p.lineas[0]?.tienda} y ${l.tienda}): una ola de Bolsas es de un solo local.` };
+    }
+    if (!p.bolsas && esMarcaAwada(v.seller) !== (p.awada != null)) {
       return {
         ok: false,
         error: p.awada
@@ -518,6 +530,19 @@ export function emparejarConLineasVigentes(
     unidades += v.uniPend;
     const subola = p.awada ? subolaAwada(l.grupo) : subolaDeLinea(l.grupo, v.nombrePedido);
     base.push({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola, fecha: v.fecha, uniPend: v.uniPend });
+  }
+  // Bolsas: el local entero en una sola ola, sin partir aunque pase de MAX_UNIDADES_POR_OLA.
+  if (p.bolsas) {
+    return {
+      ok: true,
+      lineas: base.map((l) => ({ pedido: l.pedido, grupo: l.grupo, tienda: l.tienda, subola: OLA_BOLSAS, fecha: l.fecha })),
+      unidades,
+      cantidadSubolas: 1,
+      nombreCalPerf: null,
+      seller: sellerDelPlan ?? "",
+      olas: null,
+      subolas: [{ subola: OLA_BOLSAS, lineas: base.length, unidades }],
+    };
   }
   // AWADA: olas de a N unidades partiendo líneas. Los trozos tienen que sumar exactamente lo pendiente de cada línea.
   if (p.awada) {

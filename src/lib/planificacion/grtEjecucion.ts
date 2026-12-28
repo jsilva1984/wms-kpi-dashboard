@@ -20,7 +20,7 @@
 
 import type { ClaveLinea, TipoGrt } from "@/schemas/planificacion/grt";
 
-import { claveLinea, esGrupoPlanificable, nombreDeOla, type LineaPlan } from "./grtReglas";
+import { claveLinea, esGrupoBolsas, nombreDeOla, type LineaPlan } from "./grtReglas";
 
 const TIPOS: readonly string[] = ["REP", "B2B"];
 const ESTADO_PENDIENTE = "OD_PENDIENTE";
@@ -108,12 +108,11 @@ export function aLineaWms(fila: Record<string, unknown>): LineaWms | null {
   };
 }
 
-/** Línea pendiente de planificar: Reposición o B2B, de un grupo planificable, pedido OD_PENDIENTE y con unidades sin planificar. */
+/** Línea pendiente de planificar (mercadería o bolsas): Reposición o B2B, pedido OD_PENDIENTE y con unidades sin planificar. */
 export function esPendiente(l: LineaWms): boolean {
   return (
     l.tipoOrden !== null &&
     TIPOS.includes(l.tipoOrden) &&
-    esGrupoPlanificable(l.grupo) &&
     l.estado === ESTADO_PENDIENTE &&
     Number.isFinite(l.uniPend) &&
     l.uniPend >= 1 &&
@@ -127,12 +126,12 @@ export function esPendiente(l: LineaWms): boolean {
  */
 export const ESTADOS_PICKEADOS: readonly string[] = ["OD_PICKEADA", "OD_PLANIFICADA"];
 
-/** Línea del modo Pickeados (cualquier marca): igual que esPendiente pero con el pedido en OD_PICKEADA u OD_PLANIFICADA. */
+/** Línea del modo Pickeados (cualquier marca, sin bolsas: esas solo se planifican pendientes): igual que esPendiente pero con el pedido en OD_PICKEADA u OD_PLANIFICADA. */
 export function esPendientePickeado(l: LineaWms): boolean {
   return (
     l.tipoOrden !== null &&
     TIPOS.includes(l.tipoOrden) &&
-    esGrupoPlanificable(l.grupo) &&
+    !esGrupoBolsas(l.grupo) &&
     l.estado !== null &&
     ESTADOS_PICKEADOS.includes(l.estado) &&
     Number.isFinite(l.uniPend) &&
