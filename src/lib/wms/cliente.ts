@@ -41,6 +41,8 @@ export const ENDPOINTS_WMS = [
   "picking/find_avance_by",
   // Ciclo del pedido: líneas de las olas (el WMS toma fecha_hh como "desde").
   "picking/planes_picking/find_by",
+  // Expedición › Para imprimir: copias de guía por tipo (CANT_GUIA_<TIPO>) → { valor: "2" }.
+  "parametro/find_by_nombre",
 ] as const;
 /** Precios: stock por SKU de un contenedor (`pallet/{palletId}/stock`, GET). Solo ids numéricos. */
 export type EndpointStockPallet = `pallet/${number}/stock`;
@@ -74,6 +76,8 @@ export const ENDPOINTS_WMS_CSV = [
   "pallet/find_by_as_csv",
   // Status Carga Inicial / Remanentes: "CSV Completo" de Resumen CI de un pedido.
   "carga_inicial/findResumen_byToCSV",
+  // Expedición › Para imprimir: "Packing List" de una guía (form cabId) → qué SKU lleva cada caja.
+  "despacho/packing_list",
 ] as const;
 export type EndpointWmsCsv = (typeof ENDPOINTS_WMS_CSV)[number];
 
@@ -87,6 +91,10 @@ export const ENDPOINTS_WMS_ESCRITURA = [
   "pallet/actualizar",
   // Pre despacho › Imprimir remito › Descargar PDF: genera los remitos y devuelve el PDF.
   "despacho/imprimir_pre_remito_pdf",
+  // Expedición › Para imprimir: PDF de la guía y de los remitos (form cantidad, despachos, impresora_id vacío). Solo
+  // arman el PDF: la guía no cambia (verificado 28/12/2026). No existe por GET.
+  "despacho/imprimir_guia_pdf",
+  "despacho/imprimir_remito_pdf",
   // Planificar pedidos No Ecom: submit de la ventana "Planificar picking consolidado" (Reposición / B2B).
   "wms/planificar_picking_grupo_tienda",
   // Olas Ecom: submit de Planificación de picking consolidado (ECOM). Una ola SU puede llevar 1000 paquetes: usa el
