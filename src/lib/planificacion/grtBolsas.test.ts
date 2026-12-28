@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { CerrarPlanBodySchema, GRUPOS_BOLSAS, type LineaGrt } from "@/schemas/planificacion/grt";
+import { CerrarPlanBodySchema, GRUPOS_BOLSAS, SIN_GRUPO_CLIENTE, type LineaGrt } from "@/schemas/planificacion/grt";
 
-import { localesBolsas, nombreCortoLocal, nombreSugeridoBolsas } from "./grtBolsas";
+import { agruparPorGrupoCliente, localesBolsas, nombreCortoLocal, nombreSugeridoBolsas } from "./grtBolsas";
 import { claveLinea, emparejarConLineasVigentes, type LineaVigente } from "./grtReglas";
 
 const CHEEKY = "11111111-1111-4111-8111-111111111111";
@@ -80,6 +80,27 @@ describe("localesBolsas", () => {
       { esPes: false, retira: true },
       { esPes: false, retira: false },
     ]);
+  });
+});
+
+describe("agruparPorGrupoCliente", () => {
+  it("separa por grupo, sin grupo al final, y un local con dos grupos aparece una sola vez (en el de más unidades)", () => {
+    const locales = localesBolsas(
+      [
+        linea({ grupoCliente: SIN_GRUPO_CLIENTE }),
+        linea({ pedido: "300002", tienda: "1024", grupoCliente: "MARTES", uniPend: 10 }),
+        linea({ pedido: "300003", tienda: "1024", grupoCliente: "JUEVES", uniPend: 90 }),
+        linea({ pedido: "300004", tienda: "1005", grupoCliente: "MARTES", uniPend: 7 }),
+      ],
+      "otras",
+      "REP",
+    );
+    expect(agruparPorGrupoCliente(locales).map((g) => [g.grupoCliente, g.locales.map((l) => l.tienda), g.unidades])).toEqual([
+      ["JUEVES", ["1024"], 100],
+      ["MARTES", ["1005"], 7],
+      [SIN_GRUPO_CLIENTE, ["1001"], 100],
+    ]);
+    expect(locales.find((l) => l.tienda === "1024")?.gruposCliente).toEqual(["JUEVES", "MARTES"]);
   });
 });
 
