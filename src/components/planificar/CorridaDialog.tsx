@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, OctagonX, Play, Send, Square, XCircle } from "lucide-react";
 import { Aviso, BOTON_PELIGRO, BOTON_SECUNDARIO, Dialogo, INPUT_CLASS } from "@/components/admin/primitivas";
-import { entero, ESTILO_ESTADO_CORRIDA, ESTILO_ESTADO_PLAN, ETIQUETA, NUM, olasDePlan, PILL, textoTipoPlan } from "@/components/planificar/comunes";
+import { entero, ESTILO_ESTADO_CORRIDA, ESTILO_ESTADO_PLAN, ETIQUETA, NUM, olasDePlan, PILL, textoTipoPlan, TONO } from "@/components/planificar/comunes";
 import { useCrearCorrida, type EjecucionCorrida } from "@/hooks/queries/usePlanificar";
 import { cn } from "@/lib/utils";
 import {
@@ -73,8 +73,9 @@ function FormCorrida({
       <ul className="flex max-h-48 flex-col divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70">
         {planes.map((p, i) => (
           <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-            <span className={cn(NUM, "w-6 text-xs text-muted-foreground")}>{i + 1}.</span>
+            <span className={cn(NUM, "w-8 text-xs text-muted-foreground")}>{i + 1}.</span>
             <span className="font-semibold text-foreground">{p.nombre}</span>
+            {p.bolsas && <span className={cn(PILL, TONO.amber)}>Bolsas</span>}
             <span className="text-xs text-muted-foreground">
               {p.marca} · {textoTipoPlan(p)}
             </span>

@@ -22,6 +22,8 @@ export const ETIQUETA_TIPO_GRT: Record<TipoGrt, string> = { REP: "Reposición", 
 export const MAX_LARGO_NOMBRE_OLA = 60;
 export const MAX_LINEAS_POR_PLAN = 1000;
 export const MAX_PLANES_POR_CORRIDA = 30;
+/** Una corrida solo de Bolsas admite más planes (cada plan es una ola chica: un local). También lo controla la base. */
+export const MAX_PLANES_POR_CORRIDA_BOLSAS = 100;
 /** Pausa por defecto entre envíos al WMS (el usuario la pidió en 0 s el 21/12/2026; se puede cambiar en el diálogo). */
 export const PAUSA_SEG_POR_DEFECTO = 0;
 export const CONFIRMACION_CORRIDA = "GUARDAR";
@@ -34,6 +36,18 @@ export const OLA_TODOS = "TODOS";
 export const MAX_UNIDADES_POR_OLA = 3000;
 /** Mínimo sugerido de unidades de la ola de Resto de una tanda (solo marca las tandas que quedan abajo). */
 export const MIN_UNIDADES_RESTO_POR_DEFECTO = 2400;
+
+/*
+ * Bolsas (28/12/2026): los 4 grupos de insumos se planifican aparte de la mercadería, dentro de Líneas pendientes y en
+ * todas las marcas. Un plan = un local = UNA ola del WMS, sin partir aunque pase de MAX_UNIDADES_POR_OLA (el WMS acepta
+ * olas de bolsas más grandes). Nombre: "BOLSAS <local>"; en AWADA, "AW BOLSAS <local>".
+ */
+export const GRUPOS_BOLSAS: readonly string[] = ["VIDRIERA", "MATERIALES EMPAQUE", "PACKAGING", "PROMOCION"];
+/** Ola única de un plan de Bolsas. */
+export const OLA_BOLSAS = "BOLSAS";
+/** Sector y picker por defecto de Bolsas en Cheeky y las demás marcas (los de Ecom SM); AWADA usa los suyos. */
+export const SECTOR_BOLSAS = "N2_ALMACEN";
+export const PICKER_BOLSAS = "AGUERRERO";
 
 /*
  * F4 — AWADA (modo propio, no se mezcla con otras marcas). Las olas se arman por grupo de producto (o unificadas) de a
@@ -188,6 +202,20 @@ export const CerrarPlanBodySchema = z
      * En AWADA también vale `awada.pickeados` (compatibilidad); alcanza con uno de los dos.
      */
     pickeados: z.boolean().default(false),
+    /** Plan de Bolsas: todas las líneas son de GRUPOS_BOLSAS y de un mismo local; va en una sola ola. */
+    bolsas: z.boolean().default(false),
+  })
+  .refine((b) => !b.bolsas || (b.awada === null && !b.pickeados && !b.unaSolaOla), {
+    message: "Un plan de Bolsas no se combina con las olas de AWADA ni con Pickeados.",
+    path: ["bolsas"],
+  })
+  .refine((b) => !b.bolsas || (b.sector !== null && b.picker !== null), {
+    message: "Un plan de Bolsas necesita sector y picker.",
+    path: ["sector"],
+  })
+  .refine((b) => !b.bolsas || new Set(b.lineas.map((l) => l.tienda)).size === 1, {
+    message: "Un plan de Bolsas es de un solo local.",
+    path: ["lineas"],
   })
   .refine((b) => b.tipo !== "B2B" || (b.esPes !== null && b.retira !== null), {
     message: "Un plan B2B tiene que indicar si es de pedidos PES y si es Retira o Transporte.",
@@ -221,6 +249,8 @@ export const PlanGrtSchema = z.object({
   awada: z.object({ unidadesPorOla: entero, unificado: z.boolean(), pickeados: z.boolean().default(false) }).nullable(),
   /** Plan del modo Pickeados (cualquier marca). */
   pickeados: z.boolean().default(false),
+  /** Plan de Bolsas (sus líneas son de GRUPOS_BOLSAS). */
+  bolsas: z.boolean().default(false),
   estado: EstadoPlanGrtSchema,
   mensaje: z.string().nullable(),
   corridaId: entero.nullable(),
@@ -246,7 +276,8 @@ export const CrearCorridaBodySchema = z.object({
   planIds: z
     .array(z.number().int().positive())
     .min(1, "Elegí al menos un plan cerrado.")
-    .max(MAX_PLANES_POR_CORRIDA, `Una corrida lleva hasta ${MAX_PLANES_POR_CORRIDA} planes.`)
+    // El tope de MAX_PLANES_POR_CORRIDA (corridas que no son solo de Bolsas) lo controla planificar_grt_crear_corrida.
+    .max(MAX_PLANES_POR_CORRIDA_BOLSAS, `Una corrida lleva hasta ${MAX_PLANES_POR_CORRIDA_BOLSAS} planes.`)
     .refine((ids) => new Set(ids).size === ids.length, "Hay un plan repetido en la lista."),
   pausaSeg: z.number().int().min(0).max(300).default(PAUSA_SEG_POR_DEFECTO),
 });

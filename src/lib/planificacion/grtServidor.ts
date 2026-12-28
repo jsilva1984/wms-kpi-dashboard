@@ -12,6 +12,7 @@ import { aLineaWms, ejecutarPlan, type ResultadoPlan, esPendiente, esPendientePi
 import {
   claveLinea,
   emparejarConLineasVigentes,
+  esGrupoBolsas,
   esPedidoPes,
   subolaDeLinea,
   type LineaVigente,
@@ -313,6 +314,8 @@ const aPlan = (r: PlanRow): PlanGrt => ({
       ? { unidadesPorOla: r.unidades_por_ola, unificado: (r.olas ?? []).some((t) => t.subola === SUBOLA_UNIFICADA), pickeados: r.pickeados }
       : null,
   pickeados: r.pickeados,
+  // No hay columna: un plan es de Bolsas si sus líneas son de los grupos de insumos (nunca se mezclan con mercadería).
+  bolsas: r.lineas.length > 0 && r.lineas.every((l) => esGrupoBolsas(l.grupo)),
   estado: r.estado,
   mensaje: r.mensaje,
   corridaId: r.corrida_id,
@@ -336,7 +339,7 @@ export async function leerPlanes(supabase: SupabaseClient): Promise<PlanGrt[]> {
     .select(COLUMNAS_PLAN)
     .or(`estado.in.(cerrado,pendiente),creado_en.gte.${desde}`)
     .order("id", { ascending: false })
-    .limit(300);
+    .limit(800);
   if (error) throw new Error(`leer planificar_grt_planes: ${error.message}`);
   return z.array(PlanRowSchema).parse(data ?? []).map(aPlan);
 }

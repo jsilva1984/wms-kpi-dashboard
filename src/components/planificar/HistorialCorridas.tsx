@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Activity, ChevronRight, Eye, History, Loader2, Play, XCircle } from "lucide-react";
 import { Aviso, BOTON_PELIGRO, Confirmacion } from "@/components/admin/primitivas";
 import { useAhora, type NotificacionNueva } from "@/components/planificar/CabeceraLectura";
-import { entero, ESTILO_ESTADO_CORRIDA, ESTILO_ESTADO_PLAN, fechaHora, haceTexto, NUM, PILL, textoTipoPlan } from "@/components/planificar/comunes";
+import { entero, ESTILO_ESTADO_CORRIDA, ESTILO_ESTADO_PLAN, fechaHora, haceTexto, NUM, PILL, textoTipoPlan, TONO } from "@/components/planificar/comunes";
 import { useCancelarCorrida, type EjecucionCorrida } from "@/hooks/queries/usePlanificar";
 import { cn } from "@/lib/utils";
 import type { CorridaGrt, PlanGrt } from "@/schemas/planificacion/grt";
@@ -244,6 +244,7 @@ export function HistorialCorridas({
                       />
                       <span className={cn(PILL, e.clase)}>{e.texto}</span>
                       <span className="font-semibold text-foreground">{p.nombre}</span>
+                      {p.bolsas && <span className={cn(PILL, TONO.amber)}>Bolsas</span>}
                       <span className="text-xs text-muted-foreground">
                         {p.marca} · {textoTipoPlan(p)} · <span className={NUM}>{entero(p.cantidadLineas)}</span> lín. ·{" "}
                         <span className={NUM}>{entero(p.unidades)}</span> u.

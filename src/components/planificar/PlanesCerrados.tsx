@@ -7,7 +7,17 @@ import { useAhora, type NotificacionNueva } from "@/components/planificar/Cabece
 import { entero, ESTILO_ESTADO_PLAN, fechaHora, haceTexto, NUM, olasDePlan, PILL, TONO, textoTipoPlan } from "@/components/planificar/comunes";
 import { useDeshacerPlan } from "@/hooks/queries/usePlanificar";
 import { cn } from "@/lib/utils";
-import { MARCA_AWADA, MAX_PLANES_POR_CORRIDA, SUBOLA_CAL_PERF, type PlanGrt } from "@/schemas/planificacion/grt";
+import {
+  MARCA_AWADA,
+  MAX_PLANES_POR_CORRIDA,
+  MAX_PLANES_POR_CORRIDA_BOLSAS,
+  SUBOLA_CAL_PERF,
+  type PlanGrt,
+} from "@/schemas/planificacion/grt";
+
+/** Tope de una corrida: solo de Bolsas admite más planes que una con mercadería. */
+const topeDe = (soloBolsas: boolean) => (soloBolsas ? MAX_PLANES_POR_CORRIDA_BOLSAS : MAX_PLANES_POR_CORRIDA);
+const TEXTO_TOPE = `Una corrida lleva hasta ${MAX_PLANES_POR_CORRIDA} planes (${MAX_PLANES_POR_CORRIDA_BOLSAS} si son todos de Bolsas)`;
 
 const BOTON_PLANIFICAR =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-semibold text-white shadow-sm shadow-violet-500/30 transition-transform duration-150 ease-out hover:-translate-y-0.5 hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-50";
@@ -26,7 +36,7 @@ function TarjetaPlan({
   elegido: boolean;
   onElegir: (v: boolean) => void;
   puedeElegir: boolean;
-  /** false si ya se llegó al máximo de planes por corrida (y este no está elegido). */
+  /** false si sumarlo pasaría el máximo de planes por corrida (y este no está elegido). */
   elegible: boolean;
   onDeshacer: () => void;
   bloqueado: boolean;
@@ -51,7 +61,7 @@ function TarjetaPlan({
             checked={elegido}
             disabled={bloqueado || enCorrida || (!elegido && !elegible)}
             onChange={(e) => onElegir(e.target.checked)}
-            title={!elegido && !elegible ? `Una corrida lleva hasta ${MAX_PLANES_POR_CORRIDA} planes` : undefined}
+            title={!elegido && !elegible ? TEXTO_TOPE : undefined}
             className="h-4 w-4 cursor-pointer rounded accent-violet-600 disabled:cursor-not-allowed"
           />
         </div>
@@ -73,6 +83,7 @@ function TarjetaPlan({
               {estilo.texto}
             </span>
           )}
+          {plan.bolsas && <span className={cn(PILL, TONO.amber)}>Bolsas</span>}
           {plan.unaSolaOla && <span className={cn(PILL, TONO.violet)}>Una sola ola</span>}
           {plan.awada && (
             <span className={cn(PILL, TONO.amber)}>
@@ -103,6 +114,7 @@ function TarjetaPlan({
           <span aria-hidden> · </span>
           <span className={cn(NUM, "font-semibold text-foreground")}>{entero(plan.unidades)}</span> u.
         </p>
+        {!plan.bolsas && (
         <ul aria-label={`Subolas de ${plan.nombre}`} className="flex flex-wrap gap-1.5">
           {plan.subolas.map((s) => (
             <li
@@ -123,6 +135,7 @@ function TarjetaPlan({
             </li>
           ))}
         </ul>
+        )}
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Warehouse aria-hidden className="h-3.5 w-3.5 text-amber-500" strokeWidth={1.75} />
@@ -167,8 +180,15 @@ export function PlanesCerrados({
   const cerrados = useMemo(() => planes.filter((p) => p.estado === "cerrado"), [planes]);
   // Solo cuentan los que siguen cerrados (al entrar en una corrida salen solos de la selección).
   const elegidos = useMemo(() => cerrados.filter((p) => seleccion.has(p.id)), [cerrados, seleccion]);
-  const lleno = elegidos.length >= MAX_PLANES_POR_CORRIDA;
-  const seleccionables = cerrados.slice(0, MAX_PLANES_POR_CORRIDA);
+  const elegidosSoloBolsas = elegidos.every((p) => p.bolsas);
+  const tope = topeDe(elegidos.length > 0 && elegidosSoloBolsas);
+  const lleno = elegidos.length >= tope;
+  // Puede pasar si planes elegidos antes vuelven a cerrados (corrida cancelada) y se suman a la selección nueva.
+  const excedido = elegidos.length > tope;
+  /** Sumar este plan no puede pasar el tope de la mezcla que quedaría. */
+  const cabe = (p: PlanGrt) => elegidos.length < topeDe(elegidosSoloBolsas && p.bolsas);
+  const topeTodos = topeDe(cerrados.every((p) => p.bolsas));
+  const seleccionables = cerrados.slice(0, topeTodos);
   const estadoTodos: EstadoTri =
     elegidos.length === 0 ? "ninguno" : elegidos.length === seleccionables.length ? "todos" : "algunos";
 
@@ -208,7 +228,15 @@ export function PlanesCerrados({
               disabled={bloqueado}
               className="accent-violet-600"
             />
-            Elegir todos{cerrados.length > MAX_PLANES_POR_CORRIDA && <> (los primeros {MAX_PLANES_POR_CORRIDA})</>}
+            <span>
+              Elegir todos
+              {cerrados.length > topeTodos && (
+                <>
+                  {" "}
+                  (los primeros <span className={NUM}>{entero(topeTodos)}</span>)
+                </>
+              )}
+            </span>
           </label>
         )}
       </div>
@@ -229,7 +257,7 @@ export function PlanesCerrados({
               elegido={seleccion.has(p.id) && p.estado === "cerrado"}
               onElegir={(v) => elegir(p.id, v)}
               puedeElegir={puedeEjecutar}
-              elegible={!lleno}
+              elegible={cabe(p)}
               onDeshacer={() => {
                 deshacer.reset();
                 setADeshacer(p);
@@ -253,14 +281,18 @@ export function PlanesCerrados({
                   {elegidos.length === 1 ? "plan" : "planes"} ·{" "}
                   <span className={cn(NUM, "font-semibold text-violet-700 dark:text-violet-300")}>{entero(olas)}</span>{" "}
                   {olas === 1 ? "ola" : "olas"}
-                  {lleno && <> · máximo por corrida</>}
+                  {excedido ? (
+                    <span className="font-medium text-rose-600 dark:text-rose-400"> · {TEXTO_TOPE}: quitá algunos.</span>
+                  ) : (
+                    lleno && <> · máximo por corrida</>
+                  )}
                 </>
               )}
             </p>
             <button
               type="button"
               onClick={() => onPlanificar(elegidos)}
-              disabled={elegidos.length === 0 || bloqueado}
+              disabled={elegidos.length === 0 || excedido || bloqueado}
               className={BOTON_PLANIFICAR}
             >
               <Send aria-hidden className="h-4 w-4" strokeWidth={1.75} />

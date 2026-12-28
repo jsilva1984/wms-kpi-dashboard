@@ -5,6 +5,7 @@ import { Aviso, Confirmacion } from "@/components/admin/primitivas";
 import { ErrorCarga } from "@/components/noecom/Estados";
 import { ArbolLineas, filtroDeModalidad, type ModalidadB2b } from "@/components/planificar/ArbolLineas";
 import { ArmarPlan } from "@/components/planificar/ArmarPlan";
+import { BolsasPanel } from "@/components/planificar/BolsasPanel";
 import { CabeceraLectura, type NotificacionNueva } from "@/components/planificar/CabeceraLectura";
 import { entero, NUM } from "@/components/planificar/comunes";
 import { CorridaDialog } from "@/components/planificar/CorridaDialog";
@@ -12,10 +13,12 @@ import { HistorialCorridas } from "@/components/planificar/HistorialCorridas";
 import { PlanesCerrados } from "@/components/planificar/PlanesCerrados";
 import { PlanificarSkeleton } from "@/components/planificar/PlanificarSkeleton";
 import { MandarARevision, PedidosEnRevision } from "@/components/planificar/Revision";
+import { SelectorVista, type VistaPlanificar } from "@/components/planificar/SelectorVista";
 import { useCorridasGrt, useEjecucionCorrida, useLineasGrt, usePlanesGrt } from "@/hooks/queries/usePlanificar";
 import { useRevision } from "@/hooks/queries/useRevision";
 import { esMarcaAwada } from "@/lib/planificacion/grtAwada";
-import { claveLinea } from "@/lib/planificacion/grtReglas";
+import { localesBolsas } from "@/lib/planificacion/grtBolsas";
+import { claveLinea, esGrupoBolsas } from "@/lib/planificacion/grtReglas";
 import { cn } from "@/lib/utils";
 import { MARCA_AWADA, type CorridaGrt, type LineaGrt, type ModoGrt, type PlanGrt, type TipoGrt } from "@/schemas/planificacion/grt";
 
@@ -207,13 +210,28 @@ export function PlanificarPedidos() {
   const [marcaId, setMarcaId] = useState<string | null>(null);
   const [grupos, setGrupos] = useState<ReadonlySet<string>>(() => new Set());
   const [elegidas, setElegidas] = useState<ReadonlySet<string>>(() => new Set());
+  const [vista, setVista] = useState<VistaPlanificar>("mercaderia");
+  /** Locales de Bolsas elegidos (LocalBolsas.clave). */
+  const [bolsasElegidas, setBolsasElegidas] = useState<ReadonlySet<string>>(() => new Set());
   const [cambio, setCambio] = useState<{ aplicar: () => void } | null>(null);
   const [dialogo, setDialogo] = useState(false);
   const [planesCorrida, setPlanesCorrida] = useState<PlanGrt[]>([]);
 
   const lineas = useMemo(() => lineasQ.data?.lineas ?? [], [lineasQ.data]);
-  // Las líneas pickeadas se ven únicamente en "Pickeados" de su modo; las pendientes, como siempre.
-  const lineasModo = useMemo(() => lineas.filter((l) => l.pickeado === pickeados), [lineas, pickeados]);
+  // Mercadería (sin bolsas). Las pickeadas se ven únicamente en "Pickeados" de su modo; las pendientes, como siempre.
+  const lineasModo = useMemo(() => lineas.filter((l) => l.pickeado === pickeados && !esGrupoBolsas(l.grupo)), [lineas, pickeados]);
+  // Bolsas: solo en Pendientes. Un local puede tener bolsas en los dos tipos: se cuenta una vez.
+  const enBolsas = !pickeados && vista === "bolsas";
+  const bolsasPorTipo = useMemo(
+    () => ({ REP: localesBolsas(lineas, modo, "REP"), B2B: localesBolsas(lineas, modo, "B2B") }) satisfies Record<TipoGrt, unknown>,
+    [lineas, modo]
+  );
+  const locales = bolsasPorTipo[tipo];
+  const localesConBolsas = useMemo(
+    () => new Set([...bolsasPorTipo.REP, ...bolsasPorTipo.B2B].map((l) => `${l.marcaId}|${l.tienda}`)).size,
+    [bolsasPorTipo]
+  );
+  const cantidadBolsasElegidas = enBolsas ? locales.filter((l) => bolsasElegidas.has(l.clave)).length : 0;
   const cuentasOrigen = useMemo(() => {
     const c = { pendientes: { lineas: 0, unidades: 0 }, pickeados: { lineas: 0, unidades: 0 } };
     for (const l of lineas) {
@@ -276,10 +294,15 @@ export function PlanificarPedidos() {
     }
   }, [ejecucion.fase, ejecucion.corrida, notificar]);
 
-  /** Cambiar tipo, marca o modalidad con líneas elegidas vacía el plan: se pide confirmación. */
+  const vaciarSeleccion = () => {
+    setElegidas(new Set());
+    setBolsasElegidas(new Set());
+  };
+
+  /** Cambiar tipo, marca, modalidad o vista con líneas (o locales de Bolsas) elegidas vacía el plan: se pide confirmación. */
   const conConfirmacion = (aplicar: () => void) => {
-    if (lineasElegidas.length === 0) {
-      setElegidas(new Set());
+    if (lineasElegidas.length === 0 && cantidadBolsasElegidas === 0) {
+      vaciarSeleccion();
       aplicar();
     } else {
       setCambio({ aplicar });
@@ -288,6 +311,17 @@ export function PlanificarPedidos() {
 
   const onElegir = useCallback((claves: string[], valor: boolean) => {
     setElegidas((s) => {
+      const n = new Set(s);
+      for (const k of claves) {
+        if (valor) n.add(k);
+        else n.delete(k);
+      }
+      return n;
+    });
+  }, []);
+
+  const onElegirBolsas = useCallback((claves: string[], valor: boolean) => {
+    setBolsasElegidas((s) => {
       const n = new Set(s);
       for (const k of claves) {
         if (valor) n.add(k);
@@ -323,6 +357,18 @@ export function PlanificarPedidos() {
   }
   const datos = lineasQ.data;
   const bloqueadoCorrida = ejecucion.activa || ejecucion.fase === "frenada" || hayEnCurso;
+  const onTipo = (t: TipoGrt) => {
+    if (t !== tipo) conConfirmacion(() => setTipo(t));
+  };
+  const selectorVista = pickeados ? undefined : (
+    <SelectorVista
+      vista={vista}
+      localesConBolsas={localesConBolsas}
+      onVista={(v) => {
+        if (v !== vista) conConfirmacion(() => setVista(v));
+      }}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -363,16 +409,30 @@ export function PlanificarPedidos() {
         />
       )}
 
-      {datos.leidoEn !== null && (
+      {datos.leidoEn !== null && enBolsas && (
+        <BolsasPanel
+          key={`bolsas-${modo}-${tipo}`}
+          modo={modo}
+          tipo={tipo}
+          onTipo={onTipo}
+          locales={locales}
+          elegidas={bolsasElegidas}
+          onElegir={onElegirBolsas}
+          onVaciar={() => setBolsasElegidas(new Set())}
+          selectorVista={selectorVista}
+          notificar={notificar}
+        />
+      )}
+
+      {datos.leidoEn !== null && !enBolsas && (
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <ArbolLineas
             key={`arbol-${modo}-${pickeados ? "pick" : "pend"}`}
             modo={modo}
             lineas={lineasModo}
             tipo={tipo}
-            onTipo={(t) => {
-              if (t !== tipo) conConfirmacion(() => setTipo(t));
-            }}
+            onTipo={onTipo}
+            selectorVista={selectorVista}
             modalidad={modalidad}
             onModalidad={(m) => conConfirmacion(() => setModalidad(m))}
             marcaId={marcaEfectiva}
@@ -478,16 +538,23 @@ export function PlanificarPedidos() {
         abierto={cambio !== null}
         titulo="Vaciar el plan en armado"
         mensaje={
+          enBolsas ? (
+            <>
+              Hay <span className={`${NUM} font-semibold text-foreground`}>{entero(cantidadBolsasElegidas)}</span>{" "}
+              {cantidadBolsasElegidas === 1 ? "local elegido" : "locales elegidos"} en Bolsas: si cambiás, se vacía la selección.
+            </>
+          ) : (
           <>
             El plan en armado tiene <span className={`${NUM} font-semibold text-foreground`}>{entero(lineasElegidas.length)}</span>{" "}
             líneas. Un plan es de una sola marca, un solo tipo y (en B2B) una sola modalidad, y AWADA se planifica aparte de
             las otras marcas: si cambiás, se vacía.
           </>
+          )
         }
         textoConfirmar="Cambiar y vaciar"
         onConfirmar={() => {
           if (!cambio) return;
-          setElegidas(new Set());
+          vaciarSeleccion();
           cambio.aplicar();
           setCambio(null);
         }}

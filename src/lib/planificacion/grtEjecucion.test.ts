@@ -225,9 +225,10 @@ describe("aLineaWms y esPendiente", () => {
     expect(linea({ fecha_creacion: undefined }).fecha).toBeNull();
   });
 
-  it("VIDRIERA, MATERIALES EMPAQUE, PACKAGING y PROMOCION no se leen para planificar, en ninguna combinación de mayúsculas", () => {
+  it("VIDRIERA, MATERIALES EMPAQUE, PACKAGING y PROMOCION (bolsas) se leen como pendientes pero nunca en Pickeados", () => {
     for (const grupo of ["PACKAGING", "packaging", " Packaging ", "VIDRIERA", "MATERIALES EMPAQUE", "Materiales Empaque", "PROMOCION"]) {
-      expect(esPendiente(linea({ grupo })), grupo).toBe(false);
+      expect(esPendiente(linea({ grupo })), grupo).toBe(true);
+      expect(esPendientePickeado(linea({ grupo, estado: "OD_PICKEADA" })), grupo).toBe(false);
     }
     for (const grupo of ["ACCESORIOS", "SHOES", "EMPAQUE", "DECO"]) expect(esPendiente(linea({ grupo })), grupo).toBe(true);
   });
