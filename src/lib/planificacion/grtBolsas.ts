@@ -1,7 +1,7 @@
 // Planificar pedidos No Ecom, Bolsas: los grupos de insumos (GRUPOS_BOLSAS) se planifican con una ola del WMS por local,
 // en todas las marcas. Reglas puras: no tocan la base ni el WMS.
 
-import { MAX_LARGO_NOMBRE_OLA, type LineaGrt, type ModoGrt, type TipoGrt } from "@/schemas/planificacion/grt";
+import { MAX_LARGO_NOMBRE_OLA, SIN_GRUPO_CLIENTE, type LineaGrt, type ModoGrt, type TipoGrt } from "@/schemas/planificacion/grt";
 
 import { esMarcaAwada } from "./grtAwada";
 import { compararTiendas, esGrupoBolsas, type FiltroB2b } from "./grtReglas";
@@ -48,7 +48,8 @@ export interface LocalBolsas {
   clave: string;
   tienda: string;
   tiendaNombre: string;
-  grupoCliente: string;
+  /** Grupos de clientes de sus líneas, de más a menos unidades: el local se muestra en el primero (una sola fila). */
+  gruposCliente: [string, ...string[]];
   marcaId: string;
   seller: string;
   tipo: TipoGrt;
@@ -58,6 +59,37 @@ export interface LocalBolsas {
   lineas: LineaGrt[];
   pedidos: number;
   unidades: number;
+}
+
+/** Grupos de clientes de unas líneas, de más a menos unidades pendientes (a igualdad, alfabético). */
+function gruposPorUnidades(lineas: readonly LineaGrt[]): [string, ...string[]] {
+  const u = new Map<string, number>();
+  for (const l of lineas) u.set(l.grupoCliente, (u.get(l.grupoCliente) ?? 0) + l.uniPend);
+  const [primero, ...resto] = [...u].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g]) => g);
+  return [primero ?? SIN_GRUPO_CLIENTE, ...resto];
+}
+
+export interface GrupoBolsas {
+  grupoCliente: string;
+  locales: LocalBolsas[];
+  unidades: number;
+}
+
+/**
+ * Separa los locales por grupo de clientes, solo para verlos: cada local va una vez (sigue siendo una fila y una ola).
+ * Grupos en orden alfabético con SIN_GRUPO_CLIENTE al final, como el árbol de mercadería; respeta el orden de locales.
+ */
+export function agruparPorGrupoCliente(locales: readonly LocalBolsas[]): GrupoBolsas[] {
+  const grupos = new Map<string, GrupoBolsas>();
+  for (const l of locales) {
+    const [grupoCliente] = l.gruposCliente;
+    const g = grupos.get(grupoCliente) ?? { grupoCliente, locales: [], unidades: 0 };
+    grupos.set(grupoCliente, g);
+    g.locales.push(l);
+    g.unidades += l.unidades;
+  }
+  const alFinal = (g: GrupoBolsas) => Number(g.grupoCliente === SIN_GRUPO_CLIENTE);
+  return [...grupos.values()].sort((a, b) => alFinal(a) - alFinal(b) || a.grupoCliente.localeCompare(b.grupoCliente));
 }
 
 /** Locales con bolsas pendientes de un modo (AWADA u otras marcas) y un tipo, por número de tienda. */
@@ -80,7 +112,7 @@ export function localesBolsas(lineas: readonly LineaGrt[], modo: ModoGrt, tipo: 
       clave,
       tienda: p.tienda,
       tiendaNombre: p.tiendaNombre,
-      grupoCliente: p.grupoCliente,
+      gruposCliente: gruposPorUnidades(ls),
       marcaId: p.marcaId,
       seller: p.seller,
       tipo,

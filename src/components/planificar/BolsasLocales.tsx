@@ -1,11 +1,11 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Inbox, Search, ShoppingBag, Store } from "lucide-react";
+import { ChevronDown, ChevronRight, Inbox, Search, ShoppingBag, Store, Users } from "lucide-react";
 import { CheckboxTri, INPUT_CLASS, type EstadoTri } from "@/components/admin/primitivas";
 import { Segmentado } from "@/components/planificar/ArbolLineas";
 import { entero, ETIQUETA, NUM, PILL, TONO } from "@/components/planificar/comunes";
-import type { LocalBolsas } from "@/lib/planificacion/grtBolsas";
+import { agruparPorGrupoCliente, type LocalBolsas } from "@/lib/planificacion/grtBolsas";
 import { claveLinea } from "@/lib/planificacion/grtReglas";
 import { cn } from "@/lib/utils";
 import { ETIQUETA_TIPO_GRT, MAX_LARGO_NOMBRE_OLA, TIPOS_GRT, type TipoGrt } from "@/schemas/planificacion/grt";
@@ -38,6 +38,7 @@ function FilaLocal({
   const [abierto, setAbierto] = useState(false);
   const idDetalle = useId();
   const vacio = nombre.trim() === "";
+  const otrosGrupos = local.gruposCliente.slice(1);
   const Flecha = abierto ? ChevronDown : ChevronRight;
   return (
     <li
@@ -80,6 +81,11 @@ function FilaLocal({
                   {local.b2b.esPes ? "PES" : "No PES"} · {local.b2b.retira ? "Retira" : "Transporte"}
                 </span>
               )}
+              {otrosGrupos.length > 0 && (
+                <span className={cn(PILL, TONO.violet)} title="Tiene pedidos de más de un grupo de clientes">
+                  También {otrosGrupos.join(", ")}
+                </span>
+              )}
             </span>
           </span>
         </button>
@@ -106,6 +112,7 @@ function FilaLocal({
                 {l.pedido}
               </span>
               <span className={cn(PILL, TONO.amber)}>{l.grupo}</span>
+              {otrosGrupos.length > 0 && <span className="text-xs text-muted-foreground">{l.grupoCliente}</span>}
               <span className="ml-auto flex items-center gap-3">
                 <span className={cn(NUM, "text-xs text-muted-foreground")}>{fechaCorta(l.fecha)}</span>
                 <span className={cn(NUM, "min-w-14 text-right font-semibold text-foreground")}>
@@ -170,6 +177,8 @@ export function BolsasLocales({
           l.lineas.some((x) => normalizar(x.pedido).includes(t)))
     );
   }, [locales, marca, q]);
+
+  const grupos = useMemo(() => agruparPorGrupoCliente(visibles), [visibles]);
 
   const elegidosVisibles = visibles.filter((l) => elegidas.has(l.clave)).length;
   const elegidosOcultos = locales.filter((l) => elegidas.has(l.clave)).length - elegidosVisibles;
@@ -292,19 +301,36 @@ export function BolsasLocales({
                   Elegir todos los locales (<span className={NUM}>{entero(visibles.length)}</span>)
                 </span>
               </label>
-              <ul aria-label="Locales con bolsas" className="flex flex-col gap-2">
-                {visibles.map((l) => (
-                  <FilaLocal
-                    key={l.clave}
-                    local={l}
-                    elegido={elegidas.has(l.clave)}
-                    onElegir={(v) => onElegir([l.clave], v)}
-                    nombre={nombreDe(l)}
-                    onNombre={(n) => onNombre(l.clave, n)}
-                    deshabilitado={deshabilitado}
-                  />
-                ))}
-              </ul>
+              {grupos.map((g) => (
+                <div key={g.grupoCliente} className="flex flex-col gap-2 pt-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-blue-500/30 px-2 pb-1.5 text-sm">
+                    <h3 className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-foreground">
+                      <Users aria-hidden className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" strokeWidth={1.75} />
+                      <span className="truncate" title={g.grupoCliente}>
+                        {g.grupoCliente}
+                      </span>
+                    </h3>
+                    <span className="text-xs text-muted-foreground">
+                      <span className={cn(NUM, "font-semibold text-foreground")}>{entero(g.locales.length)}</span>{" "}
+                      {g.locales.length === 1 ? "local" : "locales"} ·{" "}
+                      <span className={cn(NUM, "font-semibold text-foreground")}>{entero(g.unidades)}</span> u.
+                    </span>
+                  </div>
+                  <ul aria-label={`Locales con bolsas de ${g.grupoCliente}`} className="flex flex-col gap-2">
+                    {g.locales.map((l) => (
+                      <FilaLocal
+                        key={l.clave}
+                        local={l}
+                        elegido={elegidas.has(l.clave)}
+                        onElegir={(v) => onElegir([l.clave], v)}
+                        nombre={nombreDe(l)}
+                        onNombre={(n) => onNombre(l.clave, n)}
+                        deshabilitado={deshabilitado}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           )}
           {elegidosOcultos > 0 && (
