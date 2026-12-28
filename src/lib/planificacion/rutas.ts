@@ -9,6 +9,7 @@ import { ErrorGrt } from "@/lib/planificacion/grtServidor";
 import { WmsError } from "@/lib/wms/cliente";
 import type { Sesion } from "@/schemas/auth/permisos";
 import type { ErrorGrt as CuerpoErrorGrt } from "@/schemas/planificacion/grt";
+import type { TipoOleada } from "@/schemas/planificacion/statusOleadas";
 
 const SIN_CACHE = { "Cache-Control": "no-store" };
 
@@ -19,6 +20,14 @@ export const puedeVerGrt = (s: Sesion) => puedeArmarGrt(s) || puedeEjecutarGrt(s
 /** Olas Ecom: `ecom.planificar` ve la propuesta y las corridas; `ecom.planificar_ejecutar` crea, ejecuta y cancela. */
 export const puedeEjecutarOlasEcom = (s: Sesion) => puede(s, "ecom.planificar_ejecutar");
 export const puedeVerOlasEcom = (s: Sesion) => puede(s, "ecom.planificar") || puedeEjecutarOlasEcom(s);
+
+/** Status de oleadas: tipos de ola que el usuario puede ver (vacío = sin permiso). */
+export function tiposOleadaVisibles(s: Sesion): TipoOleada[] {
+  const tipos: TipoOleada[] = [];
+  if (puedeVerGrt(s)) tipos.push("noecom");
+  if (puedeVerOlasEcom(s)) tipos.push("ecom");
+  return tipos;
+}
 
 export function responder(error: CuerpoErrorGrt["error"], mensaje: string, status: number): Response {
   return NextResponse.json<CuerpoErrorGrt>({ error, mensaje }, { status, headers: SIN_CACHE });

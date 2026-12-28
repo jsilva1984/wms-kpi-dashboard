@@ -1,6 +1,7 @@
 import {
   Building2,
   CalendarDays,
+  ChartNoAxesColumn,
   FileSpreadsheet,
   Printer,
   ClipboardList,
@@ -43,6 +44,8 @@ export interface NavItem {
   accent: NavAccent;
   /** Permiso requerido en al menos una marca. Sin permiso: cualquier usuario logueado. */
   permiso?: Permiso;
+  /** Visible con cualquiera de estos permisos. No muestra el selector global de marca (ese depende de `permiso`). */
+  algunPermiso?: readonly Permiso[];
   /** Solo visible para `sesion.esAdmin`. */
   soloAdmin?: boolean;
 }
@@ -161,6 +164,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Waves,
         accent: "violet",
         permiso: "ecom.planificar",
+      },
+      {
+        // Sin `permiso`: la consulta no trae marca, así que no va el selector global.
+        href: "/planificar/status-oleadas",
+        label: "Status de oleadas",
+        icon: ChartNoAxesColumn,
+        accent: "blue",
+        algunPermiso: ["noecom.planificar", "ecom.planificar"],
       },
     ],
   },
@@ -447,7 +458,8 @@ export const ACCENT_STYLES: Record<
 /** ¿El usuario puede ver `item` en el menú? */
 export function itemPermitido(sesion: Sesion, item: NavItem): boolean {
   if (item.soloAdmin) return sesion.esAdmin;
-  if (item.permiso) return puede(sesion, item.permiso);
+  if (item.permiso && !puede(sesion, item.permiso)) return false;
+  if (item.algunPermiso) return item.algunPermiso.some((p) => puede(sesion, p));
   return true;
 }
 

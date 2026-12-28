@@ -74,13 +74,20 @@ function filasPickingDe(cuerpo: unknown): FilaPickingWms[] {
   return filas.data;
 }
 
-/** Olas de picking de `hoy - DIAS_OLAS_PENDIENTES` a mañana (fechas de Argentina), sin filtrar. */
-async function leerFilasPicking(sesion: SesionWms): Promise<FilaPickingWms[]> {
-  // Mismo orden de parámetros que la pantalla del WMS. fecha_hh = mañana (el WMS la toma exclusiva).
+/**
+ * Olas de picking de `desde` a `hastaExclusiva` (YYYY-MM-DD), sin filtrar. Por defecto, de `hoy - DIAS_OLAS_PENDIENTES`
+ * a hoy inclusive (fechas de Argentina).
+ */
+export async function leerFilasPicking(
+  sesion: SesionWms,
+  desde: string = fechaHaceDias(DIAS_OLAS_PENDIENTES),
+  hastaExclusiva: string = fechaHaceDias(-1),
+): Promise<FilaPickingWms[]> {
+  // Mismo orden de parámetros que la pantalla del WMS (toma fecha_hh exclusiva).
   const params = new URLSearchParams({
     _dc: String(Date.now()),
-    fecha_dd: fechaHaceDias(DIAS_OLAS_PENDIENTES),
-    fecha_hh: fechaHaceDias(-1),
+    fecha_dd: desde,
+    fecha_hh: hastaExclusiva,
     finishing: "false",
     estadoId: "",
     pedido: "",

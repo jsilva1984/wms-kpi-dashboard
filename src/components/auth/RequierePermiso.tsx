@@ -7,6 +7,8 @@ import type { Permiso } from "@/schemas/auth/permisos";
 export interface RequierePermisoProps {
   /** Permiso requerido en al menos una marca. */
   permiso?: Permiso;
+  /** Alcanza con cualquiera de estos permisos, en al menos una marca. */
+  algunPermiso?: readonly Permiso[];
   /** Solo administradores (`sesion.esAdmin`). */
   soloAdmin?: boolean;
   /** Nombre del submódulo para el mensaje de "Sin acceso". */
@@ -20,6 +22,7 @@ export interface RequierePermisoProps {
  */
 export async function RequierePermiso({
   permiso,
+  algunPermiso,
   soloAdmin,
   titulo,
   children,
@@ -32,6 +35,9 @@ export async function RequierePermiso({
   }
   if (permiso && !puede(sesion, permiso)) {
     return <SinAcceso titulo={titulo} permiso={permiso} />;
+  }
+  if (algunPermiso && !algunPermiso.some((p) => puede(sesion, p))) {
+    return <SinAcceso titulo={titulo} permiso={algunPermiso.join(" o ")} />;
   }
   return <>{children}</>;
 }
