@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Building2,
   CalendarDays,
   ChartNoAxesColumn,
@@ -365,6 +366,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: FileCheck,
         accent: "teal",
         permiso: "expedicion.guias_impresas",
+      },
+      {
+        href: "/expedicion/interlocales",
+        label: "Interlocales",
+        icon: ArrowLeftRight,
+        accent: "teal",
+        permiso: "expedicion.interlocales",
       },
     ],
   },
