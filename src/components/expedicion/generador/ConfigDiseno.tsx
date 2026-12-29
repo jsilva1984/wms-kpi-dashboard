@@ -20,6 +20,12 @@ const TEXTOS = [
   { valor: "grande", texto: "Grande" },
 ] as const;
 
+const ALINEACIONES = [
+  { valor: "izquierda", texto: "Izquierda" },
+  { valor: "centro", texto: "Centrado" },
+  { valor: "derecha", texto: "Derecha" },
+] as const;
+
 export function ConfigDiseno({ diseno, onCambiar }: { diseno: DisenoEtiqueta; onCambiar: (d: DisenoEtiqueta) => void }) {
   const idTitulo = useId();
   return (
@@ -43,6 +49,12 @@ export function ConfigDiseno({ diseno, onCambiar }: { diseno: DisenoEtiqueta; on
           opciones={TEXTOS}
           valor={diseno.texto}
           onCambiar={(texto) => onCambiar({ ...diseno, texto })}
+        />
+        <Segmentado
+          etiqueta="Alineación"
+          opciones={ALINEACIONES}
+          valor={diseno.alineacion}
+          onCambiar={(alineacion) => onCambiar({ ...diseno, alineacion })}
         />
       </div>
       <Campo etiqueta="Título" opcional className="max-w-md">

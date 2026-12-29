@@ -17,7 +17,7 @@ const SERIE_NUEVA: DatosSerie = { origen: "serie", prefijo: "", desde: "001", ha
 
 export const MODELO_NUEVO: GuardarModeloBody = {
   nombre: "",
-  diseno: { tamano: "10x15", codigo: "barras", titulo: "", texto: "mediano", dosPorEtiqueta: false },
+  diseno: { tamano: "10x15", codigo: "barras", titulo: "", texto: "mediano", alineacion: "centro", dosPorEtiqueta: false },
   datos: SERIE_NUEVA,
 };
 
@@ -58,6 +58,7 @@ export function hayCambios(nombre: string, diseno: DisenoEtiqueta, datos: DatosM
     diseno.codigo !== d.codigo ||
     diseno.titulo !== d.titulo ||
     diseno.texto !== d.texto ||
+    diseno.alineacion !== d.alineacion ||
     diseno.dosPorEtiqueta !== d.dosPorEtiqueta ||
     !datos ||
     !mismosDatos(datos, base.datos)

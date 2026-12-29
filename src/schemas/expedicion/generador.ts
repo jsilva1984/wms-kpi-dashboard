@@ -23,6 +23,9 @@ export type TipoCodigo = z.infer<typeof TipoCodigoSchema>;
 export const TamanoTextoSchema = z.enum(["chico", "mediano", "grande"]);
 export type TamanoTexto = z.infer<typeof TamanoTextoSchema>;
 
+export const AlineacionSchema = z.enum(["izquierda", "centro", "derecha"]);
+export type Alineacion = z.infer<typeof AlineacionSchema>;
+
 /** Etiquetas físicas por impresión, contando copias. */
 export const MAX_FISICAS_POR_TANDA = 500;
 export const MAX_COPIAS = 10;
@@ -72,6 +75,8 @@ export const DisenoEtiquetaSchema = z.object({
   codigo: TipoCodigoSchema,
   titulo: z.string().trim().max(40, "El título admite hasta 40 caracteres."),
   texto: TamanoTextoSchema,
+  /** A lo ancho. A lo alto siempre va en el medio. Los modelos anteriores no la traen. */
+  alineacion: AlineacionSchema.default("centro"),
   /** Dos códigos por etiqueta, para cortar al medio. Solo en 10 × 15. */
   dosPorEtiqueta: z.boolean(),
 });
