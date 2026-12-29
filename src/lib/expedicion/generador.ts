@@ -6,6 +6,7 @@ import {
   MAX_CARACTERES_LISTA,
   MAX_CELDA,
   MAX_COLUMNAS,
+  MAX_COPIAS,
   MAX_FILAS,
   MAX_FISICAS_POR_TANDA,
   TAMANOS_ETIQUETA,
@@ -37,9 +38,13 @@ export interface FiltroLista {
   buscar: string;
 }
 
+/** Solo texto, sin números: una única etiqueta que se repite con las copias. */
+export const esTextoFijo = (datos: DatosModelo): boolean => datos.origen === "serie" && datos.desde === "";
+
 /** Renglones a imprimir y cuántas filas elegidas se saltean por no tener código. */
 export function renglonesDe(datos: DatosModelo, filtro: FiltroLista): { renglones: RenglonEtiqueta[]; sinCodigo: number } {
   if (datos.origen === "serie") {
+    if (esTextoFijo(datos)) return { renglones: [{ codigo: datos.prefijo.trim(), segunda: "" }], sinCodigo: 0 };
     const desde = Number(datos.desde);
     const renglones = Array.from({ length: Number(datos.hasta) - desde + 1 }, (_, i) => ({
       codigo: datos.prefijo + String(desde + i).padStart(datos.desde.length, "0"),
@@ -90,6 +95,9 @@ export function hojasDe(d: DisenoEtiqueta, renglones: readonly RenglonEtiqueta[]
   const n = porHoja(d);
   return Array.from({ length: Math.ceil(renglones.length / n) }, (_, i) => renglones.slice(i * n, (i + 1) * n));
 }
+
+/** Una etiqueta única se puede repetir hasta completar la tanda. */
+export const maximoDeCopias = (hojas: number): number => (hojas === 1 ? MAX_FISICAS_POR_TANDA : MAX_COPIAS);
 
 /** Partes de hasta 500 etiquetas físicas (con copias): índices [desde, hasta) de hojas. */
 export function partesDe(hojas: number, copias: number): { desde: number; hasta: number }[] {

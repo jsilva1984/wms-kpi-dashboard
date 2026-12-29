@@ -5,6 +5,7 @@ import {
   componerEtiqueta,
   hojasDe,
   listaDeTabla,
+  maximoDeCopias,
   MAX_CARACTERES_BARRAS,
   medidasDots,
   partesDe,
@@ -67,8 +68,23 @@ describe("serie", () => {
     expect(ok("5", "5")).toBe(true);
     expect(ok("10", "9")).toBe(false);
     expect(ok("A1", "A9")).toBe(false);
+    expect(ok("", "9")).toBe(false);
+    expect(ok("1", "")).toBe(false);
     expect(ok("1", "10000")).toBe(true);
     expect(ok("1", "10001")).toBe(false);
+  });
+});
+
+describe("solo texto", () => {
+  it("sin números imprime una etiqueta con el texto", () => {
+    const datos = serie("", "", " DEVOLUCIONES ");
+    expect(DatosModeloSchema.safeParse(datos).success).toBe(true);
+    expect(renglonesDe(datos, TODO).renglones).toEqual([{ codigo: "DEVOLUCIONES", segunda: "" }]);
+    expect(DatosModeloSchema.safeParse(serie("", "", " ")).error?.issues[0].message).toContain("Escribí un texto");
+  });
+  it("una etiqueta única admite hasta 500 copias en una sola parte", () => {
+    expect([maximoDeCopias(1), maximoDeCopias(2)]).toEqual([500, 10]);
+    expect(partesDe(1, 500)).toEqual([{ desde: 0, hasta: 1 }]);
   });
 });
 
