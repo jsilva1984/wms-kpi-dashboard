@@ -1,13 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { NoEcomApiError } from "@/hooks/queries/useNoEcom";
 import { AuthErrorSchema } from "@/schemas/auth/permisos";
 import {
   EliminarInterlocalResponseSchema,
-  ErrorInterlocalesSchema,
   GuardarInterlocalResponseSchema,
   INTERLOCALES_API,
   interlocalesKeys,
@@ -21,7 +20,7 @@ const UN_MINUTO = 60_000;
 
 /* ---------------- Errores ---------------- */
 
-/** Error de interlocales y hojas de ruta (mismo formato). Extiende NoEcomApiError para reusar `ErrorCarga` y `sinAcceso`. */
+/** Error de interlocales, hojas de ruta y control de bultos (mismo formato). Extiende NoEcomApiError para reusar `ErrorCarga` y `sinAcceso`. */
 export class InterlocalesApiError extends NoEcomApiError {
   constructor(mensaje: string, codigo: string | null, status: number) {
     super(mensaje, codigo, status);
@@ -29,9 +28,12 @@ export class InterlocalesApiError extends NoEcomApiError {
   }
 }
 
+/** Forma común de los errores de Expedición; los códigos cambian según el módulo. */
+const ErrorExpedicionSchema = z.object({ error: z.string(), mensaje: z.string() });
+
 async function errorDeInterlocales(res: Response): Promise<InterlocalesApiError> {
   const json: unknown = await res.json().catch(() => null);
-  const propio = ErrorInterlocalesSchema.safeParse(json);
+  const propio = ErrorExpedicionSchema.safeParse(json);
   if (res.status === 401 || res.status === 403) {
     const auth = AuthErrorSchema.safeParse(json);
     const codigo = auth.success ? auth.data.error : propio.success ? propio.data.error : null;

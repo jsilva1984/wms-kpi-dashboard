@@ -131,7 +131,7 @@ export interface FiltrosHojas {
 export const FILTROS_HOJAS_VACIOS: FiltrosHojas = { texto: "", estado: "" };
 
 /** Los lectores con otro idioma de teclado cambian el guion de "HDR-12" por otro símbolo. */
-const normalizarHdr = (texto: string): string => normalizar(texto).replace(/^hdr[^a-z0-9]?(?=\d|$)/, "hdr-");
+export const normalizarHdr =(texto: string): string => normalizar(texto).replace(/^hdr[^a-z0-9]?(?=\d|$)/, "hdr-");
 
 export function filtrarHojas(hojas: readonly Hoja[], { texto, estado }: FiltrosHojas): Hoja[] {
   const q = normalizarHdr(texto);
@@ -170,7 +170,8 @@ export function filtrarDespachados(
   );
 }
 
-const fechaHora = (iso: string | null | undefined): string =>
+/** Para las celdas del Excel; "" si no hay dato. */
+export const fechaHora = (iso: string | null | undefined): string =>
   iso ? fmtFechaHora.format(new Date(iso)).replace(",", "") : "";
 
 const COLUMNAS: readonly { titulo: string; ancho: number; valor: (i: InterlocalDespachado) => Celda }[] = [

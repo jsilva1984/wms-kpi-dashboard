@@ -1,17 +1,16 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { ArrowLeftRight, ArrowRight, FileDown, Loader2, Package } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Package } from "lucide-react";
 import { Aviso } from "@/components/admin/primitivas";
 import { CodigoHoja, ListaEtiquetas, NombreLocal } from "@/components/expedicion/compartidos";
+import { BotonExportar, CampoFecha } from "@/components/expedicion/compartidosHistorico";
 import { fechaCorta, NUM } from "@/components/expedicion/comunes";
 import { ResultadosDespachadosSkeleton } from "@/components/expedicion/HojaRutaSkeleton";
 import { KpiCard } from "@/components/kpis/KpiCard";
 import {
   BotonLimpiar,
   BusquedaFiltro,
-  CAMPO_CLASS,
-  EtiquetaFiltro,
   MostrarMas,
   PanelFiltros,
   SelectFiltro,
@@ -26,7 +25,6 @@ import {
   type FiltrosDespachados,
 } from "@/lib/expedicion/formHoja";
 import { fmtEntero, fmtFechaHora } from "@/lib/format";
-import { descargarXlsx, escribirXlsx } from "@/lib/productividad/escribirXlsx";
 import { rangoUltimosDias, type Rango } from "@/lib/reglas/semanas";
 import { cn } from "@/lib/utils";
 import { DespachadosQuerySchema, type InterlocalDespachado } from "@/schemas/expedicion/hojasRuta";
@@ -42,81 +40,6 @@ const PASO = 100;
 const TD = "px-3 py-2.5 align-top";
 const OPCIONES_MARCA = MARCAS_INTERLOCAL.map((m) => ({ valor: m, etiqueta: ETIQUETA_MARCA[m] }));
 const OPCIONES_TIPO = TIPOS_ENVIO.map((t) => ({ valor: t, etiqueta: ETIQUETA_TIPO_ENVIO[t] }));
-
-function CampoFecha({
-  etiqueta,
-  valor,
-  onCambiar,
-  idError,
-}: {
-  etiqueta: string;
-  valor: string;
-  onCambiar: (v: string) => void;
-  /** Aviso del rango inválido, si lo hay. */
-  idError?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-1">
-      <EtiquetaFiltro htmlFor={id}>{etiqueta}</EtiquetaFiltro>
-      <input
-        id={id}
-        type="date"
-        value={valor}
-        onChange={(e) => onCambiar(e.target.value)}
-        aria-invalid={idError ? true : undefined}
-        aria-describedby={idError}
-        className={cn(CAMPO_CLASS, NUM, "w-full", idError && "border-rose-500/60")}
-      />
-    </div>
-  );
-}
-
-function BotonExportar({
-  interlocales,
-  rango,
-  deshabilitado,
-}: {
-  interlocales: readonly InterlocalDespachado[];
-  rango: Rango;
-  deshabilitado: boolean;
-}) {
-  const [estado, setEstado] = useState<"idle" | "armando" | "error">("idle");
-
-  const exportar = async () => {
-    setEstado("armando");
-    try {
-      const bytes = await escribirXlsx(excelDespachados(interlocales));
-      descargarXlsx(bytes, `despachados_${rango.desde}_${rango.hasta}.xlsx`);
-      setEstado("idle");
-    } catch (err) {
-      console.error("[despachados] Exportar a Excel:", err);
-      setEstado("error");
-    }
-  };
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span role="status" className="text-xs font-medium text-rose-700 dark:text-rose-300">
-        {estado === "error" && "No se pudo armar el Excel. Probá de nuevo."}
-      </span>
-      <button
-        type="button"
-        onClick={() => void exportar()}
-        disabled={deshabilitado || estado === "armando" || interlocales.length === 0}
-        aria-busy={estado === "armando"}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 text-sm font-semibold text-emerald-700 transition-transform duration-150 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:pointer-events-none disabled:opacity-60 dark:text-emerald-300"
-      >
-        {estado === "armando" ? (
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-        ) : (
-          <FileDown aria-hidden className="h-4 w-4" strokeWidth={1.75} />
-        )}
-        {estado === "armando" ? "Armando Excel…" : "Exportar a Excel"}
-      </button>
-    </div>
-  );
-}
 
 function SalioEn({ hoja }: { hoja: InterlocalDespachado["hoja"] }) {
   if (!hoja) return <span className="text-muted-foreground">Sin dato</span>;
@@ -274,7 +197,11 @@ export function HistoricoDespachados() {
                   </>
                 )}
               </p>
-              <BotonExportar interlocales={filas} rango={rango} deshabilitado={isPlaceholderData} />
+              <BotonExportar
+                armar={() => excelDespachados(filas)}
+                archivo={`despachados_${rango.desde}_${rango.hasta}.xlsx`}
+                deshabilitado={isPlaceholderData || filas.length === 0}
+              />
             </div>
             {filas.length === 0 ? (
               <EstadoVacio

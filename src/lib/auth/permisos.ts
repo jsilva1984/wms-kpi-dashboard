@@ -25,3 +25,7 @@ export function marcasObjConPermiso(sesion: Sesion, permiso: Permiso): Marca[] {
   const ids = new Set(marcasConPermiso(sesion, permiso));
   return sesion.marcas.filter((m) => ids.has(m.id));
 }
+
+/** ¿Su único permiso es Control de bultos? */
+export const soloControlBultos = (sesion: Sesion): boolean =>
+  !sesion.esAdmin && sesion.permisos.length > 0 && sesion.permisos.every((p) => p.permiso === "expedicion.control_bultos");

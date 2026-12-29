@@ -1,19 +1,31 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { RequiereCuentaActiva } from "@/components/auth/RequiereCuentaActiva";
 import { ExecutiveOverview } from "@/components/dashboard/ExecutiveOverview";
+import { soloControlBultos } from "@/lib/auth/permisos";
+import { getSesion } from "@/lib/auth/sesion";
 import Loading from "./loading";
 
 export const metadata: Metadata = {
   title: "Resumen Ejecutivo | WMS Pulse",
 };
 
+/** Quien solo controla bultos trabaja desde el celular: va directo a esa pantalla, que no tiene menú. */
+async function DerivarAlCelular({ children }: { children: React.ReactNode }) {
+  const sesion = await getSesion();
+  if (sesion && soloControlBultos(sesion)) redirect("/expedicion/control-bultos");
+  return <>{children}</>;
+}
+
 export default function OverviewPage() {
   return (
     <Suspense fallback={<Loading />}>
-      <RequiereCuentaActiva>
-        <ExecutiveOverview />
-      </RequiereCuentaActiva>
+      <DerivarAlCelular>
+        <RequiereCuentaActiva>
+          <ExecutiveOverview />
+        </RequiereCuentaActiva>
+      </DerivarAlCelular>
     </Suspense>
   );
 }

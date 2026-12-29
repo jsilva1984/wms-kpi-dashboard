@@ -3,7 +3,7 @@
  * fallback de `<Suspense>`.
  */
 
-function Campo({ className = "" }: { className?: string }) {
+export function Campo({ className = "" }: { className?: string }) {
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
       <div className="h-3 w-20 animate-pulse rounded bg-muted" />
@@ -12,7 +12,7 @@ function Campo({ className = "" }: { className?: string }) {
   );
 }
 
-function Kpi({ borde }: { borde: string }) {
+export function Kpi({ borde }: { borde: string }) {
   return (
     <div className={`flex h-36 flex-col gap-4 rounded-xl border border-border/70 border-t-2 bg-card p-5 ${borde}`}>
       <div className="h-4 w-28 animate-pulse rounded bg-muted" />
@@ -21,7 +21,7 @@ function Kpi({ borde }: { borde: string }) {
   );
 }
 
-function Tabla() {
+export function Tabla() {
   return (
     <div className="rounded-xl border border-border/70 border-t-2 border-t-teal-500 bg-card">
       <div className="border-b border-border/70 px-5 py-3">
@@ -41,7 +41,7 @@ function Tabla() {
   );
 }
 
-const FILTROS = "grid grid-cols-1 gap-3 rounded-xl border border-border/70 border-l-4 border-l-violet-500 bg-card p-4 sm:grid-cols-2 lg:grid-cols-4";
+export const FILTROS ="grid grid-cols-1 gap-3 rounded-xl border border-border/70 border-l-4 border-l-violet-500 bg-card p-4 sm:grid-cols-2 lg:grid-cols-4";
 
 export function HojaRutaSkeleton() {
   return (
