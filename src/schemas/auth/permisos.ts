@@ -68,6 +68,7 @@ export const PERMISOS = [
   "exportaciones.rotulos",
   "exportaciones.clientes",
   "expedicion.etiquetas",
+  "expedicion.generador_etiquetas",
   "expedicion.para_imprimir",
   "expedicion.guias_impresas",
   "expedicion.marcar_impresas",

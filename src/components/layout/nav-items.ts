@@ -19,6 +19,7 @@ import {
   ListChecks,
   PackageOpen,
   PackageSearch,
+  QrCode,
   Recycle,
   Route,
   ScanBarcode,
@@ -354,6 +355,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Tags,
         accent: "teal",
         permiso: "expedicion.etiquetas",
+      },
+      {
+        href: "/expedicion/generador-etiquetas",
+        label: "Generador de etiquetas",
+        icon: QrCode,
+        accent: "teal",
+        permiso: "expedicion.generador_etiquetas",
       },
       {
         href: "/expedicion/para-imprimir",
