@@ -374,6 +374,20 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         accent: "teal",
         permiso: "expedicion.interlocales",
       },
+      {
+        href: "/expedicion/hoja-ruta",
+        label: "Hoja de ruta",
+        icon: Route,
+        accent: "teal",
+        permiso: "expedicion.hoja_ruta",
+      },
+      {
+        href: "/expedicion/historico-despachados",
+        label: "Histórico despachados",
+        icon: History,
+        accent: "teal",
+        permiso: "expedicion.historico_despachados",
+      },
     ],
   },
   {

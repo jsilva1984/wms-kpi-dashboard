@@ -24,13 +24,13 @@ import {
 } from "@/schemas/expedicion/interlocales";
 
 const CAMPO = cn(INPUT_CLASS, "focus-visible:border-teal-500 focus-visible:ring-teal-500/30");
-const TEXTO_ERROR = "text-xs font-medium text-rose-700 dark:text-rose-300";
+export const TEXTO_ERROR = "text-xs font-medium text-rose-700 dark:text-rose-300";
 
 type Cambiar = (cambio: Partial<EstadoForm>) => void;
 
 /* ---------------- Campos ---------------- */
 
-function CampoTexto({
+export function CampoTexto({
   etiqueta,
   onCambiar,
   error,

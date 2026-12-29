@@ -9,7 +9,8 @@ export const maxDuration = 120;
 /** POST (sin cuerpo) → lee las guías del WMS y actualiza la foto → `ActualizarGuiasResponse`. */
 export const POST = conSesion(async (_req, { sesion, supabase }) => {
   await connection();
-  if (!puedeGuias(sesion, "expedicion.para_imprimir")) return sinPermisoGuias();
+  // Hoja de Ruta usa la misma foto de guías.
+  if (!puedeGuias(sesion, "expedicion.para_imprimir") && !puedeGuias(sesion, "expedicion.hoja_ruta")) return sinPermisoGuias();
   try {
     return responderGuias("POST guias/actualizar", ActualizarGuiasResponseSchema, await actualizarGuias(supabase));
   } catch (err) {

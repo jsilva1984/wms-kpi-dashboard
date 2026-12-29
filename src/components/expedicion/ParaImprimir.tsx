@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCheck, Clock, FileWarning, Package, Printer, PrinterCheck, RefreshCw } from "lucide-react";
 import { Aviso, BOTON_PRIMARIO, BOTON_SECUNDARIO, Dialogo } from "@/components/admin/primitivas";
-import { NUM } from "@/components/expedicion/comunes";
+import { fechaCorta, NUM, textoActualizado } from "@/components/expedicion/comunes";
 import { GuiasSkeleton } from "@/components/expedicion/GuiasSkeleton";
 import { DistintivoAutomatico, Num, TablaGuias } from "@/components/expedicion/TablaGuias";
 import { useImprimirGuias } from "@/components/expedicion/useImprimirGuias";
@@ -12,18 +12,9 @@ import { ErrorCarga } from "@/components/noecom/Estados";
 import { useActualizarGuias, useGuias, useResultadoGuias } from "@/hooks/queries/useGuias";
 import { partirEnTandas, resumirGuias } from "@/lib/expedicion/filtrarGuias";
 import { activarAutomaticoDesdeUrl } from "@/lib/expedicion/imprimirPdf";
-import { fmtEntero, fmtFecha, fmtFechaHora, fmtHora } from "@/lib/format";
+import { fmtEntero } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { MAX_GUIAS_RESULTADO, type Guia } from "@/schemas/expedicion/guias";
-
-/** "HH:MM" si es de hoy; con fecha si es de otro día. */
-function textoActualizado(iso: string, ahoraMs: number): string {
-  const fecha = new Date(iso);
-  return fmtFecha.format(fecha) === fmtFecha.format(new Date(ahoraMs)) ? fmtHora.format(fecha) : fmtFechaHora.format(fecha);
-}
-
-/** "2026-01-05" → "05/01/2026". */
-const fechaCorta = (dia: string) => dia.split("-").reverse().join("/");
 
 /* ---------------- Marcar como impresas ---------------- */
 

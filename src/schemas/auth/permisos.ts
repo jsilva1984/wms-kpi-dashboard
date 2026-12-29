@@ -73,6 +73,8 @@ export const PERMISOS = [
   "expedicion.marcar_impresas",
   "expedicion.interlocales",
   "expedicion.interlocales_eliminar",
+  "expedicion.hoja_ruta",
+  "expedicion.historico_despachados",
   "precios.transferir",
   "ciclo.ver",
   "ciclo.actualizar",

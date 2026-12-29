@@ -184,7 +184,7 @@ const MiembroSchema = z.object({ codigo_cliente: z.string(), grupos_clientes: No
 /** timestamptz de PostgREST → ISO con Z. */
 const iso = (v: string): string => new Date(v).toISOString();
 
-async function leerConfig(supabase: SupabaseClient): Promise<z.infer<typeof ConfigSchema>> {
+export async function leerConfig(supabase: SupabaseClient): Promise<z.infer<typeof ConfigSchema>> {
   const { data, error } = await supabase
     .from("expedicion_guias_config")
     .select("desde, copias, actualizado_en")
@@ -203,6 +203,20 @@ const leerSinImprimir = (supabase: SupabaseClient): Promise<FilaGuiaDb[]> =>
       .select(COLUMNAS_GUIA)
       .eq("activa", true)
       .is("impresa_en", null)
+      .order("creada_en", { ascending: false })
+      .order("cab_id", { ascending: false })
+      .range(d, h),
+  );
+
+/** PROPIO activas sin imprimir o de la ventana: Hoja de Ruta también necesita el packing list de las impresas. */
+const leerPropias = (supabase: SupabaseClient): Promise<FilaGuiaDb[]> =>
+  leerPaginado("expedicion_guias", FilaGuiaSchema, (d, h) =>
+    supabase
+      .from("expedicion_guias")
+      .select(COLUMNAS_GUIA)
+      .eq("activa", true)
+      .eq("tipo", "PROPIO")
+      .or(`impresa_en.is.null,creada_en.gte.${fechaHaceDias(DIAS_VENTANA)}T00:00:00-03:00`)
       .order("creada_en", { ascending: false })
       .order("cab_id", { ascending: false })
       .range(d, h),
@@ -230,7 +244,7 @@ async function contarImpresasHoy(supabase: SupabaseClient): Promise<number> {
 }
 
 /** Código de cliente → grupos que rigen hoy (con el temporal vigente). */
-async function leerGrupos(supabase: SupabaseClient): Promise<Map<string, string[]>> {
+export async function leerGrupos(supabase: SupabaseClient): Promise<Map<string, string[]>> {
   const [miembros, temporal] = await Promise.all([
     leerPaginado("grupos_clientes_miembros", MiembroSchema, (d, h) =>
       supabase
@@ -377,7 +391,7 @@ async function leerCopias(sesion: SesionWms, tipos: readonly string[]): Promise<
 
 /** Lee los packing lists que faltan y los guarda. Devuelve cuántos quedaron sin leer. */
 async function actualizarPacking(supabase: SupabaseClient, sesion: SesionWms, limite: number): Promise<number> {
-  const pendientes = (await leerSinImprimir(supabase)).filter(faltaPacking);
+  const pendientes = (await leerPropias(supabase)).filter(faltaPacking);
   const leidas: { cab_id: number; cajas: number; cajas_sku: CajaSku[] }[] = [];
   let sesionCaida = false;
   await enParalelo(
