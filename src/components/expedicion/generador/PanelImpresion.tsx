@@ -15,10 +15,10 @@ import {
 import type { Impresion, Trabajo } from "@/components/expedicion/generador/useImpresion";
 import { etiquetaImpresora } from "@/components/exportaciones/ImprimirZebra";
 import type { ImpresoraZebra } from "@/hooks/useImpresoraZebra";
-import { partesDe, porHoja, type RenglonEtiqueta } from "@/lib/expedicion/generador";
+import { maximoDeCopias, partesDe, porHoja, type RenglonEtiqueta } from "@/lib/expedicion/generador";
 import { fmtEntero } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { MAX_COPIAS, MAX_FISICAS_POR_TANDA, TAMANOS_ETIQUETA, type DisenoEtiqueta } from "@/schemas/expedicion/generador";
+import { MAX_FISICAS_POR_TANDA, TAMANOS_ETIQUETA, type DisenoEtiqueta } from "@/schemas/expedicion/generador";
 
 /** La parte elegida vale solo para estos renglones y copias: si cambian, se vuelve a la primera. */
 interface ParteElegida {
@@ -60,7 +60,8 @@ export function PanelImpresion({
 
   const { envio, imprimiendo } = impresion;
   const n = /^\d+$/.test(copiasTexto.trim()) ? Number(copiasTexto) : 0;
-  const copias = n >= 1 && n <= MAX_COPIAS ? n : null;
+  const maximo = maximoDeCopias(hojas.length);
+  const copias = n >= 1 && n <= maximo ? n : null;
   const porEtiqueta = porHoja(diseno);
 
   const partes = copias === null || problema ? [] : partesDe(hojas.length, copias);
@@ -141,7 +142,7 @@ export function PanelImpresion({
       </div>
       {copias === null && (
         <p id={idErrorCopias} role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
-          Poné entre <span className={NUM}>1</span> y <span className={NUM}>{MAX_COPIAS}</span> copias.
+          Poné entre <span className={NUM}>1</span> y <span className={NUM}>{maximo}</span> copias.
         </p>
       )}
       {partes.length > 1 && (

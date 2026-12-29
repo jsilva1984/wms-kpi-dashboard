@@ -21,7 +21,9 @@ import { ErrorCarga } from "@/components/noecom/Estados";
 import { useModelo } from "@/hooks/queries/useGenerador";
 import type { ImpresoraZebra } from "@/hooks/useImpresoraZebra";
 import {
+  esTextoFijo,
   hojasDe,
+  porHoja,
   problemaDeRenglones,
   renglonesDe,
   valoresDeColumna,
@@ -90,7 +92,12 @@ export function Editor({
     problemaDatos ??
     problemaDiseno ??
     (renglones.length === 0 ? "No hay etiquetas para imprimir con lo que elegiste." : problemaRenglones);
-  const hojas = useMemo(() => (problema ? SIN_HOJAS : hojasDe(diseno, renglones)), [problema, diseno, renglones]);
+  const fijo = datos !== null && esTextoFijo(datos);
+  const hojas = useMemo(() => {
+    if (problema) return SIN_HOJAS;
+    // El texto fijo va en las dos mitades.
+    return hojasDe(diseno, fijo && porHoja(diseno) === 2 ? [...renglones, ...renglones] : renglones);
+  }, [problema, diseno, renglones, fijo]);
 
   const sucio = hayCambios(form.nombre, diseno, datos, base);
   useEffect(() => {

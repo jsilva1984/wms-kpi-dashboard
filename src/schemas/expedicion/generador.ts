@@ -29,6 +29,7 @@ export type Alineacion = z.infer<typeof AlineacionSchema>;
 /** Etiquetas físicas por impresión, contando copias. */
 export const MAX_FISICAS_POR_TANDA = 500;
 export const MAX_COPIAS = 10;
+export const MAX_TEXTO = 60;
 /** Tope de la serie y de las filas de una lista. Se imprimen por partes. */
 export const MAX_FILAS = 10_000;
 export const MAX_COLUMNAS = 15;
@@ -41,11 +42,14 @@ const indice = z.number().int().min(0).max(MAX_COLUMNAS - 1);
 export const DatosSerieSchema = z
   .object({
     origen: z.literal("serie"),
-    prefijo: z.string().max(20, "El texto de adelante admite hasta 20 caracteres."),
-    /** Los ceros de adelante marcan el largo: "001" → 001, 002, 003… */
-    desde: z.string().regex(/^\d{1,9}$/, "Desde tiene que ser un número de hasta 9 cifras."),
-    hasta: z.string().regex(/^\d{1,9}$/, "Hasta tiene que ser un número de hasta 9 cifras."),
+    /** Va delante del número, o solo si no hay números. */
+    prefijo: z.string().max(MAX_TEXTO, `El texto admite hasta ${MAX_TEXTO} caracteres.`),
+    /** Los ceros de adelante marcan el largo: "001" → 001, 002, 003… Desde y Hasta vacíos: solo el texto. */
+    desde: z.string().regex(/^\d{0,9}$/, "Desde tiene que ser un número de hasta 9 cifras."),
+    hasta: z.string().regex(/^\d{0,9}$/, "Hasta tiene que ser un número de hasta 9 cifras."),
   })
+  .refine((d) => (d.desde === "") === (d.hasta === ""), { error: "Completá Desde y Hasta, o dejá los dos vacíos." })
+  .refine((d) => d.desde !== "" || d.prefijo.trim() !== "", { error: "Escribí un texto o completá los números." })
   .refine((d) => Number(d.hasta) >= Number(d.desde), { error: "Hasta tiene que ser igual o mayor que Desde." })
   .refine((d) => Number(d.hasta) - Number(d.desde) < MAX_FILAS, { error: "La serie admite hasta 10.000 etiquetas." });
 

@@ -10,10 +10,10 @@ import { CAMPO, Campo, Encabezado, Segmentado } from "@/components/expedicion/ge
 import type { FiltroLista } from "@/lib/expedicion/generador";
 import { fmtEntero } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { DatosLista } from "@/schemas/expedicion/generador";
+import { MAX_TEXTO, type DatosLista } from "@/schemas/expedicion/generador";
 
 const ORIGENES = [
-  { valor: "serie", texto: "Serie numerada" },
+  { valor: "serie", texto: "Texto y números" },
   { valor: "lista", texto: "Lista importada" },
 ] as const;
 
@@ -21,19 +21,19 @@ function CamposSerie({ serie, onCambiar }: { serie: DatosSerie; onCambiar: (s: D
   const numero = (texto: string) => texto.replace(/\D/g, "");
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-      <Campo etiqueta="Texto antes" opcional className="col-span-2 sm:col-span-1">
+      <Campo etiqueta="Texto" opcional className="col-span-2 sm:col-span-1">
         {(id) => (
           <input
             id={id}
             value={serie.prefijo}
-            maxLength={20}
+            maxLength={MAX_TEXTO}
             autoComplete="off"
             onChange={(e) => onCambiar({ ...serie, prefijo: e.target.value })}
             className={CAMPO}
           />
         )}
       </Campo>
-      <Campo etiqueta="Desde">
+      <Campo etiqueta="Desde" opcional>
         {(id) => (
           <input
             id={id}
@@ -45,7 +45,7 @@ function CamposSerie({ serie, onCambiar }: { serie: DatosSerie; onCambiar: (s: D
           />
         )}
       </Campo>
-      <Campo etiqueta="Hasta">
+      <Campo etiqueta="Hasta" opcional>
         {(id) => (
           <input
             id={id}
@@ -57,6 +57,9 @@ function CamposSerie({ serie, onCambiar }: { serie: DatosSerie; onCambiar: (s: D
           />
         )}
       </Campo>
+      <p className="col-span-full text-xs text-muted-foreground">
+        Para imprimir solo el texto, dejá vacíos Desde y Hasta.
+      </p>
     </div>
   );
 }
