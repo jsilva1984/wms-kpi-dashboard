@@ -187,21 +187,25 @@ export interface FiltrosInterlocales {
 
 export const FILTROS_INTERLOCALES_VACIOS: FiltrosInterlocales = { texto: "", marca: "" };
 
-const normalizar = (s: string): string =>
+/** Minúsculas y sin acentos. */
+export const normalizar = (s: string): string =>
   s
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
 
-/** Conserva el orden recibido. */
-export function filtrarInterlocales(
-  interlocales: readonly Interlocal[],
-  { texto, marca }: FiltrosInterlocales
-): Interlocal[] {
+type BuscableInterlocal = Pick<
+  Interlocal,
+  "origen" | "destino" | "movimiento" | "remito" | "observaciones" | "etiquetas"
+>;
+
+/** Compara con lo buscado (también una etiqueta escaneada). Sin texto, coinciden todos. */
+export function buscadorInterlocal(texto: string): (i: BuscableInterlocal) => boolean {
   const q = normalizar(texto);
+  if (q === "") return () => true;
   const numero = numeroDeEtiqueta(texto);
-  const coincide = (i: Interlocal) =>
+  return (i) =>
     [
       `${i.origen.codigo} ${i.origen.nombre}`,
       `${i.destino.codigo} ${i.destino.nombre}`,
@@ -211,5 +215,13 @@ export function filtrarInterlocales(
       ...i.etiquetas,
     ].some((v) => normalizar(v).includes(q)) ||
     (numero !== null && i.etiquetas.some((e) => numeroDeEtiqueta(e) === numero));
-  return interlocales.filter((i) => (marca === "" || i.marca === marca) && (q === "" || coincide(i)));
+}
+
+/** Conserva el orden recibido. */
+export function filtrarInterlocales(
+  interlocales: readonly Interlocal[],
+  { texto, marca }: FiltrosInterlocales
+): Interlocal[] {
+  const coincide = buscadorInterlocal(texto);
+  return interlocales.filter((i) => (marca === "" || i.marca === marca) && coincide(i));
 }

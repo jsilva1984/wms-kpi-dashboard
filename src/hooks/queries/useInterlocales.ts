@@ -21,7 +21,7 @@ const UN_MINUTO = 60_000;
 
 /* ---------------- Errores ---------------- */
 
-/** Error de /api/expedicion/interlocales. Extiende NoEcomApiError para reusar `ErrorCarga` y `sinAcceso`. */
+/** Error de interlocales y hojas de ruta (mismo formato). Extiende NoEcomApiError para reusar `ErrorCarga` y `sinAcceso`. */
 export class InterlocalesApiError extends NoEcomApiError {
   constructor(mensaje: string, codigo: string | null, status: number) {
     super(mensaje, codigo, status);
@@ -45,7 +45,7 @@ async function errorDeInterlocales(res: Response): Promise<InterlocalesApiError>
   return new InterlocalesApiError(`El servidor respondió ${res.status}.`, null, res.status);
 }
 
-async function pedir<T>(url: string, init: RequestInit, schema: z.ZodType<T>): Promise<T> {
+export async function pedir<T>(url: string, init: RequestInit, schema: z.ZodType<T>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, { ...init, cache: "no-store" });
@@ -61,13 +61,13 @@ async function pedir<T>(url: string, init: RequestInit, schema: z.ZodType<T>): P
   return parsed.data;
 }
 
-const conJson = (method: "POST" | "PUT" | "DELETE", body: unknown): RequestInit => ({
+export const conJson =(method: "POST" | "PUT" | "DELETE", body: unknown): RequestInit => ({
   method,
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
 
-function reintentar(intentos: number, error: Error): boolean {
+export function reintentar(intentos: number, error: Error): boolean {
   if (error instanceof NoEcomApiError && error.status >= 400 && error.status < 500) return false;
   return intentos < 2;
 }

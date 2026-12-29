@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { ArrowRight, Pencil, Trash2 } from "lucide-react";
-import { BOTON_TEAL_SUAVE, NUM } from "@/components/expedicion/comunes";
+import { ListaEtiquetas, NombreLocal } from "@/components/expedicion/compartidos";
+import { BOTON_ROSE_SUAVE, BOTON_TEAL_SUAVE, fechaCorta, NUM } from "@/components/expedicion/comunes";
 import { BotonLimpiar, BusquedaFiltro, PanelFiltros, SelectFiltro } from "@/components/noecom/controles";
 import { EstadoVacio } from "@/components/noecom/Estados";
 import { FILA_CLASS, TABLA_CLASS, Th } from "@/components/noecom/TablaMetricas";
@@ -18,50 +19,10 @@ import {
   ETIQUETA_TIPO_ENVIO,
   MARCAS_INTERLOCAL,
   type Interlocal,
-  type Local,
 } from "@/schemas/expedicion/interlocales";
 
 const OPCIONES_MARCA = MARCAS_INTERLOCAL.map((m) => ({ valor: m, etiqueta: ETIQUETA_MARCA[m] }));
-const ETIQUETAS_VISIBLES = 3;
 const TD = "px-3 py-2.5 align-top";
-
-/** "2026-01-05" → "05/01/2026". */
-const fechaCorta = (dia: string) => dia.split("-").reverse().join("/");
-
-function NombreLocal({ local }: { local: Local }) {
-  return (
-    <span>
-      <span className={cn(NUM, "font-semibold text-teal-700 dark:text-teal-300")}>{local.codigo}</span> {local.nombre}
-    </span>
-  );
-}
-
-/** Un código por renglón: cortados por el guion no se leen. */
-function Codigos({ codigos, className }: { codigos: readonly string[]; className?: string }) {
-  return (
-    <span className={cn("block", className)}>
-      {codigos.map((c) => (
-        <span key={c} className="block whitespace-nowrap">
-          {c}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function ListaEtiquetas({ etiquetas }: { etiquetas: readonly string[] }) {
-  if (etiquetas.length === 0) return <span className="text-xs text-amber-700 dark:text-amber-300">Sin etiquetas</span>;
-  const clase = cn(NUM, "text-xs text-muted-foreground");
-  if (etiquetas.length <= ETIQUETAS_VISIBLES) return <Codigos codigos={etiquetas} className={clase} />;
-  return (
-    <details className={clase}>
-      <summary className="cursor-pointer rounded-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
-        {etiquetas[0]} y {etiquetas.length - 1} más
-      </summary>
-      <Codigos codigos={etiquetas.slice(1)} />
-    </details>
-  );
-}
 
 function Fila({
   interlocal: i,
@@ -128,7 +89,7 @@ function Fila({
                 type="button"
                 onClick={() => onEliminar(i)}
                 aria-label={`Eliminar el movimiento ${i.movimiento}`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-700 transition-colors duration-150 ease-out hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:text-rose-300"
+                className={BOTON_ROSE_SUAVE}
               >
                 <Trash2 aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Eliminar
