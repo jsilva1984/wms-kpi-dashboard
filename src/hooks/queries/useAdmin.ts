@@ -14,6 +14,9 @@ import {
   AuditoriaResponseSchema,
   MarcaAdminSchema,
   MarcasAdminResponseSchema,
+  PlantillaEliminadaSchema,
+  PlantillaPermisosSchema,
+  PlantillasPermisosResponseSchema,
   UsuarioDetalleResponseSchema,
   UsuariosAdminResponseSchema,
   adminKeys,
@@ -23,6 +26,7 @@ import {
   type AplicarPermisosInput,
   type AuditoriaResponse,
   type CrearMarcaInput,
+  type GuardarPlantillaInput,
 } from "@/schemas/admin/admin";
 import { sesionQueryKey, type Sesion } from "@/schemas/auth/permisos";
 
@@ -50,7 +54,7 @@ export function codigoDeError(error: unknown): AdminError["error"] | null {
 async function adminFetch<S extends z.ZodType>(
   url: string,
   schema: S,
-  init?: { method?: "GET" | "POST" | "PATCH" | "PUT"; body?: unknown; signal?: AbortSignal }
+  init?: { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal }
 ): Promise<z.infer<S>> {
   let res: Response;
   try {
@@ -132,7 +136,38 @@ export function useAuditoria() {
   });
 }
 
+export function usePlantillasPermisos() {
+  return useQuery({
+    queryKey: adminKeys.plantillas,
+    queryFn: ({ signal }) =>
+      adminFetch(ADMIN_API.plantillas, PlantillasPermisosResponseSchema, { signal }),
+    staleTime: STALE_TIME,
+  });
+}
+
 /* ---------------- Mutaciones ---------------- */
+
+/** Crea la plantilla (`id` null) o reemplaza la existente. */
+export function useGuardarPlantilla() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: GuardarPlantillaInput & { id: string | null }) =>
+      adminFetch(id ? ADMIN_API.plantilla(id) : ADMIN_API.plantillas, PlantillaPermisosSchema, {
+        method: id ? "PUT" : "POST",
+        body: input,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.plantillas }),
+  });
+}
+
+export function useEliminarPlantilla() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      adminFetch(ADMIN_API.plantilla(id), PlantillaEliminadaSchema, { method: "DELETE" }),
+    onSettled: () => qc.invalidateQueries({ queryKey: adminKeys.plantillas }),
+  });
+}
 
 export function useActualizarUsuario(id: string) {
   const qc = useQueryClient();

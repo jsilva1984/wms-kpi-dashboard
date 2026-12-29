@@ -432,6 +432,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         soloAdmin: true,
       },
       {
+        href: "/admin/plantillas",
+        label: "Plantillas de permisos",
+        icon: Layers,
+        accent: "rose",
+        soloAdmin: true,
+      },
+      {
         href: "/admin/marcas",
         label: "Marcas",
         icon: Tags,
