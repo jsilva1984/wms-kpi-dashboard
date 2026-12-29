@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Eraser,
   Info,
-  Layers,
   Loader2,
   RotateCw,
   Save,
@@ -16,6 +15,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { colorDeMarca } from "@/components/auth/marca-color";
+import { GRUPOS_PERMISOS, MODULO_ESTILO } from "@/components/admin/modulo-permisos";
 import { MatrizPermisosSkeleton } from "@/components/admin/MatrizPermisosSkeleton";
 import {
   Aviso,
@@ -33,6 +33,7 @@ import {
   useActualizarUsuario,
   useAplicarPermisos,
   useMarcasAdmin,
+  usePlantillasPermisos,
   useUsuarioDetalle,
 } from "@/hooks/queries/useAdmin";
 import { useSesion } from "@/hooks/queries/useSesion";
@@ -42,94 +43,14 @@ import {
   ETIQUETA_PERMISO,
   ETIQUETA_PERMISO_CORTA,
 } from "@/lib/permisos-etiquetas";
+import { cambiosDePlantilla, claveCelda as clave, type Cambio } from "@/lib/admin/plantillas";
 import { cn } from "@/lib/utils";
-import { PLANTILLAS_ROL, type MarcaAdmin } from "@/schemas/admin/admin";
+import type { MarcaAdmin } from "@/schemas/admin/admin";
 import {
-  MODULOS,
   PERMISOS,
-  moduloDePermiso,
-  type Modulo,
   type Permiso,
   type PermisoOtorgado,
 } from "@/schemas/auth/permisos";
-
-/* ---------------- Estilos por módulo ---------------- */
-
-const MODULO_ESTILO: Record<
-  Modulo,
-  { texto: string; fondo: string; barra: string; accent: string }
-> = {
-  exportaciones: {
-    texto: "text-indigo-700 dark:text-indigo-300",
-    fondo: "bg-indigo-500/10",
-    barra: "bg-indigo-500",
-    accent: "accent-indigo-500",
-  },
-  expedicion: {
-    texto: "text-teal-700 dark:text-teal-300",
-    fondo: "bg-teal-500/10",
-    barra: "bg-teal-500",
-    accent: "accent-teal-500",
-  },
-  precios: {
-    texto: "text-amber-700 dark:text-amber-300",
-    fondo: "bg-amber-500/10",
-    barra: "bg-amber-500",
-    accent: "accent-amber-500",
-  },
-  ciclo: {
-    texto: "text-violet-700 dark:text-violet-300",
-    fondo: "bg-violet-500/10",
-    barra: "bg-violet-500",
-    accent: "accent-violet-500",
-  },
-  remanentes: {
-    texto: "text-teal-700 dark:text-teal-300",
-    fondo: "bg-teal-500/10",
-    barra: "bg-teal-500",
-    accent: "accent-teal-500",
-  },
-  carga_inicial: {
-    texto: "text-orange-700 dark:text-orange-300",
-    fondo: "bg-orange-500/10",
-    barra: "bg-orange-500",
-    accent: "accent-orange-500",
-  },
-  despacho: {
-    texto: "text-sky-700 dark:text-sky-300",
-    fondo: "bg-sky-500/10",
-    barra: "bg-sky-500",
-    accent: "accent-sky-500",
-  },
-  productividad: {
-    texto: "text-cyan-700 dark:text-cyan-300",
-    fondo: "bg-cyan-500/10",
-    barra: "bg-cyan-500",
-    accent: "accent-cyan-500",
-  },
-  noecom: {
-    texto: "text-emerald-700 dark:text-emerald-300",
-    fondo: "bg-emerald-500/10",
-    barra: "bg-emerald-500",
-    accent: "accent-emerald-500",
-  },
-  ecom: {
-    texto: "text-violet-700 dark:text-violet-300",
-    fondo: "bg-violet-500/10",
-    barra: "bg-violet-500",
-    accent: "accent-violet-500",
-  },
-  produccion: {
-    texto: "text-amber-700 dark:text-amber-300",
-    fondo: "bg-amber-500/10",
-    barra: "bg-amber-500",
-    accent: "accent-amber-500",
-  },
-};
-
-const GRUPOS: ReadonlyArray<{ modulo: Modulo; permisos: readonly Permiso[] }> = MODULOS.map(
-  (modulo) => ({ modulo, permisos: PERMISOS.filter((p) => moduloDePermiso(p) === modulo) })
-);
 
 const INFO_ESPECIAL: Partial<Record<MarcaAdmin["tipo"], string>> = {
   sin_marca: "Sin marca: procesos de Producción sin SKU",
@@ -141,9 +62,6 @@ const ORDEN_TIPO: Record<MarcaAdmin["tipo"], number> = { seller: 0, sin_marca: 1
 /* ---------------- Borrador ---------------- */
 
 type Celda = PermisoOtorgado;
-type Cambio = Celda & { valor: boolean };
-
-const clave = (marcaId: string, permiso: Permiso) => `${marcaId}|${permiso}`;
 
 function estadoTri(marcadas: number, total: number): EstadoTri {
   if (total === 0 || marcadas === 0) return "ninguno";
@@ -159,6 +77,7 @@ export interface MatrizPermisosProps {
 export function MatrizPermisos({ userId }: MatrizPermisosProps) {
   const detalle = useUsuarioDetalle(userId);
   const marcas = useMarcasAdmin();
+  const plantillas = usePlantillasPermisos();
   const { data: sesion } = useSesion();
   const aplicar = useAplicarPermisos(userId);
   const actualizar = useActualizarUsuario(userId);
@@ -167,8 +86,9 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
   const [cambios, setCambios] = useState<Map<string, Cambio>>(() => new Map());
   const [confirmarQuitarAdmin, setConfirmarQuitarAdmin] = useState(false);
   const [guardado, setGuardado] = useState(false);
-  const [plantillaId, setPlantillaId] = useState<string>(PLANTILLAS_ROL[0].id);
+  const [plantillaId, setPlantillaId] = useState("");
   const [destino, setDestino] = useState<Set<string>>(() => new Set());
+  const [reemplazar, setReemplazar] = useState(false);
 
   const servidor = useMemo(
     () => new Set((detalle.data?.permisos ?? []).map((p) => clave(p.marcaId, p.permiso))),
@@ -308,7 +228,7 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
   const usuario = detalle.data.usuario;
   const esPropio = sesion?.userId === usuario.userId;
   const ocupado = aplicar.isPending;
-  const plantilla = PLANTILLAS_ROL.find((p) => p.id === plantillaId) ?? PLANTILLAS_ROL[0];
+  const plantilla = plantillas.data?.find((p) => p.id === plantillaId) ?? null;
   const destinoActivo = columnas.filter((m) => destino.has(m.id));
   const totalOtorgados = PERMISOS.reduce(
     (n, p) => n + columnas.reduce((k, m) => k + (valor(m.id, p) ? 1 : 0), 0),
@@ -330,19 +250,47 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
       {
         onSuccess: () => {
           setCambios(new Map());
+          setPlantillaId("");
           setGuardado(true);
         },
       }
     );
   }
 
+  /** Con una plantilla elegida, el borrador es siempre el de esa plantilla en esas marcas. */
+  function usarPlantilla(p: typeof plantilla, marcasDestino: Set<string>, quitarResto: boolean) {
+    setPlantillaId(p?.id ?? "");
+    setDestino(marcasDestino);
+    setReemplazar(quitarResto);
+    if (!p) return;
+    setGuardado(false);
+    aplicar.reset();
+    setCambios(
+      cambiosDePlantilla({
+        permisos: p.permisos,
+        marcaIds: columnas.filter((m) => marcasDestino.has(m.id)).map((m) => m.id),
+        visibles: columnas.map((m) => m.id),
+        actuales: servidor,
+        quitarResto,
+      })
+    );
+  }
+
+  function elegirPlantilla(id: string) {
+    const p = plantillas.data?.find((x) => x.id === id) ?? null;
+    if (!p) {
+      setCambios(new Map());
+      usarPlantilla(null, new Set(), reemplazar);
+      return;
+    }
+    usarPlantilla(p, p.marcaIds.length > 0 ? new Set(p.marcaIds) : destino, reemplazar);
+  }
+
   function toggleDestino(id: string) {
-    setDestino((prev) => {
-      const sig = new Set(prev);
-      if (sig.has(id)) sig.delete(id);
-      else sig.add(id);
-      return sig;
-    });
+    const sig = new Set(destino);
+    if (sig.has(id)) sig.delete(id);
+    else sig.add(id);
+    usarPlantilla(plantilla, sig, reemplazar);
   }
 
   return (
@@ -432,7 +380,13 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
       >
         <h3 id="plantillas-titulo" className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Wand2 className="h-4 w-4 text-blue-600 dark:text-blue-400" strokeWidth={1.75} />
-          Plantillas de rol
+          Asignar una plantilla
+          <Link
+            href="/admin/plantillas"
+            className="ml-auto text-xs font-semibold text-blue-700 hover:underline dark:text-blue-300"
+          >
+            Administrar plantillas
+          </Link>
         </h3>
 
         <div className="grid gap-4 lg:grid-cols-[minmax(220px,280px)_1fr]">
@@ -443,17 +397,30 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
             <select
               id="plantilla"
               value={plantillaId}
-              onChange={(e) => setPlantillaId(e.target.value)}
-              disabled={ocupado}
+              onChange={(e) => elegirPlantilla(e.target.value)}
+              disabled={ocupado || !plantillas.data}
               className={cn(INPUT_CLASS, "cursor-pointer")}
             >
-              {PLANTILLAS_ROL.map((p) => (
+              <option value="">
+                {plantillas.isPending ? "Cargando…" : "Elegí una plantilla"}
+              </option>
+              {plantillas.data?.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nombre} ({p.permisos.length})
                 </option>
               ))}
             </select>
-            <p className="text-xs text-muted-foreground">{plantilla.descripcion}</p>
+            {plantilla?.descripcion && (
+              <p className="text-xs text-muted-foreground">{plantilla.descripcion}</p>
+            )}
+            {plantillas.isError && (
+              <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                {plantillas.error.message}{" "}
+                <button type="button" onClick={() => void plantillas.refetch()} className="font-semibold underline">
+                  Reintentar
+                </button>
+              </p>
+            )}
           </div>
 
           <fieldset className="flex min-w-0 flex-col gap-1.5" disabled={ocupado}>
@@ -467,14 +434,16 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
               <span className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setDestino(new Set(columnasMasivas.map((m) => m.id)))}
+                  onClick={() =>
+                    usarPlantilla(plantilla, new Set(columnasMasivas.map((m) => m.id)), reemplazar)
+                  }
                   className="font-semibold text-blue-700 hover:underline dark:text-blue-300"
                 >
                   Todas
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDestino(new Set())}
+                  onClick={() => usarPlantilla(plantilla, new Set(), reemplazar)}
                   className="font-semibold text-muted-foreground hover:underline"
                 >
                   Ninguna
@@ -512,20 +481,34 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
           </fieldset>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={reemplazar}
+            disabled={ocupado}
+            onChange={(e) => usarPlantilla(plantilla, destino, e.target.checked)}
+            className="h-4 w-4 cursor-pointer accent-blue-500 disabled:cursor-not-allowed"
+          />
+          Quitar los permisos que no estén en la plantilla
+        </label>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="status" className="text-sm text-muted-foreground">
+            {!plantilla
+              ? "Elegí la plantilla y guardá."
+              : destinoActivo.length === 0
+                ? "Elegí en qué marcas darle estos permisos."
+                : hayCambios
+                  ? "Revisá los cambios marcados abajo y guardá."
+                  : "El usuario ya tiene estos permisos."}
+          </p>
           <button
             type="button"
             disabled={ocupado || destinoActivo.length === 0}
-            onClick={() => setCeldas(celdasDe(plantilla.permisos, destinoActivo), true)}
-            className={BOTON_PRIMARIO}
-          >
-            <Layers className="h-4 w-4" strokeWidth={1.75} />
-            Aplicar plantilla
-          </button>
-          <button
-            type="button"
-            disabled={ocupado || destinoActivo.length === 0}
-            onClick={() => setCeldas(celdasDe(PERMISOS, destinoActivo), false)}
+            onClick={() => {
+              setPlantillaId("");
+              setCeldas(celdasDe(PERMISOS, destinoActivo), false);
+            }}
             className={cn(
               BOTON_SECUNDARIO,
               "border-rose-500/30 text-rose-700 hover:border-rose-500/50 hover:bg-rose-500/10 dark:text-rose-300"
@@ -534,9 +517,6 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
             <Eraser className="h-4 w-4" strokeWidth={1.75} />
             Quitar todo en estas marcas
           </button>
-          <p className="self-center text-xs text-muted-foreground">
-            Los cambios quedan en borrador hasta que guardes.
-          </p>
         </div>
       </section>
 
@@ -615,7 +595,7 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
               </tr>
             </thead>
             <tbody>
-              {GRUPOS.map(({ modulo, permisos }) => {
+              {GRUPOS_PERMISOS.map(({ modulo, permisos }) => {
                 const estilo = MODULO_ESTILO[modulo];
                 const celdasGrupo = celdasDe(permisos, columnasMasivas);
                 return (
@@ -782,6 +762,7 @@ export function MatrizPermisos({ userId }: MatrizPermisosProps) {
                 disabled={ocupado || !hayCambios}
                 onClick={() => {
                   setCambios(new Map());
+                  setPlantillaId("");
                   aplicar.reset();
                 }}
                 className={BOTON_SECUNDARIO}

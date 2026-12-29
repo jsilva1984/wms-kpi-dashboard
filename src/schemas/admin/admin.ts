@@ -1,9 +1,9 @@
 import { z } from "zod";
 import {
   MarcaSchema,
+  PERMISOS,
   PermisoOtorgadoSchema,
   PermisoSchema,
-  type Permiso,
 } from "@/schemas/auth/permisos";
 
 /**
@@ -136,160 +136,30 @@ export const AdminErrorSchema = z.object({
 });
 export type AdminError = z.infer<typeof AdminErrorSchema>;
 
-/* ---------------- Plantillas de rol ---------------- */
+/* ---------------- Plantillas de permisos ---------------- */
 
-export const PLANTILLAS_ROL = [
-  {
-    id: "lectura_status",
-    nombre: "Lectura Status",
-    descripcion: "Las 9 pantallas de Status de Preparación, sin acciones.",
-    permisos: [
-      "noecom.resumen",
-      "noecom.por_fecha",
-      "noecom.por_pedidos",
-      "noecom.por_clientes",
-      "noecom.pendientes",
-      "ecom.resumen",
-      "ecom.por_fecha",
-      "ecom.por_pedidos",
-      "ecom.pendientes",
-    ],
-  },
-  {
-    id: "supervisor",
-    nombre: "Supervisor",
-    descripcion: "Todo: pantallas, actualizar desde WMS, exportar e importar.",
-    permisos: [
-      "noecom.resumen",
-      "noecom.por_fecha",
-      "noecom.por_pedidos",
-      "noecom.por_clientes",
-      "noecom.pendientes",
-      "noecom.planificar",
-      "noecom.actualizar",
-      "noecom.exportar",
-      "ecom.resumen",
-      "ecom.por_fecha",
-      "ecom.por_pedidos",
-      "ecom.pendientes",
-      "ecom.planificar",
-      "ecom.actualizar",
-      "ecom.exportar",
-      "produccion.resumen",
-      "produccion.importar",
-      "produccion.actualizar",
-      "productividad.ver",
-      "productividad.actualizar",
-      "productividad.configurar",
-      "despacho.clientes",
-      "despacho.propios",
-      "despacho.actualizar",
-      "despacho.predespacho",
-      "despacho.predespacho_ejecutar",
-      "carga_inicial.resumen",
-      "carga_inicial.colecciones",
-      "carga_inicial.datos",
-      "carga_inicial.actualizar",
-      "carga_inicial.eliminar",
-      "carga_inicial.avance",
-      "remanentes.resumen",
-      "remanentes.datos",
-      "remanentes.actualizar",
-      "remanentes.eliminar",
-      "remanentes.ocultar",
-      "remanentes.avance",
-      "remanentes.seguimiento",
-      "remanentes.seguimiento_importar",
-      "remanentes.seguimiento_eliminar",
-      "remanentes.predespacho",
-      "remanentes.predespacho_ejecutar",
-      "exportaciones.pl",
-      "exportaciones.rotulos",
-      "exportaciones.clientes",
-      "expedicion.etiquetas",
-      "expedicion.para_imprimir",
-      "expedicion.guias_impresas",
-      "expedicion.marcar_impresas",
-      "expedicion.interlocales",
-      "expedicion.hoja_ruta",
-      "expedicion.historico_despachados",
-      "expedicion.control_bultos",
-      "expedicion.historico_escaneos",
-      "precios.transferir",
-      "ciclo.ver",
-      "ciclo.actualizar",
-    ],
-  },
-  {
-    id: "produccion",
-    nombre: "Producción",
-    descripcion: "Resumen de Producción e importación de Excel.",
-    permisos: ["produccion.resumen", "produccion.importar"],
-  },
-  {
-    id: "productividad",
-    nombre: "Productividad del CD",
-    descripcion: "Tablero de productividad del CD: ver y actualizar.",
-    permisos: ["productividad.ver", "productividad.actualizar"],
-  },
-  {
-    id: "despacho",
-    nombre: "Pendiente de Despacho",
-    descripcion: "Clientes y Propios pendientes de despacho: ver, actualizar desde el WMS y predespachar.",
-    permisos: ["despacho.clientes", "despacho.propios", "despacho.actualizar", "despacho.predespacho", "despacho.predespacho_ejecutar"],
-  },
-  {
-    id: "carga_inicial",
-    nombre: "Status Carga Inicial",
-    descripcion: "Resumen y Colecciones de Carga Inicial y actualizar desde el WMS.",
-    permisos: ["carga_inicial.resumen", "carga_inicial.colecciones", "carga_inicial.avance", "carga_inicial.actualizar"],
-  },
-  {
-    id: "remanentes",
-    nombre: "Status Remanentes",
-    descripcion: "Resumen de Remanentes y actualizar desde el WMS.",
-    permisos: ["remanentes.resumen", "remanentes.avance", "remanentes.seguimiento", "remanentes.actualizar"],
-  },
-  {
-    id: "exportaciones",
-    nombre: "Exportaciones",
-    descripcion: "Crear PL y rótulos de exportación (los clientes por país los edita un supervisor).",
-    permisos: ["exportaciones.pl", "exportaciones.rotulos"],
-  },
-  {
-    id: "expedicion",
-    nombre: "Expedición",
-    descripcion: "Etiquetas interlocal en la Zebra, impresión de guías y remitos, interlocales, hojas de ruta y control de bultos.",
-    permisos: [
-      "expedicion.etiquetas",
-      "expedicion.para_imprimir",
-      "expedicion.guias_impresas",
-      "expedicion.interlocales",
-      "expedicion.hoja_ruta",
-      "expedicion.historico_despachados",
-      "expedicion.control_bultos",
-      "expedicion.historico_escaneos",
-    ],
-  },
-  {
-    id: "precios",
-    nombre: "Precios",
-    descripcion: "Validar SKU (PT más nueva con stock) y transferirlos a una PA del sector de precios.",
-    permisos: ["precios.transferir"],
-  },
-  {
-    id: "ciclo",
-    nombre: "Ciclo del pedido",
-    descripcion: "Seguir cada pedido desde que ingresa hasta que se despacha y actualizar desde el WMS.",
-    permisos: ["ciclo.ver", "ciclo.actualizar"],
-  },
-] as const satisfies ReadonlyArray<{
-  id: string;
-  nombre: string;
-  descripcion: string;
-  permisos: readonly Permiso[];
-}>;
-export type PlantillaRol = (typeof PLANTILLAS_ROL)[number];
+export const PlantillaPermisosSchema = z.object({
+  id: z.uuid(),
+  nombre: z.string(),
+  descripcion: z.string(),
+  permisos: z.array(PermisoSchema),
+  /** Vacío = las marcas se eligen al aplicarla. */
+  marcaIds: z.array(z.uuid()),
+});
+export type PlantillaPermisos = z.infer<typeof PlantillaPermisosSchema>;
+export const PlantillasPermisosResponseSchema = z.array(PlantillaPermisosSchema);
+
+/** POST /api/admin/plantillas y PUT /api/admin/plantillas/[id] (reemplaza todo). */
+export const GuardarPlantillaInputSchema = z.object({
+  nombre: z.string().trim().min(1, "Ingresá el nombre.").max(60, "El nombre admite hasta 60 caracteres."),
+  descripcion: z.string().trim().max(200, "La descripción admite hasta 200 caracteres."),
+  permisos: z.array(PermisoSchema).min(1, "Elegí al menos un permiso.").max(PERMISOS.length),
+  marcaIds: z.array(z.uuid()).max(200),
+});
+export type GuardarPlantillaInput = z.infer<typeof GuardarPlantillaInputSchema>;
+
+/** DELETE /api/admin/plantillas/[id] */
+export const PlantillaEliminadaSchema = z.object({ id: z.uuid() });
 
 /* ---------------- Endpoints y query keys ---------------- */
 
@@ -300,6 +170,8 @@ export const ADMIN_API = {
   marcas: "/api/admin/marcas",
   marca: (id: string) => `/api/admin/marcas/${id}`,
   auditoria: "/api/admin/auditoria",
+  plantillas: "/api/admin/plantillas",
+  plantilla: (id: string) => `/api/admin/plantillas/${id}`,
 } as const;
 
 export const adminKeys = {
@@ -307,6 +179,7 @@ export const adminKeys = {
   usuario: (id: string) => ["admin", "usuarios", id] as const,
   marcas: ["admin", "marcas"] as const,
   auditoria: ["admin", "auditoria"] as const,
+  plantillas: ["admin", "plantillas"] as const,
 };
 
 /** Estado de la server action de /cuenta/contrasena. */
