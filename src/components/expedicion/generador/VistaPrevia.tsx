@@ -6,6 +6,7 @@ import { Aviso } from "@/components/admin/primitivas";
 import { LINK_TEAL, NUM, TARJETA } from "@/components/expedicion/comunes";
 import { Encabezado } from "@/components/expedicion/generador/piezas";
 import {
+  ALTO_TINTA,
   componerEtiqueta,
   medidasDots,
   rectangulosDeBarras,
@@ -21,6 +22,15 @@ import { TAMANOS_ETIQUETA, type DisenoEtiqueta } from "@/schemas/expedicion/gene
 const BOTON_PASO =
   "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-500/40 bg-teal-500/10 text-teal-700 transition-colors duration-150 ease-out hover:bg-teal-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 disabled:pointer-events-none disabled:opacity-40 dark:text-teal-300";
 
+/** Punto de anclaje del texto dentro de su caja. */
+const ANCLAJE = {
+  izquierda: { parte: 0, ancla: "start" },
+  centro: { parte: 0.5, ancla: "middle" },
+  derecha: { parte: 1, ancla: "end" },
+} as const;
+/** Alto de las mayúsculas de Arial respecto del cuerpo. */
+const MAYUSCULA_ARIAL = 0.716;
+
 const trazo = (rects: readonly Rectangulo[]) => rects.map((r) => `M${r.x} ${r.y}h${r.ancho}v${r.alto}h${-r.ancho}z`).join("");
 
 function Elemento({ e, anchoEtiqueta }: { e: ElementoEtiqueta; anchoEtiqueta: number }) {
@@ -32,14 +42,15 @@ function Elemento({ e, anchoEtiqueta }: { e: ElementoEtiqueta; anchoEtiqueta: nu
     case "texto": {
       // Solo se comprime si se pasaría de la caja.
       const sePasa = e.texto.length * e.alto * 0.62 > e.ancho;
+      const { parte, ancla } = ANCLAJE[e.alineacion];
       return (
         <text
-          x={e.x + e.ancho / 2}
-          y={e.y + e.alto * 0.8}
-          fontSize={e.alto}
+          x={e.x + e.ancho * parte}
+          y={e.y + e.alto * ALTO_TINTA}
+          fontSize={(e.alto * ALTO_TINTA) / MAYUSCULA_ARIAL}
           fontWeight={700}
           fontFamily='"Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed", Arial, sans-serif'
-          textAnchor="middle"
+          textAnchor={ancla}
           fill="black"
           {...(sePasa ? { textLength: e.ancho, lengthAdjust: "spacingAndGlyphs" as const } : {})}
         >

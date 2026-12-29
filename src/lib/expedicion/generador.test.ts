@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ALTO_TINTA,
   componerEtiqueta,
   hojasDe,
   listaDeTabla,
@@ -17,7 +18,9 @@ import {
 } from "@/lib/expedicion/generador";
 import { matrizQr, MAX_CARACTERES_QR } from "@/lib/expedicion/qr";
 import {
+  AlineacionSchema,
   DatosModeloSchema,
+  DisenoEtiquetaSchema,
   TamanoEtiquetaSchema,
   TamanoTextoSchema,
   TIPOS_CODIGO,
@@ -32,6 +35,7 @@ const diseno = (d: Partial<DisenoEtiqueta> = {}): DisenoEtiqueta => ({
   codigo: "barras",
   titulo: "",
   texto: "mediano",
+  alineacion: "centro",
   dosPorEtiqueta: false,
   ...d,
 });
@@ -115,10 +119,10 @@ describe("composición", () => {
     for (const tamano of TamanoEtiquetaSchema.options)
       for (const codigo of TIPOS_CODIGO)
         for (const texto of TamanoTextoSchema.options)
-          for (const titulo of ["", "DEPÓSITO CENTRAL"])
+          for (const [titulo, alineacion] of ["", "DEPÓSITO CENTRAL"].flatMap((t) => AlineacionSchema.options.map((a) => [t, a] as const)))
             for (const dosPorEtiqueta of [false, true])
               for (const largo of codigo === "qr" ? [...largos, MAX_CARACTERES_QR] : largos) {
-                const d = diseno({ tamano, codigo, texto, titulo, dosPorEtiqueta });
+                const d = diseno({ tamano, codigo, texto, titulo, alineacion, dosPorEtiqueta });
                 const r: RenglonEtiqueta = { codigo: "W".repeat(largo), segunda: "Pasillo 12" };
                 const { ancho, alto } = medidasDots(tamano);
                 let fin = 0;
@@ -127,16 +131,50 @@ describe("composición", () => {
                   const cajas =
                     e.tipo === "barras" ? rectangulosDeBarras(e) : e.tipo === "qr" ? rectangulosDeQr(e) : [e];
                   expect(e.y).toBeGreaterThanOrEqual(fin);
+                  let [min, max] = [ancho, 0];
                   for (const c of cajas) {
-                    expect(c.x).toBeGreaterThanOrEqual(0);
-                    expect(c.x + c.ancho).toBeLessThanOrEqual(ancho);
+                    min = Math.min(min, c.x);
+                    max = Math.max(max, c.x + c.ancho);
                     fin = Math.max(fin, c.y + c.alto);
                   }
+                  expect(min).toBeGreaterThanOrEqual(0);
+                  expect(max).toBeLessThanOrEqual(ancho);
                   if (e.tipo === "barras") expect([e.modulo >= 2, e.alto >= 100]).toEqual([true, true]);
                   if (e.tipo === "qr") expect(e.modulo).toBeGreaterThanOrEqual(3);
                 }
                 expect(fin).toBeLessThanOrEqual(alto);
               }
+  });
+  it("lo que se ve queda en el medio a lo alto, con cualquier alineación", () => {
+    for (const tamano of TamanoEtiquetaSchema.options)
+      for (const codigo of TIPOS_CODIGO)
+        for (const texto of TamanoTextoSchema.options)
+          for (const alineacion of AlineacionSchema.options) {
+            const es = componerEtiqueta(diseno({ tamano, codigo, texto, alineacion }), [{ codigo: "001", segunda: "" }]);
+            const ultimo = es[es.length - 1];
+            if (ultimo.tipo !== "texto") throw new Error("falta el texto");
+            const arriba = es[0].y;
+            const abajo = medidasDots(tamano).alto - (ultimo.y + ultimo.alto * ALTO_TINTA);
+            expect(Math.abs(arriba - abajo)).toBeLessThanOrEqual(1);
+          }
+  });
+  it("alinea texto y código a lo ancho, dejando la zona muda", () => {
+    const x = (alineacion: DisenoEtiqueta["alineacion"]) => {
+      const [barras] = componerEtiqueta(diseno({ alineacion }), [{ codigo: "001", segunda: "" }]);
+      if (barras.tipo !== "barras") throw new Error("faltan las barras");
+      const rs = rectangulosDeBarras(barras);
+      const fin = rs[rs.length - 1];
+      return { izquierda: barras.x, derecha: medidasDots("10x6").ancho - fin.x - fin.ancho };
+    };
+    expect(x("izquierda").izquierda).toBe(50);
+    expect(x("derecha").derecha).toBe(50);
+    expect(Math.abs(x("centro").izquierda - x("centro").derecha)).toBeLessThanOrEqual(1);
+    const zpl = (a: DisenoEtiqueta["alineacion"]) => zplDeModelo(diseno({ alineacion: a }), [[{ codigo: "1", segunda: "" }]], 1)[0];
+    expect([zpl("izquierda"), zpl("centro"), zpl("derecha")].map((z) => /\^FB735,1,0,(.)/.exec(z)?.[1])).toEqual(["L", "C", "R"]);
+  });
+  it("un modelo guardado sin alineación queda centrado", () => {
+    const viejo = { tamano: "10x6", codigo: "ninguno", titulo: "", texto: "grande", dosPorEtiqueta: false };
+    expect(DisenoEtiquetaSchema.parse(viejo).alineacion).toBe("centro");
   });
   it("rechaza lo que no entra en un código", () => {
     expect(problemaDeCodigo(diseno(), "A".repeat(MAX_CARACTERES_BARRAS))).toBeNull();

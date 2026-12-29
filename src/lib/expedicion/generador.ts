@@ -9,6 +9,7 @@ import {
   MAX_FILAS,
   MAX_FISICAS_POR_TANDA,
   TAMANOS_ETIQUETA,
+  type Alineacion,
   type DatosModelo,
   type DisenoEtiqueta,
   type TamanoEtiqueta,
@@ -104,8 +105,8 @@ export function partesDe(hojas: number, copias: number): { desde: number; hasta:
 export type ElementoEtiqueta =
   | { tipo: "barras"; x: number; y: number; alto: number; modulo: number; texto: string }
   | { tipo: "qr"; x: number; y: number; modulo: number; texto: string }
-  /** Una línea centrada en `ancho` a partir de x; `alto` es el de la letra. */
-  | { tipo: "texto"; x: number; y: number; ancho: number; alto: number; texto: string }
+  /** Una línea alineada en la caja de `ancho` a partir de x; `alto` es el de la letra. */
+  | { tipo: "texto"; x: number; y: number; ancho: number; alto: number; alineacion: Alineacion; texto: string }
   /** Línea de corte: solo guía en la vista previa, no se imprime. */
   | { tipo: "corte"; y: number };
 
@@ -124,6 +125,8 @@ const ALTO_ZONA_GRANDE = 800;
 const AUMENTO_TEXTO = 1.7;
 /** Ancho de letra respecto del alto. Holgado: si una línea no entra, la Zebra la encima. */
 const ANCHO_LETRA = 0.62;
+/** La Zebra dibuja mayúsculas y números desde arriba de la letra y deja libre el resto (medido en una impresión real). */
+export const ALTO_TINTA = 0.78;
 const ZONA_MUDA_BARRAS = 10;
 const ZONA_MUDA_QR = 4;
 const MODULO_MAXIMO_BARRAS = 5;
@@ -161,6 +164,14 @@ export function problemaDeRenglones(d: DisenoEtiqueta, renglones: readonly Rengl
 const altoParaAncho = (texto: string, deseado: number) =>
   Math.max(12, Math.min(deseado, Math.floor(ANCHO_UTIL / (ANCHO_LETRA * Math.max(1, texto.length)))));
 
+/** Dónde empieza un código de `ancho` dots, con lugar para su zona muda contra el borde. */
+function xDeCodigo(alineacion: Alineacion, anchoEtiqueta: number, ancho: number, zonaMuda: number): number {
+  const borde = Math.max(MARGEN, zonaMuda);
+  if (alineacion === "izquierda") return borde;
+  if (alineacion === "derecha") return anchoEtiqueta - borde - ancho;
+  return Math.round((anchoEtiqueta - ancho) / 2);
+}
+
 function componerZona(d: DisenoEtiqueta, r: RenglonEtiqueta, y0: number, alto: number): ElementoEtiqueta[] {
   const { ancho } = medidasDots(d.tamano);
   const aumento = alto > ALTO_ZONA_GRANDE ? AUMENTO_TEXTO : 1;
@@ -179,20 +190,22 @@ function componerZona(d: DisenoEtiqueta, r: RenglonEtiqueta, y0: number, alto: n
     const modulos = modulosDeBarras(r.codigo.length);
     const modulo = Math.min(MODULO_MAXIMO_BARRAS, Math.floor(ANCHO_UTIL / (modulos + 2 * ZONA_MUDA_BARRAS)));
     const altoBarras = Math.min(libre, Math.round(alto * 0.5));
-    const x = Math.round((ancho - modulos * modulo) / 2);
+    const x = xDeCodigo(d.alineacion, ancho, modulos * modulo, ZONA_MUDA_BARRAS * modulo);
     codigo = { alto: altoBarras, en: (y) => ({ tipo: "barras", x, y, alto: altoBarras, modulo, texto: r.codigo }) };
   } else if (d.codigo === "qr") {
     const n = matrizQr(r.codigo).length;
     const modulo = Math.floor(Math.min(libre / n, ANCHO_UTIL / (n + 2 * ZONA_MUDA_QR)));
-    const x = Math.round((ancho - n * modulo) / 2);
+    const x = xDeCodigo(d.alineacion, ancho, n * modulo, ZONA_MUDA_QR * modulo);
     codigo = { alto: n * modulo, en: (y) => ({ tipo: "qr", x, y, modulo, texto: r.codigo }) };
   }
 
   const total = deTextos + (codigo ? codigo.alto + SEPARACION : 0);
-  let y = y0 + Math.round((alto - total) / 2);
+  // Se centra lo que se ve: el blanco de abajo de la última línea no cuenta.
+  const blanco = abajo[abajo.length - 1].alto * (1 - ALTO_TINTA);
+  let y = y0 + Math.round((alto - total + blanco) / 2);
   const elementos: ElementoEtiqueta[] = [];
   const ponerTexto = (l: { texto: string; alto: number }) => {
-    elementos.push({ tipo: "texto", x: MARGEN, y, ancho: ANCHO_UTIL, alto: l.alto, texto: l.texto });
+    elementos.push({ tipo: "texto", x: MARGEN, y, ancho: ANCHO_UTIL, alto: l.alto, alineacion: d.alineacion, texto: l.texto });
     y += l.alto + SEPARACION;
   };
   arriba.forEach(ponerTexto);
@@ -247,6 +260,8 @@ export function rectangulosDeQr(e: Extract<ElementoEtiqueta, { tipo: "qr" }>): R
 
 /* ---------------- ZPL ---------------- */
 
+const JUSTIFICADO: Record<Alineacion, string> = { izquierda: "L", centro: "C", derecha: "R" };
+
 function zplDeElemento(e: ElementoEtiqueta): string[] {
   switch (e.tipo) {
     case "barras":
@@ -256,7 +271,7 @@ function zplDeElemento(e: ElementoEtiqueta): string[] {
       // Dibujado: el tamaño y la posición salen iguales a la vista previa.
       return rectangulosDeQr(e).map((r) => `^FO${r.x},${r.y}^GB${r.ancho},${r.alto},${Math.min(r.ancho, r.alto)}^FS`);
     case "texto":
-      return [`^FO${e.x},${e.y}^A0N,${e.alto}^FB${e.ancho},1,0,C^FH\\^FD${escaparZpl(e.texto)}^FS`];
+      return [`^FO${e.x},${e.y}^A0N,${e.alto}^FB${e.ancho},1,0,${JUSTIFICADO[e.alineacion]}^FH\\^FD${escaparZpl(e.texto)}^FS`];
     case "corte":
       return [];
   }
