@@ -213,6 +213,8 @@ export const PLANTILLAS_ROL = [
       "expedicion.interlocales",
       "expedicion.hoja_ruta",
       "expedicion.historico_despachados",
+      "expedicion.control_bultos",
+      "expedicion.historico_escaneos",
       "precios.transferir",
       "ciclo.ver",
       "ciclo.actualizar",
@@ -257,7 +259,7 @@ export const PLANTILLAS_ROL = [
   {
     id: "expedicion",
     nombre: "Expedición",
-    descripcion: "Etiquetas interlocal en la Zebra, impresión de guías y remitos, interlocales y hojas de ruta.",
+    descripcion: "Etiquetas interlocal en la Zebra, impresión de guías y remitos, interlocales, hojas de ruta y control de bultos.",
     permisos: [
       "expedicion.etiquetas",
       "expedicion.para_imprimir",
@@ -265,6 +267,8 @@ export const PLANTILLAS_ROL = [
       "expedicion.interlocales",
       "expedicion.hoja_ruta",
       "expedicion.historico_despachados",
+      "expedicion.control_bultos",
+      "expedicion.historico_escaneos",
     ],
   },
   {

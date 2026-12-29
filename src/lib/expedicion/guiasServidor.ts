@@ -389,13 +389,18 @@ async function leerCopias(sesion: SesionWms, tipos: readonly string[]): Promise<
   return copias;
 }
 
-/** Lee los packing lists que faltan y los guarda. Devuelve cuántos quedaron sin leer. */
-async function actualizarPacking(supabase: SupabaseClient, sesion: SesionWms, limite: number): Promise<number> {
-  const pendientes = (await leerPropias(supabase)).filter(faltaPacking);
-  const leidas: { cab_id: number; cajas: number; cajas_sku: CajaSku[] }[] = [];
+export type PackingLeido = { cab_id: number; cajas: number; cajas_sku: CajaSku[] };
+
+/** Lee packing lists hasta `limite` (epoch ms). Los que fallan o vienen sin cajas se registran y no se devuelven. */
+export async function leerPackings(
+  sesion: SesionWms,
+  guias: readonly { cab_id: number; numero: number; cajas: number }[],
+  limite: number,
+): Promise<PackingLeido[]> {
+  const leidas: PackingLeido[] = [];
   let sesionCaida = false;
   await enParalelo(
-    pendientes,
+    guias,
     PACKING_EN_PARALELO,
     async (g) => {
       try {
@@ -411,9 +416,20 @@ async function actualizarPacking(supabase: SupabaseClient, sesion: SesionWms, li
     },
     () => !sesionCaida && Date.now() < limite,
   );
+  return leidas;
+}
+
+export async function guardarPackings(supabase: SupabaseClient, leidas: readonly PackingLeido[]): Promise<void> {
   for (let i = 0; i < leidas.length; i += PACKING_POR_LOTE) {
     await llamarRpc(supabase, "expedicion_guias_packing", { p_filas: leidas.slice(i, i + PACKING_POR_LOTE) });
   }
+}
+
+/** Lee los packing lists que faltan y los guarda. Devuelve cuántos quedaron sin leer. */
+async function actualizarPacking(supabase: SupabaseClient, sesion: SesionWms, limite: number): Promise<number> {
+  const pendientes = (await leerPropias(supabase)).filter(faltaPacking);
+  const leidas = await leerPackings(sesion, pendientes, limite);
+  await guardarPackings(supabase, leidas);
   return pendientes.length - leidas.length;
 }
 
@@ -444,7 +460,7 @@ export async function actualizarGuias(supabase: SupabaseClient): Promise<Actuali
 
 /* ---------------- PDF ---------------- */
 
-const nombrar = (numeros: readonly number[]): string =>
+export const nombrar = (numeros: readonly number[]): string =>
   numeros.length === 1 ? `la guía ${numeros[0]}` : `las guías ${numeros.join(", ")}`;
 
 type GuiaAImprimir = { cabId: number; numero: number; tipo: string; copias: number };
