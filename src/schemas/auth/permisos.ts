@@ -92,6 +92,7 @@ export const PERMISOS = [
   "expedicion.historico_despachados",
   "expedicion.control_bultos",
   "expedicion.historico_escaneos",
+  "expedicion.kpi_control_guias",
   "precios.transferir",
   "ciclo.ver",
   "ciclo.actualizar",
