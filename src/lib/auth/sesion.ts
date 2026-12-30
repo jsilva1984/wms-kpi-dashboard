@@ -5,6 +5,7 @@ import { cache } from "react";
 import { marcasConPermiso } from "@/lib/auth/permisos";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { crearClienteServidor } from "@/lib/supabase/server";
+import { usuarioVerificado } from "@/lib/supabase/usuario";
 import type { AdminError } from "@/schemas/admin/admin";
 import {
   SesionSchema,
@@ -42,10 +43,8 @@ export const getSesion = cache(async (): Promise<Sesion | null> => {
 
   const supabase = await crearClienteServidor();
 
-  // getUser() valida el JWT contra Supabase (getSession() no es seguro en server).
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Valida la firma del JWT (getSession() solo no es seguro en server).
+  const user = await usuarioVerificado(supabase);
   if (!user) return null;
 
   const [perfilRes, marcasRes, permisosRes] = await Promise.all([
@@ -84,7 +83,7 @@ export const getSesion = cache(async (): Promise<Sesion | null> => {
 
   return SesionSchema.parse({
     userId: user.id,
-    email: user.email ?? "",
+    email: user.email,
     nombre: perfil?.nombre ?? null,
     esAdmin,
     marcas: (marcasRes.data ?? []).map((m) => ({
