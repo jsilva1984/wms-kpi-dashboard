@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { KeyRound, RotateCw, Search, ShieldCheck, UserPlus, UserRound, Users } from "lucide-react";
+import { KeyRound, LockKeyhole, RotateCw, Search, ShieldCheck, UserPlus, UserRound, Users } from "lucide-react";
 import { colorDeMarca } from "@/components/auth/marca-color";
 import { Aviso, BOTON_PRIMARIO, BOTON_SECUNDARIO, INPUT_CLASS, NUM_CLASS } from "@/components/admin/primitivas";
+import { CambiarContrasenaDialog } from "@/components/admin/CambiarContrasenaDialog";
 import { TablaSkeleton } from "@/components/admin/AdminSkeletons";
 import { useMarcasAdmin, useUsuariosAdmin } from "@/hooks/queries/useAdmin";
+import { useSesion } from "@/hooks/queries/useSesion";
 import { fmtEntero } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MarcaAdmin, UsuarioAdmin } from "@/schemas/admin/admin";
@@ -68,7 +70,10 @@ function MarcasDeUsuario({
 export function UsuariosLista() {
   const usuarios = useUsuariosAdmin();
   const marcas = useMarcasAdmin();
+  const miId = useSesion().data?.userId;
   const [busqueda, setBusqueda] = useState("");
+  const [cambiando, setCambiando] = useState<UsuarioAdmin | null>(null);
+  const [cambiada, setCambiada] = useState<{ quien: string; aviso: string | null } | null>(null);
   const marcasPorId = useMemo(
     () => new Map((marcas.data ?? []).map((m) => [m.id, m])),
     [marcas.data]
@@ -115,6 +120,23 @@ export function UsuariosLista() {
           </Link>
         </div>
       </div>
+
+      {cambiando && (
+        <CambiarContrasenaDialog
+          key={cambiando.userId}
+          usuario={cambiando}
+          onCerrar={() => setCambiando(null)}
+          onCambiada={(aviso) => {
+            setCambiada({ quien: cambiando.nombre ?? cambiando.email, aviso });
+            setCambiando(null);
+          }}
+        />
+      )}
+      {cambiada && (
+        <Aviso tono={cambiada.aviso ? "amber" : "emerald"} role="status" onCerrar={() => setCambiada(null)}>
+          {cambiada.aviso ?? "Contraseña cambiada."} Usuario: {cambiada.quien}.
+        </Aviso>
+      )}
 
       {marcas.isError && (
         <Aviso tono="amber" role="alert">
@@ -249,7 +271,21 @@ export function UsuariosLista() {
                         </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        {miId !== undefined && u.userId !== miId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCambiada(null);
+                              setCambiando(u);
+                            }}
+                            className="mr-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition-colors duration-150 ease-out hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300"
+                          >
+                            <LockKeyhole aria-hidden className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Contraseña
+                            <span className="sr-only"> de {u.nombre ?? u.email}</span>
+                          </button>
+                        )}
                         <Link
                           href={`/admin/usuarios/${u.userId}`}
                           className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-500/30 bg-blue-500/5 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition-colors duration-150 ease-out hover:bg-blue-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-blue-300"

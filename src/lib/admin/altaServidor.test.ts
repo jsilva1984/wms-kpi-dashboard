@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { crearUsuario } from "./altaServidor";
+import { cambiarContrasena, crearUsuario } from "./altaServidor";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const MARCA = "22222222-2222-4222-8222-222222222222";
@@ -29,7 +29,7 @@ function admin({ plantillas = [{ permisos: ["a", "b"] }], errorRpc = null as { m
 }
 
 const responder = (status: number, cuerpo: unknown) =>
-  vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } }));
+  vi.fn(async (...pedido: [RequestInfo | URL, RequestInit?]) => pedido && new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } }));
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://prueba.supabase.co");
@@ -88,4 +88,26 @@ it("traduce los errores de Supabase y nunca muestra la contraseña", async () =>
   expect(await crearUsuario(admin().cliente, ID, BASE)).toMatchObject({ error: "SIN_CONFIGURAR" });
   vi.stubGlobal("fetch", responder(400, { code: 400, error_code: "otro", msg: BASE.password }));
   await expect(crearUsuario(admin().cliente, ID, BASE)).rejects.toThrow(/^createUser falló: otro$/);
+});
+
+it("cambia la contraseña, la anota y avisa si no se pudo anotar", async () => {
+  const f = responder(200, { id: ID });
+  vi.stubGlobal("fetch", f);
+  const a = admin();
+  expect(await cambiarContrasena(a.cliente, ID, "nueva.123")).toEqual({ ok: true, aviso: null });
+  expect(String(f.mock.calls[0][0])).toBe(`https://prueba.supabase.co/auth/v1/admin/users/${ID}`);
+  expect(f.mock.calls[0][1]?.method).toBe("PUT");
+  expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ password: "nueva.123" });
+  expect(a.escrito).toEqual([{ p_user: ID }]);
+  expect(await cambiarContrasena(admin({ errorRpc: { message: "x" } }).cliente, ID, "nueva.123")).toMatchObject({
+    ok: true,
+    aviso: expect.stringContaining("no quedó anotada"),
+  });
+});
+
+it("si Supabase no la cambia, no se anota nada", async () => {
+  vi.stubGlobal("fetch", responder(404, { code: 404, error_code: "user_not_found", msg: "no" }));
+  const a = admin();
+  expect(await cambiarContrasena(a.cliente, ID, "nueva.123")).toMatchObject({ ok: false, error: "NO_ENCONTRADO" });
+  expect(a.escrito).toEqual([]);
 });

@@ -5,19 +5,18 @@ import type { AdminError, CrearUsuarioInput, UsuarioCreado } from "@/schemas/adm
 import type { Permiso } from "@/schemas/auth/permisos";
 
 /**
- * Alta de usuarios. SOLO SERVIDOR: es el único lugar que usa SUPABASE_SECRET_KEY, que saltea la RLS.
- * Se llama desde una ruta `conAdmin`. Con esa clave solo se crea la cuenta; el nombre y los permisos se
- * escriben con la sesión del admin, así quedan en la auditoría a su nombre.
+ * Alta de usuarios y cambio de contraseña. SOLO SERVIDOR: es el único lugar que usa SUPABASE_SECRET_KEY,
+ * que saltea la RLS. Se llama desde rutas `conAdmin`. Con esa clave solo se toca la cuenta de acceso; el
+ * nombre, los permisos y la auditoría se escriben con la sesión del admin, así quedan a su nombre.
  */
 
-type Resultado =
-  | { ok: true; usuario: UsuarioCreado }
-  | { ok: false; error: AdminError["error"]; mensaje: string; status: number };
+type Falla = { ok: false; error: AdminError["error"]; mensaje: string; status: number };
+type Resultado = { ok: true; usuario: UsuarioCreado } | Falla;
 
-const SIN_CONFIGURAR: Extract<Resultado, { ok: false }> = {
+const SIN_CONFIGURAR: Falla = {
   ok: false,
   error: "SIN_CONFIGURAR",
-  mensaje: "Falta la clave para crear usuarios. Cargá SUPABASE_SECRET_KEY en Vercel y volvé a desplegar.",
+  mensaje: "Falta la clave para administrar cuentas. Cargá SUPABASE_SECRET_KEY en Vercel y volvé a desplegar.",
   status: 503,
 };
 
@@ -28,6 +27,17 @@ function clienteSecreto(): SupabaseClient | null {
   return createClient(env.url, clave, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
+}
+
+/** Errores comunes a crear y a cambiar la contraseña. Nunca se registra el pedido: lleva la contraseña. */
+function fallaDe(operacion: string, error: { code?: string; status?: number }): Falla {
+  if (error.code === "weak_password") {
+    return { ok: false, error: "DATOS_INVALIDOS", mensaje: "La contraseña es demasiado débil.", status: 400 };
+  }
+  if (error.status === 401 || error.status === 403) {
+    return { ...SIN_CONFIGURAR, mensaje: "Supabase rechazó la clave. Revisá SUPABASE_SECRET_KEY en Vercel." };
+  }
+  throw new Error(`${operacion} falló: ${error.code ?? error.status ?? "sin código"}`);
 }
 
 /** Suma de los permisos de las plantillas, en cada marca. */
@@ -77,14 +87,7 @@ export async function crearUsuario(
     if (error.code === "email_exists" || error.code === "user_already_exists") {
       return { ok: false, error: "YA_EXISTE", mensaje: "Ya tenía cuenta: no se modificó.", status: 409 };
     }
-    if (error.code === "weak_password") {
-      return { ok: false, error: "DATOS_INVALIDOS", mensaje: "La contraseña es demasiado débil.", status: 400 };
-    }
-    if (error.status === 401 || error.status === 403) {
-      return { ...SIN_CONFIGURAR, mensaje: "Supabase rechazó la clave. Revisá SUPABASE_SECRET_KEY en Vercel." };
-    }
-    // Nunca se registra el pedido: lleva la contraseña.
-    throw new Error(`createUser falló: ${error.code ?? error.status ?? "sin código"}`);
+    return fallaDe("createUser", error);
   }
 
   const userId = data.user.id;
@@ -109,4 +112,26 @@ export async function crearUsuario(
       aviso: avisos.length > 0 ? `La cuenta quedó creada, pero ${avisos.join(" y ")}. Completalo desde Editar permisos.` : null,
     },
   };
+}
+
+/** Cambia la contraseña de otro usuario. Supabase le cierra todas las sesiones. */
+export async function cambiarContrasena(
+  supabase: SupabaseClient,
+  userId: string,
+  password: string,
+): Promise<{ ok: true; aviso: string | null } | Falla> {
+  const secreto = clienteSecreto();
+  if (!secreto) return SIN_CONFIGURAR;
+
+  const { error } = await secreto.auth.admin.updateUserById(userId, { password });
+  if (error) {
+    if (error.code === "user_not_found" || error.status === 404) {
+      return { ok: false, error: "NO_ENCONTRADO", mensaje: "Ese usuario ya no existe.", status: 404 };
+    }
+    return fallaDe("updateUserById", error);
+  }
+
+  const auditoria = await supabase.rpc("auditar_contrasena", { p_user: userId });
+  if (auditoria.error) console.error("[admin] auditar_contrasena:", auditoria.error.message);
+  return { ok: true, aviso: auditoria.error ? "La contraseña se cambió, pero no quedó anotada en la auditoría." : null };
 }
