@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { OlaPickersSchema, type PisoResumen } from "@/schemas/planificacion/pickers";
 
+import { nombreDeOla } from "./grtReglas";
 import {
   FilaPickingWmsSchema,
   RespuestaAsignarWmsSchema,
@@ -225,6 +226,26 @@ describe("esDelTablero (casos reales del 21/12)", () => {
     expect(esDelTablero(ola("128398-MAR CHK 2B", "2026-12-21T11:40:55.000+00:00"), envios)).toBe(true);
     expect(esDelTablero(ola("128396-MAR C/P CHK 2", "2026-12-21T11:39:28.000+00:00"), envios)).toBe(true);
     expect(esDelTablero(ola("128600-INTRA SU 21/12 ", "2026-12-21T12:19:45.000+00:00"), envios)).toBe(true);
+  });
+  it("olas del modo Pickeados: el plan se llama \"FRA 4 CHK\" y la ola sale con PEND", () => {
+    const pend = [
+      { origen: "grt" as const, nombres: ["FRA 4 CHK", "FRA 4 C/P CHK"], desde: "2026-12-30T10:39:13Z", hasta: "2026-12-30T10:39:36Z" },
+      { origen: "grt" as const, nombres: ["TRANSP CQ PEND"], desde: "2026-12-30T10:39:13Z", hasta: "2026-12-30T10:39:36Z" },
+    ];
+    const f = "2026-12-30T10:39:20.000+00:00";
+    for (const n of ["FRA 4 CHK PEND", "FRA 4 C/P CHK PEND", "FRA 4 CHK A PEND", "TRANSP CQ PEND"]) {
+      expect(esDelTablero(ola(`129100-${n}`, f), pend), n).toBe(true);
+    }
+    expect(esDelTablero(ola("129100-FRA 3 CHK PEND", f), pend)).toBe(false);
+    expect(esDelTablero(ola("129100-AW LUN PEND", f), pend)).toBe(false);
+    expect(esDelTablero(ola("129100-FRA 4 CHK PEND", "2026-12-30T11:39:20.000+00:00"), pend)).toBe(false);
+  });
+  it("con cada nombre que arma nombreDeOla, el plan reconoce su ola", () => {
+    const plan = { nombre: "GRUPO CON NOMBRE LARGO ".repeat(8).slice(0, 190), nombreCalPerf: "VIE 2 C/P CQ", pickeados: true };
+    const e = [{ origen: "grt" as const, nombres: [plan.nombre, plan.nombreCalPerf], desde: "2026-12-30T10:39:13Z", hasta: "2026-12-30T10:39:36Z" }];
+    for (const s of ["RESTO", "RESTO B", "CAL/PERF", "CAL/PERF A", "TODOS"]) {
+      expect(esDelTablero(ola(`1-${nombreDeOla(plan, s)}`, "2026-12-30T10:39:20Z"), e), s).toBe(true);
+    }
   });
   it("otro nombre, fuera de la ventana, AWADA o sin fecha → no", () => {
     expect(esDelTablero(ola("128488-BOLSAS PILAR ", "2026-12-21T13:28:39.000+00:00"), envios)).toBe(false);
