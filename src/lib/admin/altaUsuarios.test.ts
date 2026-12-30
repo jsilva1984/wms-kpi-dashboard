@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { permisosDePlantillas } from "./altaServidor";
-import { filasDeTabla, nombreDeEmail, revisarFilas } from "./altaUsuarios";
+import { EmailUsuarioSchema } from "@/schemas/auth/permisos";
+import { filasDeTabla, nombreDeEmail, revisarFilas, sinDominio } from "./altaUsuarios";
 
 describe("filasDeTabla", () => {
   it("reconoce las columnas por título, en cualquier orden y con filas de más arriba", () => {
@@ -38,4 +39,13 @@ it("revisarFilas distingue válidas, existentes, repetidas y con errores", () =>
 
 it("permisosDePlantillas suma sin repetir, en cada marca", () => {
   expect(permisosDePlantillas([{ permisos: ["a", "b"] }, { permisos: ["b"] }], ["m1", "m2", "m1"])).toHaveLength(4);
+});
+
+it("acepta usuarios sin .com y rechaza los mal escritos", () => {
+  const vale = (email: string) => EmailUsuarioSchema.safeParse(email).success;
+  for (const e of ["mariano@cantero", " Mariano@Cantero ", "ana.perez@x.com.ar", "a+b@x-y.com"]) expect(vale(e), e).toBe(true);
+  for (const e of ["mariano", "mariano@", "@cantero", "ma riano@cantero", "a@b@c", "a@x..com", "a@x.", "josé@x.com", ""]) expect(vale(e), e).toBe(false);
+  expect(EmailUsuarioSchema.parse(" Mariano@Cantero ")).toBe("mariano@cantero");
+  expect([sinDominio("mariano@cantero"), sinDominio("ana@x.com")]).toEqual([true, false]);
+  expect(revisarFilas([{ id: "1", email: "mariano@cantero", nombre: "Mariano", password: "abcdef" }], new Set()).get("1")).toEqual({ tipo: "ok" });
 });

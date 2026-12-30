@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  EmailUsuarioSchema,
   MarcaSchema,
   PERMISOS,
   PermisoOtorgadoSchema,
@@ -50,7 +51,7 @@ export const CONTRASENA_MAX = 72;
 
 /** POST /api/admin/usuarios — de a uno. La contraseña no se guarda ni se registra en ningún lado del tablero. */
 export const CrearUsuarioInputSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("El email no es válido.")),
+  email: EmailUsuarioSchema,
   nombre: z.string().trim().min(1, "Falta el nombre.").max(120, "El nombre es demasiado largo."),
   password: z
     .string()

@@ -5,14 +5,14 @@ import { z } from "zod";
 
 import { getSupabaseEnv, SUPABASE_ENV_FALTANTE } from "@/lib/supabase/env";
 import { crearClienteServidor } from "@/lib/supabase/server";
-import type { LoginState } from "@/schemas/auth/permisos";
+import { EmailUsuarioSchema, type LoginState } from "@/schemas/auth/permisos";
 
 const CredencialesSchema = z.object({
   email: z
-    .string({ error: "Ingresá tu email." })
+    .string({ error: "Ingresá tu email o usuario." })
     .trim()
-    .min(1, { error: "Ingresá tu email." })
-    .pipe(z.email({ error: "El email no es válido." })),
+    .min(1, { error: "Ingresá tu email o usuario." })
+    .pipe(EmailUsuarioSchema),
   password: z
     .string({ error: "Ingresá tu contraseña." })
     .min(1, { error: "Ingresá tu contraseña." }),
@@ -44,7 +44,7 @@ export async function iniciarSesion(
 
   const supabase = await crearClienteServidor();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: "Email o contraseña incorrectos." };
+  if (error) return { error: "Usuario o contraseña incorrectos." };
 
   // redirect() lanza internamente: debe quedar fuera de cualquier try/catch.
   redirect(destinoSeguro(formData.get("next")));

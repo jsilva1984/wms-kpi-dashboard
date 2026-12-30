@@ -14,6 +14,20 @@ import { z } from "zod";
  * permiso de catálogo: es `perfiles.es_admin` y da acceso total a todas las marcas.
  */
 
+/**
+ * Con qué se ingresa: un email o un usuario con la misma forma pero sin ".com" (seguridad usa "mariano@cantero").
+ * Es el mismo criterio de Supabase Auth. /registro exige un email real porque puede pedir confirmarlo.
+ */
+export const EmailUsuarioSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(255, "El usuario es demasiado largo.")
+  .regex(
+    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/,
+    "Tiene que ser un email o un usuario con @, sin espacios ni acentos."
+  );
+
 export const MODULOS = ["noecom", "ecom", "produccion", "productividad", "despacho", "carga_inicial", "remanentes", "exportaciones", "expedicion", "precios", "ciclo", "pack_hold"] as const;
 export const ModuloSchema = z.enum(MODULOS);
 export type Modulo = z.infer<typeof ModuloSchema>;

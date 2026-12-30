@@ -3,7 +3,7 @@
 import { memo } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, Trash2, UserCheck } from "lucide-react";
 import { CheckboxTri, INPUT_CLASS, NUM_CLASS } from "@/components/admin/primitivas";
-import type { EstadoFila, FilaAlta } from "@/lib/admin/altaUsuarios";
+import { sinDominio, type EstadoFila, type FilaAlta } from "@/lib/admin/altaUsuarios";
 import { fmtEntero } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +36,7 @@ function vistaDe(
   if (!f.tocada && filaVacia(f)) return { tipo: "vacia", mensaje: "Completá los datos" };
   if (estado?.tipo === "error") return { tipo: "error", mensaje: estado.mensaje };
   return usuariosListos
-    ? { tipo: "lista", mensaje: "Lista" }
+    ? { tipo: "lista", mensaje: sinDominio(f.email) ? "Lista, sin .com" : "Lista" }
     : { tipo: "comprobando", mensaje: "Comprobando…" };
 }
 
@@ -114,7 +114,7 @@ const Fila = memo(function Fila({
           autoCapitalize="none"
           spellCheck={false}
           placeholder="nombre@empresa.com"
-          aria-label={`Email, fila ${numero}`}
+          aria-label={`Email o usuario, fila ${numero}`}
           aria-describedby={estadoId}
           className={input}
         />
@@ -229,7 +229,7 @@ export function AltaUsuariosTabla({
                 className="accent-blue-500"
               />
             </th>
-            <th scope="col" className="px-2 py-2.5">Email</th>
+            <th scope="col" className="px-2 py-2.5">Email o usuario</th>
             <th scope="col" className="px-2 py-2.5">Nombre</th>
             <th scope="col" className="px-2 py-2.5">Contraseña</th>
             <th scope="col" className="px-2 py-2.5">
