@@ -13,6 +13,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   expedicion: "Expedición",
   precios: "Precios",
   ciclo: "Ciclo del pedido",
+  pack_hold: "Pack and Hold",
 };
 
 /** Nombre corto del submódulo/acción (sin el módulo). */
@@ -79,6 +80,13 @@ export const ETIQUETA_PERMISO_CORTA: Record<Permiso, string> = {
   "precios.transferir": "Validar y transferir a PA",
   "ciclo.ver": "Ver",
   "ciclo.actualizar": "Actualizar desde WMS",
+  "pack_hold.posiciones": "Posiciones y guías: ver y exportar",
+  "pack_hold.actualizar": "Actualizar guías desde el WMS",
+  "pack_hold.corregir": "Registrar o liberar posiciones desde escritorio",
+  "pack_hold.planes": "Planes de recogida: crear y cancelar",
+  "pack_hold.handheld": "Handheld: ubicar y despachar",
+  "pack_hold.zonas": "Zonas habilitadas e importar layout",
+  "pack_hold.eventos": "Eventos: ver y exportar",
 };
 
 /** Descripción legible completa: "Status No Ecom · Por pedidos". */
@@ -145,4 +153,11 @@ export const ETIQUETA_PERMISO: Record<Permiso, string> = {
   "precios.transferir": "Precios · Validar y transferir a PA",
   "ciclo.ver": "Ciclo del pedido · Ver",
   "ciclo.actualizar": "Ciclo del pedido · Actualizar desde WMS",
+  "pack_hold.posiciones": "Pack and Hold · Posiciones y guías: ver y exportar",
+  "pack_hold.actualizar": "Pack and Hold · Actualizar guías desde el WMS",
+  "pack_hold.corregir": "Pack and Hold · Registrar o liberar posiciones desde escritorio",
+  "pack_hold.planes": "Pack and Hold · Planes de recogida: crear y cancelar",
+  "pack_hold.handheld": "Pack and Hold · Handheld: ubicar y despachar",
+  "pack_hold.zonas": "Pack and Hold · Zonas habilitadas e importar layout",
+  "pack_hold.eventos": "Pack and Hold · Eventos: ver y exportar",
 };

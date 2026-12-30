@@ -26,6 +26,15 @@ export function marcasObjConPermiso(sesion: Sesion, permiso: Permiso): Marca[] {
   return sesion.marcas.filter((m) => ids.has(m.id));
 }
 
-/** ¿Su único permiso es Control de bultos? */
-export const soloControlBultos = (sesion: Sesion): boolean =>
-  !sesion.esAdmin && sesion.permisos.length > 0 && sesion.permisos.every((p) => p.permiso === "expedicion.control_bultos");
+/** Pantallas de celular: ocupan toda la pantalla, sin menú. */
+const PANTALLAS_CELULAR: Partial<Record<Permiso, string>> = {
+  "expedicion.control_bultos": "/expedicion/control-bultos",
+  "pack_hold.handheld": "/pack-hold/handheld",
+};
+
+/** Pantalla de celular a la que entra directo quien solo tiene ese permiso; null = usa el tablero. */
+export function unicaPantallaCelular(sesion: Sesion): string | null {
+  const [primero] = sesion.permisos;
+  if (sesion.esAdmin || !primero || sesion.permisos.some((p) => p.permiso !== primero.permiso)) return null;
+  return PANTALLAS_CELULAR[primero.permiso] ?? null;
+}

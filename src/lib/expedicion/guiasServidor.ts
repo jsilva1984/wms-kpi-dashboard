@@ -309,7 +309,7 @@ export async function leerGuias(supabase: SupabaseClient, vista: VistaGuias): Pr
 /* ---------------- Actualizar desde el WMS ---------------- */
 
 /** Rechaza si la lectura (con sus reintentos) no termina en `ms`. */
-function conTope<T>(que: string, ms: number, lectura: Promise<T>): Promise<T> {
+export function conTope<T>(que: string, ms: number, lectura: Promise<T>): Promise<T> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
   const tope = new Promise<never>((_, rechazar) => {
     reloj = setTimeout(() => rechazar(new WmsError("WMS_ERROR", `${que}: el WMS tardó demasiado.`)), ms);
@@ -318,7 +318,7 @@ function conTope<T>(que: string, ms: number, lectura: Promise<T>): Promise<T> {
 }
 
 /** Procesa `items` de a `cuantos`; con el primer error (o si `seguir` da false) no toma más. */
-async function enParalelo<T>(
+export async function enParalelo<T>(
   items: readonly T[],
   cuantos: number,
   uno: (item: T, indice: number) => Promise<void>,
