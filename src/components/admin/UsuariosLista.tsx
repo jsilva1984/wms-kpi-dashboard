@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { KeyRound, RotateCw, Search, ShieldCheck, UserRound, Users } from "lucide-react";
+import { KeyRound, RotateCw, Search, ShieldCheck, UserPlus, UserRound, Users } from "lucide-react";
 import { colorDeMarca } from "@/components/auth/marca-color";
-import { Aviso, BOTON_SECUNDARIO, INPUT_CLASS, NUM_CLASS } from "@/components/admin/primitivas";
+import { Aviso, BOTON_PRIMARIO, BOTON_SECUNDARIO, INPUT_CLASS, NUM_CLASS } from "@/components/admin/primitivas";
 import { TablaSkeleton } from "@/components/admin/AdminSkeletons";
 import { useMarcasAdmin, useUsuariosAdmin } from "@/hooks/queries/useAdmin";
 import { fmtEntero } from "@/lib/format";
@@ -105,9 +105,15 @@ export function UsuariosLista() {
             className={`${INPUT_CLASS} pl-9`}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
-          Los usuarios se registran desde la pantalla de ingreso. Acá les otorgás permisos.
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs text-muted-foreground">
+            Se registran desde la pantalla de ingreso o los creás vos. Acá les otorgás permisos.
+          </p>
+          <Link href="/admin/usuarios/nuevo" className={BOTON_PRIMARIO}>
+            <UserPlus aria-hidden className="h-4 w-4" strokeWidth={1.75} />
+            Crear usuarios
+          </Link>
+        </div>
       </div>
 
       {marcas.isError && (
@@ -160,7 +166,7 @@ export function UsuariosLista() {
               </p>
               <p className="text-xs text-muted-foreground">
                 {usuarios.data.length === 0
-                  ? "Cuando alguien se registre desde /registro, va a aparecer acá."
+                  ? "Van a aparecer acá cuando se registren o los crees vos."
                   : "Probá con otro email o nombre."}
               </p>
             </div>
