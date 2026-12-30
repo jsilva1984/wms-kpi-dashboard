@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CantidadesTraspaso } from "@/schemas/expedicion/traspaso";
 
-import { compararCantidades, partirEnTandas, todoCoincide } from "./traspaso";
+import { compararCantidades, compararPackHold, partirEnTandas, todoCoincide } from "./traspaso";
 
 const filas = (n: number) => Array.from({ length: n }, (_, id) => ({ id }));
 
@@ -59,5 +59,20 @@ describe("compararCantidades", () => {
     const sinArchivo = compararCantidades(null, CANTIDADES);
     expect(sinArchivo[0]).toMatchObject({ archivo: null, tablero: 10, coincide: false });
     expect(todoCoincide(sinArchivo)).toBe(false);
+  });
+});
+
+describe("compararPackHold", () => {
+  const archivo = { layout: 7, guias: 5, contenedores: 9, posiciones: 2, planes: 3, posicionesDePlanes: 4, eventos: 0 };
+
+  it("antes de importar no coincide nada, ni los ceros", () => {
+    const filas = compararPackHold(archivo, null);
+    expect(filas.every((f) => f.tablero === null && !f.coincide)).toBe(true);
+  });
+
+  it("marca solo lo distinto", () => {
+    expect(todoCoincide(compararPackHold(archivo, archivo))).toBe(true);
+    const filas = compararPackHold(archivo, { ...archivo, posiciones: 1 });
+    expect(filas.filter((f) => !f.coincide).map((f) => f.clave)).toEqual(["posiciones"]);
   });
 });
