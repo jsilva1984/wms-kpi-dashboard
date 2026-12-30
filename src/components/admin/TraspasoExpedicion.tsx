@@ -1,52 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, DatabaseZap, FileJson, Loader2, Lock, XCircle } from "lucide-react";
+import { DatabaseZap, Loader2, Lock } from "lucide-react";
 
 import { TablaSkeleton } from "@/components/admin/AdminSkeletons";
 import { Aviso, BOTON_PELIGRO, BOTON_PRIMARIO, BOTON_SECUNDARIO, Confirmacion, NUM_CLASS } from "@/components/admin/primitivas";
+import { fechaHora, leerArchivo, SelectorArchivo, TablaCantidades, type Eleccion } from "@/components/admin/traspasoPiezas";
 import {
   useCerrarTraspaso,
   useEstadoTraspaso,
   useImportarTraspaso,
   type AvanceTraspaso,
 } from "@/hooks/queries/useTraspaso";
-import { compararCantidades, ETIQUETA_TIPO, todoCoincide, type FilaComparacion } from "@/lib/expedicion/traspaso";
-import { fmtEntero, fmtFechaHora } from "@/lib/format";
+import { compararCantidades, ETIQUETA_TIPO, todoCoincide } from "@/lib/expedicion/traspaso";
 import { cn } from "@/lib/utils";
 import { ArchivoTraspasoSchema, type ArchivoTraspaso } from "@/schemas/expedicion/traspaso";
-
-const fechaHora = (iso: string) => fmtFechaHora.format(new Date(iso)).replace(",", "");
-
-type Eleccion =
-  | { fase: "vacio" }
-  | { fase: "leyendo"; nombre: string }
-  | { fase: "error"; nombre: string; mensaje: string }
-  | { fase: "listo"; nombre: string; datos: ArchivoTraspaso };
-
-async function leerArchivo(archivo: File): Promise<Eleccion> {
-  const nombre = archivo.name;
-  let json: unknown;
-  try {
-    json = JSON.parse(await archivo.text());
-  } catch {
-    return { fase: "error", nombre, mensaje: "No se pudo leer como JSON. Puede estar incompleto o ser otro archivo." };
-  }
-  const r = ArchivoTraspasoSchema.safeParse(json);
-  if (r.success) return { fase: "listo", nombre, datos: r.data };
-  const lugar = r.error.issues[0]?.path.join(".");
-  return {
-    fase: "error",
-    nombre,
-    mensaje: `No es un archivo de traspaso válido${lugar ? ` (revisá "${lugar}")` : ""}.`,
-  };
-}
 
 export function TraspasoExpedicion() {
   const estado = useEstadoTraspaso();
   const { importar, avance, importando, terminado, error: errorImportar, limpiar } = useImportarTraspaso();
   const cerrar = useCerrarTraspaso();
-  const [eleccion, setEleccion] = useState<Eleccion>({ fase: "vacio" });
+  const [eleccion, setEleccion] = useState<Eleccion<ArchivoTraspaso>>({ fase: "vacio" });
   const [confirmando, setConfirmando] = useState(false);
 
   useEffect(() => {
@@ -86,56 +60,16 @@ export function TraspasoExpedicion() {
   const ocupado = importando || cerrar.isPending;
   const puedeCerrar = datos !== null && !ocupado && !estado.isFetching && !estado.isError && todoCoincide(comparacion);
 
-  const elegir = async (archivo: File | undefined) => {
-    if (!archivo) return;
+  const elegir = async (archivo: File) => {
     limpiar();
     cerrar.reset();
     setEleccion({ fase: "leyendo", nombre: archivo.name });
-    setEleccion(await leerArchivo(archivo));
+    setEleccion(await leerArchivo(archivo, ArchivoTraspasoSchema));
   };
-
-  const bloquearArchivo = ocupado || eleccion.fase === "leyendo";
 
   return (
     <div className="flex flex-col gap-4">
-      <label
-        className={cn(
-          "flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border bg-card px-4 py-6 text-center transition-colors duration-150 ease-out focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/30",
-          bloquearArchivo ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-blue-500/50 hover:bg-blue-500/5"
-        )}
-      >
-        <FileJson aria-hidden className="h-5 w-5 text-blue-600 dark:text-blue-400" strokeWidth={1.75} />
-        <span className="text-sm font-medium text-foreground">
-          {eleccion.fase === "vacio"
-            ? "Elegí el archivo .json del traspaso"
-            : eleccion.fase === "leyendo"
-              ? `Leyendo ${eleccion.nombre}…`
-              : eleccion.nombre}
-        </span>
-        {datos && (
-          <span className="text-xs text-muted-foreground">
-            Leído del Panel el <span className={NUM_CLASS}>{fechaHora(datos.leidoEn)}</span>
-          </span>
-        )}
-        <input
-          type="file"
-          accept=".json,application/json"
-          className="sr-only"
-          disabled={bloquearArchivo}
-          onChange={(e) => {
-            const archivo = e.target.files?.[0];
-            // Permite volver a elegir el mismo archivo ya corregido.
-            e.target.value = "";
-            void elegir(archivo);
-          }}
-        />
-      </label>
-
-      {eleccion.fase === "error" && (
-        <Aviso tono="rose" role="alert">
-          {eleccion.mensaje}
-        </Aviso>
-      )}
+      <SelectorArchivo eleccion={eleccion} leidoEn={datos?.leidoEn ?? null} bloqueado={ocupado} onElegir={elegir} />
 
       {importando && avance && <Progreso avance={avance} />}
 
@@ -270,68 +204,6 @@ function Progreso({ avance: { tanda, hechas, total } }: { avance: AvanceTraspaso
           style={{ transform: `scaleX(${Math.max(hechas / Math.max(total, 1), 0.02)})` }}
         />
       </div>
-    </div>
-  );
-}
-
-function TablaCantidades({ filas, conArchivo }: { filas: readonly FilaComparacion[]; conArchivo: boolean }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-border/70 border-t-2 border-t-blue-500 bg-card">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border text-xs text-muted-foreground">
-            <th scope="col" className="px-4 py-2.5 text-left font-semibold">
-              Dato
-            </th>
-            {conArchivo && (
-              <th scope="col" className="px-4 py-2.5 text-right font-semibold">
-                En el archivo
-              </th>
-            )}
-            <th scope="col" className="px-4 py-2.5 text-right font-semibold">
-              En el tablero
-            </th>
-            {conArchivo && (
-              <th scope="col" className="px-4 py-2.5 text-left font-semibold">
-                Resultado
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((f) => {
-            const Icono = f.coincide ? CheckCircle2 : XCircle;
-            return (
-              <tr key={f.clave} className="border-b border-border/60 last:border-b-0">
-                <th scope="row" className="px-4 py-2.5 text-left font-medium text-foreground">
-                  {f.etiqueta}
-                </th>
-                {conArchivo && (
-                  <td className={cn(NUM_CLASS, "px-4 py-2.5 text-right text-foreground")}>
-                    {f.archivo === null ? "" : fmtEntero.format(f.archivo)}
-                  </td>
-                )}
-                <td className={cn(NUM_CLASS, "px-4 py-2.5 text-right font-semibold text-foreground")}>
-                  {fmtEntero.format(f.tablero)}
-                </td>
-                {conArchivo && (
-                  <td className="px-4 py-2.5">
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 whitespace-nowrap font-medium",
-                        f.coincide ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"
-                      )}
-                    >
-                      <Icono aria-hidden className="h-4 w-4" strokeWidth={1.75} />
-                      {f.coincide ? "Coincide" : "No coincide"}
-                    </span>
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
     </div>
   );
 }

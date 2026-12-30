@@ -5,6 +5,7 @@ import {
   type CantidadesTraspaso,
   type TipoTraspaso,
 } from "@/schemas/expedicion/traspaso";
+import type { CantidadesPackHold } from "@/schemas/pack-hold/traspaso";
 
 export const ETIQUETA_TIPO: Record<TipoTraspaso, string> = {
   hojas: "Hojas de ruta",
@@ -51,11 +52,12 @@ export function partirEnTandas(filas: ArchivoTraspaso["filas"]): Tanda[] {
 }
 
 export interface FilaComparacion {
-  clave: keyof CantidadesTraspaso;
+  clave: string;
   etiqueta: string;
   /** null = no hay archivo elegido. */
   archivo: number | null;
-  tablero: number;
+  /** null = todavía no se importó. */
+  tablero: number | null;
   coincide: boolean;
 }
 
@@ -66,6 +68,26 @@ export function compararCantidades(archivo: CantidadesTraspaso | null, tablero: 
     archivo: archivo?.[clave] ?? null,
     tablero: tablero[clave],
     coincide: archivo?.[clave] === tablero[clave],
+  }));
+}
+
+const CANTIDADES_PACK_HOLD: readonly { clave: keyof CantidadesPackHold; etiqueta: string }[] = [
+  { clave: "layout", etiqueta: "Posiciones del layout" },
+  { clave: "posiciones", etiqueta: "Posiciones ocupadas" },
+  { clave: "guias", etiqueta: "Guías" },
+  { clave: "contenedores", etiqueta: "Contenedores" },
+  { clave: "planes", etiqueta: "Planes" },
+  { clave: "posicionesDePlanes", etiqueta: "Posiciones de los planes" },
+  { clave: "eventos", etiqueta: "Eventos" },
+];
+
+export function compararPackHold(archivo: CantidadesPackHold | null, tablero: CantidadesPackHold | null): FilaComparacion[] {
+  return CANTIDADES_PACK_HOLD.map(({ clave, etiqueta }) => ({
+    clave,
+    etiqueta,
+    archivo: archivo?.[clave] ?? null,
+    tablero: tablero?.[clave] ?? null,
+    coincide: archivo !== null && archivo[clave] === tablero?.[clave],
   }));
 }
 

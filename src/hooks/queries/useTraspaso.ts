@@ -15,6 +15,13 @@ import {
   type EstadoTraspaso,
   type PasoTraspasoBody,
 } from "@/schemas/expedicion/traspaso";
+import { packHoldKeys } from "@/schemas/pack-hold/packHold";
+import {
+  CantidadesPackHoldSchema,
+  TRASPASO_PACK_HOLD_API,
+  type ArchivoPackHold,
+  type CantidadesPackHold,
+} from "@/schemas/pack-hold/traspaso";
 
 const mandarPaso = <T>(body: PasoTraspasoBody, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T> =>
   pedir(TRASPASO_API, { ...conJson("POST", body), signal }, schema);
@@ -90,6 +97,18 @@ export function useImportarTraspaso() {
   };
 
   return { importar, avance, importando: isPending, terminado: isSuccess, error, limpiar: reset };
+}
+
+/** Pack and Hold va en un solo envío. */
+export function useTraspasoPackHold() {
+  const qc = useQueryClient();
+  return useMutation<CantidadesPackHold, InterlocalesApiError, ArchivoPackHold>({
+    mutationKey: ["admin", "traspaso-pack-hold"],
+    mutationFn: ({ datos }) => pedir(TRASPASO_PACK_HOLD_API, conJson("POST", datos), CantidadesPackHoldSchema),
+    retry: false,
+    networkMode: "always",
+    onSettled: () => qc.invalidateQueries({ queryKey: packHoldKeys.todo }),
+  });
 }
 
 /** La variable es el último movimiento del Panel. */
