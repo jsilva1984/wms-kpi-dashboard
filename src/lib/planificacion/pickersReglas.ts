@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 
-import { conLetra } from "@/lib/planificacion/grtReglas";
+import { conLetra, conPend } from "@/lib/planificacion/grtReglas";
 import {
   ESTADO_OLA_PENDIENTE,
   MAX_PICKERS_POR_OLA,
@@ -227,13 +227,15 @@ export function esOlaAsignable(
 const LETRAS_OLA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const normal = (s: string) => s.replace(/\s+/g, " ").trim().toUpperCase();
 
-/** ¿El nombre de la ola (sin prefijo) es el del envío, o el mismo con su letra A, B… (ola partida)? */
+/**
+ * ¿El nombre de la ola (sin prefijo) es el del envío, o el mismo con su letra A, B… (ola partida)? Las del modo
+ * Pickeados salen al WMS terminadas en " PEND", que el plan no guarda en su nombre (ver `nombreDeOla`).
+ */
 function mismoNombre(olaSinPrefijo: string, nombreEnvio: string): boolean {
   const ola = normal(olaSinPrefijo);
-  const base = normal(nombreEnvio);
-  if (base === "") return false;
-  if (ola === base) return true;
-  return [...LETRAS_OLA].some((l) => normal(conLetra(nombreEnvio.trim(), l)) === ola);
+  const envio = nombreEnvio.trim();
+  if (envio === "") return false;
+  return [envio, ...[...LETRAS_OLA].map((l) => conLetra(envio, l))].some((n) => normal(n) === ola || normal(conPend(n)) === ola);
 }
 
 /**
