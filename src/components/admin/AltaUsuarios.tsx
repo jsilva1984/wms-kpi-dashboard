@@ -319,7 +319,8 @@ export function AltaUsuarios() {
               <span>{n(1)}. Usuarios</span>
             </h2>
             <p className="text-xs text-muted-foreground">
-              El Excel lleva las columnas Email y Contraseña. Nombre y Apellido son opcionales.
+              El Excel lleva las columnas Email (o Usuario) y Contraseña. Nombre y Apellido son opcionales. Sirven usuarios
+              sin .com, como mariano@cantero.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

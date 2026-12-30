@@ -44,7 +44,7 @@ export function filasDeTabla(tabla: readonly (readonly string[])[]): Omit<FilaAl
     return -1;
   };
   const cabecera = tabla.findIndex((f) => columnaDe(f, "email") >= 0 && columnaDe(f, "password") >= 0);
-  if (cabecera < 0) throw new Error("El Excel necesita una columna Email y otra Contraseña, con esos títulos.");
+  if (cabecera < 0) throw new Error("El Excel necesita una columna Email (o Usuario) y otra Contraseña, con esos títulos.");
   const fila0 = tabla[cabecera];
   const col = {
     email: columnaDe(fila0, "email"),
@@ -67,6 +67,9 @@ export function filasDeTabla(tabla: readonly (readonly string[])[]): Omit<FilaAl
   return filas;
 }
 
+/** Usuario sin dominio completo, tipo "mariano@cantero": es válido, pero puede ser un ".com" olvidado. */
+export const sinDominio = (email: string) => !(email.split("@")[1] ?? "").includes(".");
+
 export type EstadoFila = { tipo: "ok" } | { tipo: "existe" } | { tipo: "error"; mensaje: string };
 
 /** Qué le pasa a cada fila antes de crear. `existentes` = emails (en minúscula) que ya están en el tablero. */
@@ -78,9 +81,9 @@ export function revisarFilas(filas: readonly FilaAlta[], existentes: ReadonlySet
   return new Map(
     filas.map((f): [string, EstadoFila] => {
       const email = clave(f);
-      if (!email) return [f.id, { tipo: "error", mensaje: "Falta el email." }];
+      if (!email) return [f.id, { tipo: "error", mensaje: "Falta el email o usuario." }];
       if (existentes.has(email)) return [f.id, { tipo: "existe" }];
-      if ((veces.get(email) ?? 0) > 1) return [f.id, { tipo: "error", mensaje: "El email está repetido en la lista." }];
+      if ((veces.get(email) ?? 0) > 1) return [f.id, { tipo: "error", mensaje: "Está repetido en la lista." }];
       const r = CrearUsuarioInputSchema.safeParse({ ...f, plantillaIds: [], marcaIds: [] });
       return [f.id, r.success ? { tipo: "ok" } : { tipo: "error", mensaje: r.error.issues[0]?.message ?? "Dato inválido." }];
     })
