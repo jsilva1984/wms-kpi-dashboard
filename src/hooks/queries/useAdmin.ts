@@ -17,6 +17,7 @@ import {
   PlantillaEliminadaSchema,
   PlantillaPermisosSchema,
   PlantillasPermisosResponseSchema,
+  UsuarioCreadoSchema,
   UsuarioDetalleResponseSchema,
   UsuariosAdminResponseSchema,
   adminKeys,
@@ -26,6 +27,7 @@ import {
   type AplicarPermisosInput,
   type AuditoriaResponse,
   type CrearMarcaInput,
+  type CrearUsuarioInput,
   type GuardarPlantillaInput,
 } from "@/schemas/admin/admin";
 import { sesionQueryKey, type Sesion } from "@/schemas/auth/permisos";
@@ -167,6 +169,22 @@ export function useEliminarPlantilla() {
       adminFetch(ADMIN_API.plantilla(id), PlantillaEliminadaSchema, { method: "DELETE" }),
     onSettled: () => qc.invalidateQueries({ queryKey: adminKeys.plantillas }),
   });
+}
+
+/**
+ * Crea un usuario. No es una mutación de TanStack a propósito: guardaría la contraseña en su caché.
+ * Al terminar la lista, llamar a `useRefrescarUsuarios`.
+ */
+export function crearUsuario(input: CrearUsuarioInput) {
+  return adminFetch(ADMIN_API.usuarios, UsuarioCreadoSchema, { method: "POST", body: input });
+}
+
+export function useRefrescarUsuarios() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: adminKeys.usuarios });
+    void qc.invalidateQueries({ queryKey: adminKeys.auditoria });
+  };
 }
 
 export function useActualizarUsuario(id: string) {

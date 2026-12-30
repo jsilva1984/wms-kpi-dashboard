@@ -10,8 +10,9 @@ import {
  * CONTRATO F1 — Administración (usuarios, marcas, permisos, auditoría).
  *
  * Todas las rutas /api/admin/* exigen `perfiles.es_admin` (wrapper `conAdmin`)
- * y usan el JWT del usuario (RLS). No hay invitaciones: los usuarios se
- * registran solos en /registro y el admin les otorga permisos.
+ * y usan el JWT del usuario (RLS). Los usuarios se registran solos en /registro
+ * o los crea el admin con su contraseña (POST /api/admin/usuarios), lo único que
+ * usa la clave secreta de Supabase.
  *
  * SQL asociado: supabase/migrations/20261209124854_admin.sql
  *  - perfiles.email (sincronizado desde auth.users)
@@ -41,6 +42,35 @@ export const UsuarioDetalleResponseSchema = z.object({
   permisos: z.array(PermisoOtorgadoSchema),
 });
 export type UsuarioDetalleResponse = z.infer<typeof UsuarioDetalleResponseSchema>;
+
+/* ---------------- Alta de usuarios ---------------- */
+
+export const CONTRASENA_MIN = 6;
+export const CONTRASENA_MAX = 72;
+
+/** POST /api/admin/usuarios — de a uno. La contraseña no se guarda ni se registra en ningún lado del tablero. */
+export const CrearUsuarioInputSchema = z.object({
+  email: z.string().trim().toLowerCase().pipe(z.email("El email no es válido.")),
+  nombre: z.string().trim().min(1, "Falta el nombre.").max(120, "El nombre es demasiado largo."),
+  password: z
+    .string()
+    .min(CONTRASENA_MIN, `La contraseña necesita al menos ${CONTRASENA_MIN} caracteres.`)
+    .max(CONTRASENA_MAX, `La contraseña admite hasta ${CONTRASENA_MAX} caracteres.`),
+  /** Se suman los permisos de todas, en todas las `marcaIds`. Vacío = sin permisos. */
+  plantillaIds: z.array(z.uuid()).max(50),
+  marcaIds: z.array(z.uuid()).max(200),
+});
+export type CrearUsuarioInput = z.infer<typeof CrearUsuarioInputSchema>;
+
+export const UsuarioCreadoSchema = z.object({
+  userId: z.uuid(),
+  email: z.string(),
+  /** Permisos otorgados (permiso × marca). */
+  permisos: z.number().int().nonnegative(),
+  /** La cuenta quedó creada, pero esto otro no salió. */
+  aviso: z.string().nullable(),
+});
+export type UsuarioCreado = z.infer<typeof UsuarioCreadoSchema>;
 
 /** PATCH /api/admin/usuarios/[id] */
 export const ActualizarUsuarioInputSchema = z
@@ -129,6 +159,7 @@ export const AdminErrorSchema = z.object({
     "DATOS_INVALIDOS",
     "NO_ENCONTRADO",
     "YA_EXISTE",
+    "SIN_CONFIGURAR", // falta o no sirve SUPABASE_SECRET_KEY
     "AUTO_DEGRADACION", // un admin no puede quitarse a sí mismo el rol
     "ERROR_INTERNO",
   ]),
