@@ -30,6 +30,12 @@ export const MODULO_ESTILO: Record<
     barra: "bg-violet-500",
     accent: "accent-violet-500",
   },
+  pack_hold: {
+    texto: "text-fuchsia-700 dark:text-fuchsia-300",
+    fondo: "bg-fuchsia-500/10",
+    barra: "bg-fuchsia-500",
+    accent: "accent-fuchsia-500",
+  },
   remanentes: {
     texto: "text-teal-700 dark:text-teal-300",
     fondo: "bg-teal-500/10",

@@ -8,6 +8,7 @@ import {
   Truck,
   type LucideIcon,
   Gauge,
+  MapPin,
   PackageCheck,
   PackageOpen,
   Recycle,
@@ -77,6 +78,11 @@ const TEMAS: Record<Tema, { icon: LucideIcon; iconBox: string; borde: string }> 
   },
   ciclo: {
     icon: Workflow,
+    iconBox: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+    borde: "border-t-violet-500",
+  },
+  pack_hold: {
+    icon: MapPin,
     iconBox: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
     borde: "border-t-violet-500",
   },

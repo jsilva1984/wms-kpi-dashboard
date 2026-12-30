@@ -38,7 +38,7 @@ async function errorDeInterlocales(res: Response): Promise<InterlocalesApiError>
     const auth = AuthErrorSchema.safeParse(json);
     const codigo = auth.success ? auth.data.error : propio.success ? propio.data.error : null;
     return new InterlocalesApiError(
-      res.status === 401 ? "Tu sesión venció. Volvé a iniciar sesión." : "No tenés permiso para esta acción de Expedición.",
+      res.status === 401 ? "Tu sesión venció. Volvé a iniciar sesión." : "No tenés permiso para esta acción.",
       codigo,
       res.status
     );
