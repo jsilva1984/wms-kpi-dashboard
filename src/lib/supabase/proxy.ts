@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { usuarioVerificado } from "@/lib/supabase/usuario";
 
 const RUTA_LOGIN = "/login";
 
@@ -76,11 +77,9 @@ export async function actualizarSesion(request: NextRequest): Promise<NextRespon
     },
   });
 
-  // IMPORTANTE: no ejecutar lógica entre createServerClient y getUser().
-  // getUser() valida el JWT contra Supabase y refresca el token si expiró.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // IMPORTANTE: no ejecutar lógica entre createServerClient y esta validación,
+  // que además refresca el token si expiró.
+  const user = await usuarioVerificado(supabase);
 
   // Sin usuario en ruta protegida → /login?next=<ruta original>.
   if (!user && !esRutaPublica(pathname)) {
