@@ -44,7 +44,7 @@ export function BotonExportar({
   deshabilitado,
 }: {
   /** Se llama recién al exportar. */
-  armar: () => readonly Hoja[];
+  armar: () => readonly Hoja[] | Promise<readonly Hoja[]>;
   /** Nombre con extensión. */
   archivo: string;
   deshabilitado: boolean;
@@ -54,7 +54,7 @@ export function BotonExportar({
   const exportar = async () => {
     setEstado("armando");
     try {
-      const bytes = await escribirXlsx(armar());
+      const bytes = await escribirXlsx(await armar());
       descargarXlsx(bytes, archivo);
       setEstado("idle");
     } catch (err) {
