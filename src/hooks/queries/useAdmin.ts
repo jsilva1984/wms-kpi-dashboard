@@ -12,6 +12,7 @@ import {
   ADMIN_API,
   AdminErrorSchema,
   AuditoriaResponseSchema,
+  ContrasenaCambiadaSchema,
   MarcaAdminSchema,
   MarcasAdminResponseSchema,
   PlantillaEliminadaSchema,
@@ -177,6 +178,11 @@ export function useEliminarPlantilla() {
  */
 export function crearUsuario(input: CrearUsuarioInput) {
   return adminFetch(ADMIN_API.usuarios, UsuarioCreadoSchema, { method: "POST", body: input });
+}
+
+/** Tampoco es una mutación, por lo mismo. */
+export function cambiarContrasena(userId: string, password: string) {
+  return adminFetch(ADMIN_API.contrasena(userId), ContrasenaCambiadaSchema, { method: "PUT", body: { password } });
 }
 
 export function useRefrescarUsuarios() {

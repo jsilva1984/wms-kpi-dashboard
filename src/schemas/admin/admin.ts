@@ -49,14 +49,25 @@ export type UsuarioDetalleResponse = z.infer<typeof UsuarioDetalleResponseSchema
 export const CONTRASENA_MIN = 6;
 export const CONTRASENA_MAX = 72;
 
+const ContrasenaNuevaSchema = z
+  .string()
+  .min(CONTRASENA_MIN, `La contraseña necesita al menos ${CONTRASENA_MIN} caracteres.`)
+  .max(CONTRASENA_MAX, `La contraseña admite hasta ${CONTRASENA_MAX} caracteres.`);
+
+/** PUT /api/admin/usuarios/[id]/contrasena — le cierra las sesiones abiertas. */
+export const CambiarContrasenaInputSchema = z.object({ password: ContrasenaNuevaSchema });
+export type CambiarContrasenaInput = z.infer<typeof CambiarContrasenaInputSchema>;
+
+export const ContrasenaCambiadaSchema = z.object({
+  /** La contraseña se cambió, pero esto otro no salió. */
+  aviso: z.string().nullable(),
+});
+
 /** POST /api/admin/usuarios — de a uno. La contraseña no se guarda ni se registra en ningún lado del tablero. */
 export const CrearUsuarioInputSchema = z.object({
   email: EmailUsuarioSchema,
   nombre: z.string().trim().min(1, "Falta el nombre.").max(120, "El nombre es demasiado largo."),
-  password: z
-    .string()
-    .min(CONTRASENA_MIN, `La contraseña necesita al menos ${CONTRASENA_MIN} caracteres.`)
-    .max(CONTRASENA_MAX, `La contraseña admite hasta ${CONTRASENA_MAX} caracteres.`),
+  password: ContrasenaNuevaSchema,
   /** Se suman los permisos de todas, en todas las `marcaIds`. Vacío = sin permisos. */
   plantillaIds: z.array(z.uuid()).max(50),
   marcaIds: z.array(z.uuid()).max(200),
@@ -199,6 +210,7 @@ export const ADMIN_API = {
   usuarios: "/api/admin/usuarios",
   usuario: (id: string) => `/api/admin/usuarios/${id}`,
   permisos: (id: string) => `/api/admin/usuarios/${id}/permisos`,
+  contrasena: (id: string) => `/api/admin/usuarios/${id}/contrasena`,
   marcas: "/api/admin/marcas",
   marca: (id: string) => `/api/admin/marcas/${id}`,
   auditoria: "/api/admin/auditoria",
